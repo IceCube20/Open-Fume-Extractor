@@ -1,4 +1,5 @@
 #pragma once
+#include "TaskHealthDiagnostics.h"
 #include "bus/OfeDisplayTunnel.h"
 #include "p4/OfeBleProtocol.h"
 #include "p4/OfeP4BleEccFix.h"
@@ -122,10 +123,11 @@ private:
   static void sync() { if (owner_) owner_->synced_=true; }
   static void reset(int reason) { if (owner_) owner_->fail(reason); }
   static void hostHook(void* ptr) {
+    ofe_task_health::registerCurrent();
     auto* self=static_cast<OfeDisplayBle*>(ptr);
     nimble_port_run(); self->host_exited_=true; vTaskDelete(nullptr);
   }
-  static void workerHook(void* ptr) { static_cast<OfeDisplayBle*>(ptr)->run(); vTaskDelete(nullptr); }
+  static void workerHook(void* ptr) { ofe_task_health::registerCurrent(); static_cast<OfeDisplayBle*>(ptr)->run(); vTaskDelete(nullptr); }
   static int gap(ble_gap_event* event,void* arg) {
     auto* self=static_cast<OfeDisplayBle*>(arg);
     switch (event->type) {

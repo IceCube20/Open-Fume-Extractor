@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include "MqttTransportProbe.h"
+#include "MqttTlsPolicy.h"
 
 // Master-wide singleton objects and Web/MQTT/update state.
 static HardwareSerial RS485(1);
@@ -12,7 +13,26 @@ static MasterScheduler scheduler(rs485_link, registry, extractor);
 static MasterStatusLedService ofe_status_leds;
 static TaskHandle_t master_loop_task_handle = nullptr;
 #if WEB_ENABLE
-static WebServer web(80);
+static void master_update_service();
+static void master_update_request_finished();
+// Keep cancellation on the same serialized caller as all Update API calls,
+// including the loop fallback when the HTTP task could not be created.
+class MasterOtaWebServer : public WebServer {
+public:
+  using WebServer::WebServer;
+  void handleClient() {
+    master_update_service();
+    WebServer::handleClient();
+    master_update_request_finished();
+    master_update_service();
+  }
+};
+#if OFE_WEB_HTTPS_ENABLE
+static MasterOtaWebServer web(IPAddress(127,0,0,1), OFE_WEB_INTERNAL_PORT);
+static OfeWebTls web_tls;
+#else
+static MasterOtaWebServer web(80);
+#endif
 static DNSServer dns;
 static Preferences net_prefs;
 static TaskHandle_t web_service_task_handle = nullptr;
@@ -114,7 +134,30 @@ static char mqtt_password[65] = {0};
 static char mqtt_base_topic[65] = "open-fume-extractor";
 static char mqtt_discovery_prefix[33] = "homeassistant";
 static String mqtt_ca_cert;
+static StaticSemaphore_t mqtt_ca_mutex_storage;
+static SemaphoreHandle_t mqtt_ca_mutex = xSemaphoreCreateMutexStatic(&mqtt_ca_mutex_storage);
+static bool mqtt_store_ca(const String& value) {
+  if (!mqtt_ca_mutex || xSemaphoreTake(mqtt_ca_mutex, portMAX_DELAY) != pdTRUE) return false;
+  mqtt_ca_cert = value;
+  mqtt_ca_cert.replace("\r\n", "\n");
+  mqtt_ca_cert.trim();
+  xSemaphoreGive(mqtt_ca_mutex);
+  return true;
+}
+static bool mqtt_copy_ca(String& value) {
+  if (!mqtt_ca_mutex || xSemaphoreTake(mqtt_ca_mutex, portMAX_DELAY) != pdTRUE) return false;
+  value = mqtt_ca_cert;
+  xSemaphoreGive(mqtt_ca_mutex);
+  return true;
+}
 static bool mqtt_tls_verify_enabled = false;
+// Published only under MQTT ownership. Web/HA must never probe the live client:
+// NetworkClientSecure::connected() can read TLS and free a closed connection.
+static std::atomic<bool> mqtt_tls_verified_snapshot{false};
+static void mqtt_cache_connection_status(bool connected) {
+  mqtt_tls_verified_snapshot.store(connected && mqtt_tls_enabled && mqtt_tls_verify_enabled,
+                                   std::memory_order_relaxed);
+}
 static bool mqtt_transport_probe_enabled();
 static void mqtt_transport_probe_record(uint32_t us, size_t requested, size_t sent);
 static OfeMqttTransportClient<WiFiClient, mqtt_transport_probe_enabled, mqtt_transport_probe_record> mqtt_plain_client;
@@ -165,7 +208,15 @@ static MasterLanWifiPolicy master_lan_wifi_policy;
 #endif
 static bool master_update_ok = false;
 static bool master_chunk_ok = false;
-static bool master_update_active = false;
+static std::atomic<bool> master_update_active{false};
+static bool master_update_committed = false;
+static bool master_update_legacy = false;
+static bool master_upload_owned = false;
+static bool master_upload_pending = false;
+static bool master_legacy_request_ok = false;
+static char master_upload_error[96] = {0};
+static constexpr uint32_t MASTER_UPDATE_IDLE_TIMEOUT_MS = 30000UL;
+static uint32_t master_update_last_activity_ms = 0;
 static std::atomic<uint32_t> master_update_restart_due_ms{0};
 static volatile bool module_update_ok = false;
 static volatile bool module_chunk_ok = false;

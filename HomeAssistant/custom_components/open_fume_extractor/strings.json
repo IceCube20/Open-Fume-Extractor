@@ -4,11 +4,12 @@
     "step": {
       "user": {
         "title": "Connect to your MCU",
-        "description": "Enter the MCU's IP address or hostname and web login. MQTT is not required. Complete the MCU's initial setup first.",
+        "description": "Enter the MCU's IP address or hostname and web login. MQTT is not required. Complete the MCU's initial setup first. Use https:// for encrypted access. To switch to unencrypted HTTP, explicitly enter http://; any stored certificate fingerprint will be cleared.",
         "data": {
           "host": "MCU host",
           "username": "Web username",
-          "password": "Web password"
+          "password": "Web password",
+          "tls_fingerprint": "HTTPS certificate SHA-256 (optional)"
         }
       }
     },
@@ -16,6 +17,7 @@
       "invalid_auth": "The web login was rejected.",
       "cannot_connect": "Cannot connect. Check the host and complete initial MCU setup.",
       "invalid_host": "Enter only a host or HTTP(S) origin, without a path or credentials.",
+      "invalid_fingerprint": "Enter a 64-digit SHA-256 certificate fingerprint and an HTTPS address.",
       "unsupported_firmware": "Update the MCU to firmware 2.0.31 or later."
     },
     "abort": {

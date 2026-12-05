@@ -68,7 +68,10 @@ esp_err_t msc_host_vfs_register(msc_host_device_handle_t handle, const char* pat
   auto& identity = mountIdentities[++mountSequence]; identity = {handle, probe};
   *out = &identity; assert(registeredVfs.emplace(*out, true).second && registeredVfs.size() <= 2);
   if (probe) probeVfs = *out;
-  else { disk = std::move(volumes.at(handle)); mountedHandle = handle; mountedVfs = *out; }
+  else {
+    for (const auto& item : volumes.at(handle)) disk[item.first] = item.second;
+    mountedHandle = handle; mountedVfs = *out;
+  }
   return ESP_OK;
 }
 esp_err_t msc_host_vfs_unregister(msc_host_vfs_handle_t handle) {
@@ -76,7 +79,13 @@ esp_err_t msc_host_vfs_unregister(msc_host_vfs_handle_t handle) {
   if (handle->probe) { assert(handle == probeVfs); probeVfs = nullptr; ++probeUnmountCalls; }
   else {
     assert(handle == mountedVfs && handle->device == mountedHandle);
-    volumes.at(mountedHandle) = std::move(disk); disk.clear(); mountedHandle = nullptr; mountedVfs = nullptr;
+    auto& volume = volumes.at(mountedHandle); volume.clear();
+    for (auto it = disk.begin(); it != disk.end();) {
+      if (it->first == "/usb" || it->first.rfind("/usb/", 0) == 0) {
+        volume.insert(*it); it = disk.erase(it);
+      } else ++it;
+    }
+    mountedHandle = nullptr; mountedVfs = nullptr;
     ++unmountCalls;
   }
   lifecycle.push_back(std::string(handle->probe ? "probe-unmount:" : "unmount:") + std::to_string(handle->device->address));
@@ -103,6 +112,11 @@ void resetMsc() {
   workerContext = true;
   for (unsigned i = 0; i < MAX_DRIVES; ++i) if (drives[i].handle.load()) disconnectDrive(i);
   workerContext = false;
+  ofe_sd::testAvailable = ofe_sd::testMounted = false;
+  ofe_sd::testUnmountFails = false; ofe_sd::testError = ESP_OK;
+  ofe_sd::testSerial = "sd-12345678"; ofe_sd::duringCheck = {};
+  ofe_sd::testMounts = ofe_sd::testChecks = 0;
+  sdProbeAt = 0; sdProbeStarted = sdEjected = false;
   assert(installed.empty() && !mountedHandle && !mountedVfs && !probeVfs && registeredVfs.empty());
   for (auto& drive : drives) { drive.~Drive(); new (&drive) Drive(); }
   for (auto& pending : pendingAddresses) pending = 0;

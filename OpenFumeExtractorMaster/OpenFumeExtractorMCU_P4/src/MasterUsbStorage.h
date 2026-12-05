@@ -9,7 +9,7 @@ void begin();
 bool detected();
 bool mounted();
 bool matchesDrive(unsigned index, uint32_t instance);
-bool selectDrive(uint32_t generation, unsigned index, uint32_t instance);
+bool selectDrive(uint32_t generation, unsigned index, uint32_t instance, const char** error = nullptr);
 String statusJson(bool developerMode = false);
 bool command(const String& action, uint32_t generation = 0, unsigned index = 0);
 uint32_t manage(const String& action, uint32_t generation, unsigned index, unsigned directory, const char* name);

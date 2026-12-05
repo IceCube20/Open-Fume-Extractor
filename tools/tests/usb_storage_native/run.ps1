@@ -24,6 +24,11 @@ if ($LASTEXITCODE -ne 0) { throw 'USB policy compile failed' }
 & "$build/test_policy.exe"
 if ($LASTEXITCODE -ne 0) { throw 'USB policy tests failed' }
 & "$vc/bin/Hostx64/x64/cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 `
+  "/I$root/OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src" "$PSScriptRoot/test_upload_batch.cpp" "/Fo$build/" "/Fe$build/test_upload_batch.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Upload batch compile failed' }
+& "$build/test_upload_batch.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Upload batch tests failed' }
+& "$vc/bin/Hostx64/x64/cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 `
   "/I$root/OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src" "/I$build" "$PSScriptRoot/test_transfer.cpp" "/Fo$build/" "/Fe$build/test_transfer.exe"
 if ($LASTEXITCODE -ne 0) { throw 'USB transfer compile failed' }
 & "$build/test_transfer.exe"
@@ -33,6 +38,16 @@ if ($LASTEXITCODE -ne 0) { throw 'USB transfer tests failed' }
 if ($LASTEXITCODE -ne 0) { throw 'USB multi-drive compile failed' }
 & "$build/test_multi_drive.exe"
 if ($LASTEXITCODE -ne 0) { throw 'USB multi-drive tests failed' }
+& "$vc/bin/Hostx64/x64/cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 `
+  "/I$root/OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src" "/I$build" "$PSScriptRoot/test_sd_drive.cpp" "/Fo$build/" "/Fe$build/test_sd_drive.exe"
+if ($LASTEXITCODE -ne 0) { throw 'SD drive integration compile failed' }
+& "$build/test_sd_drive.exe"
+if ($LASTEXITCODE -ne 0) { throw 'SD drive integration tests failed' }
+& "$vc/bin/Hostx64/x64/cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 `
+  "/I$root/OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src" "/I$build" "$PSScriptRoot/test_upload_route.cpp" "/Fo$build/" "/Fe$build/test_upload_route.exe"
+if ($LASTEXITCODE -ne 0) { throw 'HTTP storage upload compile failed' }
+& "$build/test_upload_route.exe"
+if ($LASTEXITCODE -ne 0) { throw 'HTTP storage upload tests failed' }
 & "$vc/bin/Hostx64/x64/cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 `
   "/I$root/OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src" "/I$build" "$PSScriptRoot/test_file_manager.cpp" "/Fo$build/" "/Fe$build/test_file_manager.exe"
 if ($LASTEXITCODE -ne 0) { throw 'USB file manager compile failed' }

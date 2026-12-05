@@ -103,7 +103,8 @@ public:
     return worker_ ? uxTaskGetStackHighWaterMark(worker_) : 0;
   }
   uint64_t uid() const { return uid_; }
-  bool handleConfig(const jbc_rs485::Frame& request) {
+  // The config snapshot must not enlarge every caller's frame at -O3.
+  __attribute__((noinline)) bool handleConfig(const jbc_rs485::Frame& request) {
     using namespace ofe_wifi;
     if (request.cmd!=CMD_DISPLAY_CONFIG) return false;
     // The bus parser also exposes traffic addressed to other displays.

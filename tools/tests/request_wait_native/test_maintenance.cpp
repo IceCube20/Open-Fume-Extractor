@@ -61,7 +61,9 @@ int main() {
   assert(s.bus_module_diag_[0x20].timeouts == 5 && s.offline_callbacks == 1);
 
   s.module_fw_active_ = false;
-  assert(s.requestDiagnosticsKind(0x40, CMD_FW_REBOOT) == Kind::Normal);
+  assert(s.requestDiagnosticsKind(0x40, CMD_FW_STATUS) == Kind::Update);
+  assert(s.requestDiagnosticsKind(0x40, CMD_FW_REBOOT) == Kind::Recovery);
+  assert(s.requestDiagnosticsKind(0x20, CMD_GET_IO) == Kind::Normal);
   target.firmware_recovery_pending = true;
   target.firmware_recovery_started_ms = 0xFFFFFF00U;
   clock_ms = target.firmware_recovery_started_ms + 14999U;
@@ -97,5 +99,10 @@ int main() {
   second.firmware_recovery_started_ms = clock_ms;
   assert(s.requestDiagnosticsKind(0x41, CMD_INFO) == Kind::Recovery);
   assert(s.requestDiagnosticsKind(0x40, CMD_INFO) == Kind::Normal);
+  const auto update_before=diag.update_timeouts,recovery_before=diag.recovery_timeouts,normal_before=diag.timeouts;
+  s.recordRequestTimeout(0x40,CMD_FW_STATUS,31,500,false);
+  s.recordRequestTimeout(0x40,CMD_FW_REBOOT,32,500,false);
+  assert(diag.update_timeouts==update_before+1&&diag.recovery_timeouts==recovery_before+1);
+  assert(diag.timeouts==normal_before);
   puts("PASS: production OTA/recovery accounting, unaffected peers, offline events, normal snapshots, bounded recovery and millis rollover");
 }

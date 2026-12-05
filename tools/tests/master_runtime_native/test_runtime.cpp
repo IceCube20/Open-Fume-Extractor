@@ -174,6 +174,30 @@ static void test_logic_equivalence() {
   std::puts("PASS: 50,000 differential logic ticks (32/64 and 64/128 nodes/links, feedback, all block types)");
 }
 
+static void test_late_timer_edges() {
+  for (uint8_t type : {uint8_t(LOGIC_NODE_TOGGLE),uint8_t(LOGIC_NODE_SR)}) {
+    for (uint8_t port=0;port<(type==LOGIC_NODE_TOGGLE?2:1);++port) {
+      LogicRtNode nodes[5]{};
+      nodes[0].type=LOGIC_NODE_INPUT;nodes[0].signal[0]=1;
+      nodes[1].type=type;nodes[1].reset_dominant=true;
+      nodes[2].type=LOGIC_NODE_TON;nodes[2].delay_ms=1000;
+      nodes[3].type=LOGIC_NODE_OUTPUT;strcpy(nodes[3].signal,"test:late-edge");
+      nodes[4].type=LOGIC_NODE_PULSE;
+      LogicRtLink links[]={{0,2,0},{2,4,0},{4,1,port},{1,3,0}};
+      LogicCompiledDefinition def;def.used=def.enabled=true;def.nodes=nodes;def.links=links;def.node_count=5;def.link_count=4;
+      logic_index_links(def);
+      auto tick=[&](){LogicRtOutput outputs[32]{};uint8_t count=0;logic_eval_definition(def,200,outputs,count);assert(count==1);return outputs[0].active;};
+      input_values.fill(false);tick();input_values[1]=true;
+      bool observed=false;for(int i=0;i<10;++i)observed=tick()||observed;
+      assert(observed&&tick());
+      input_values[1]=false;tick();tick();input_values[1]=true;
+      for(int i=0;i<10;++i)tick();
+      assert(nodes[1].state.mem==(type==LOGIC_NODE_SR||port==1));
+    }
+  }
+  puts("PASS: actual MCU TON -> late R_TRIG -> Toggle T/S and RS retains pulses between scans; browser fix needs no runtime change");
+}
+
 static void test_clock() {
   std::mt19937 rng(42);
   for (int i = 0; i < 100000; ++i) {
@@ -324,6 +348,7 @@ static double benchmark(Fixture& fixture, bool reference) {
 
 int main() {
   test_logic_equivalence();
+  test_late_timer_edges();
   test_clock();
   test_lock_timing();
   test_probe_fairness();

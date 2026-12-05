@@ -50,13 +50,16 @@ das ELECROW-P4-Display sind nicht austauschbar.
 | Ethernet-PHY | IP101, Adresse 1 | interne RMII-Verbindung |
 | Ethernet MDC / MDIO / Reset | 31 / 52 / 51 | intern, reserviert |
 | USB-Stick | nativer USB-Host-Anschluss | nicht der USB-UART-Programmieranschluss |
+| microSD CLK / CMD | 43 / 44 | SDMMC Slot 0, getrennt vom C6-SDIO Slot 1 |
+| microSD D0 / D1 / D2 / D3 | 39 / 40 / 41 / 42 | interner 4-Bit-Kartenbus |
+| microSD Versorgung | 45, aktiv Low | interner Power-Schalter; IO-Versorgung LDO4 |
 
 Einen 3,3-V-kompatiblen UART-RS485-Wandler verwenden. A/B niemals direkt mit den
 GPIOs verbinden. Die gelieferte Firmware verwendet automatische Senderichtung,
 keinen zusaetzlichen DE/RE-Pin. Pro OFE-Bussegment nur eine MCU betreiben.
 
-Die Boardkonfiguration sperrt GPIO14..19, 28..31, 34..38 und 49..54; beim PoE
-zusaetzlich GPIO6, 7..13 und 39..45. Nicht gesperrt bedeutet nicht automatisch
+Die Boardkonfiguration sperrt GPIO14..19, 28..31, 34..45 und 49..54; beim PoE
+zusaetzlich GPIO6 und 7..13. Nicht gesperrt bedeutet nicht automatisch
 frei oder am Stecker erreichbar. Interne Funk-, Ethernet- und andere
 Boardverbindungen duerfen nicht umverdrahtet werden.
 Details: [PRE-V3](Master-P4-Waveshare.md), [PoE V3](MCU-P4-PoE-V3.md).

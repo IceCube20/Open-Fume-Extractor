@@ -18,12 +18,12 @@ def extract_volume_label(source):
 
 
 def extract(source, monitor):
-    worker_start = source.index('void worker(void*) {') + len('void worker(void*) {')
+    worker_start = source.index('bool initializeUsbHost() {') + len('bool initializeUsbHost() {')
     return {
         'transfer.h': section(source, 'bool command(const String&', 'bool sendFile(WebServer&'),
         'transfer_helpers.h': section(source, 'void message(', 'void event('),
         'device_event.h': section(source, 'void event(', 'void hostTask('),
-        'drive_globals.h': section(source, 'Drive drives[MAX_DRIVES]', 'struct Guard'),
+        'drive_globals.h': section(source, 'Drive drives[STORAGE_DRIVES]', 'struct Guard'),
         'drive_registry.h': section(source, 'void cacheVolumeLabel(', 'void readSelected()'),
         'drive_api.h': section(source, 'bool detected()', 'String statusJson('),
         'status_json.h': section(source, 'String statusJson(', 'bool command(const String&'),
@@ -42,7 +42,7 @@ def extract(source, monitor):
             section(source, 'void listDirectory(', 'void cacheVolumeLabel(')
             + section(source, 'void manageSelected(', '#if CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK')
         ),
-        'enumeration.h': section(source, '#if CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK', 'void worker(void*)'),
+        'enumeration.h': section(source, '#if CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK', 'bool initializeUsbHost()'),
         'host_init.h': (
             'void installHostForTest() {'
             + source[worker_start:source.index('  monitor::hostResult(err);', worker_start)]
@@ -63,6 +63,9 @@ def main():
     )
     headers['volume_label.h'] = extract_volume_label(
         (SRC / 'usb_msc/msc_host_vfs.c').read_text(encoding='utf-8'))
+    routes = (SRC / 'WebUsbStorage.inc.h').read_text(encoding='utf-8')
+    headers['upload_globals.h'] = section(routes, 'static ofe_usb::UploadBatch', 'static bool web_usb_available()')
+    headers['upload_route.h'] = section(routes, 'static bool web_usb_write_batch(', 'static void web_usb_routes()')
     for name, code in headers.items():
         if not code.strip():
             raise ValueError(f'Empty production extraction: {name}')

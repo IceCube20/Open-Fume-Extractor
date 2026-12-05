@@ -16,6 +16,7 @@ EXTENSIONS = {".ino", ".h", ".hpp", ".c", ".cpp", ".inc", ".py", ".ps1", ".sh", 
               ".js", ".cjs", ".mjs", ".html", ".css", ".json", ".csv", ".md", ".txt", ".yml", ".yaml",
               ".png", ".jpg", ".jpeg", ".svg", ".ttf", ".ofeprofile", ".toml", ".ini", ".wasm"}
 DROP_TESTS = {"test_led_styles_match_master_web_event_mapping", "test_master_device_constants_match_actual_mqtt_firmware_metadata"}
+STANDALONE_TESTS = {"test_https.py", "test_https_flow.py", "test_mcu_identity.py"}
 
 
 def allowed(path):
@@ -121,9 +122,9 @@ def main():
         write(HA / name, (ROOT / "HomeAssistant" / name).read_bytes())
     for name in ("build_package.py", "test_cards.cjs"):
         write(HA / "tools" / name, (ROOT / "HomeAssistant/tools" / name).read_bytes())
-    for path in (HA / "tests").glob("test_*.py"):
-        canonical = ROOT / "HomeAssistant/tests" / path.name
-        if canonical.is_file():
+    for canonical in (ROOT / "HomeAssistant/tests").glob("test_*.py"):
+        path = HA / "tests" / canonical.name
+        if path.is_file() or canonical.name in STANDALONE_TESTS:
             write(path, portable_tests(canonical.read_bytes()))
     if args.apply:
         backup.mkdir(parents=True, exist_ok=True)

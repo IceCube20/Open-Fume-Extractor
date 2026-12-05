@@ -3,6 +3,7 @@
 // Main runtime tick. Keeps Arduino loop() tiny while preserving the original
 // execution order for CLI, LEDs, module OTA, scheduler, logic and telemetry.
 static void master_loop_tick() {
+  crash_diag_loop_context("local");
   const uint32_t local_start_us = micros();
   master_runtime_begin(millis());
 #if WEB_ENABLE
@@ -35,6 +36,7 @@ static void master_loop_tick() {
   // External controls are serialized through the loop before OTA/background
   // traffic. Critical OFF commands are drained first inside this function.
   uint32_t phase_start_us = micros();
+  crash_diag_loop_context("commands");
   master_command_queue_process();
   uint32_t phase_busy_us = (uint32_t)(micros() - phase_start_us);
   master_runtime_window.record(ofe_runtime::Command, phase_busy_us);
@@ -45,24 +47,28 @@ static void master_loop_tick() {
   // The pump owns the OTA I/O mutex while it talks to the target and the
   // scheduler skips normal polling while firmwareUpdateActive() is true.
   phase_start_us = micros();
+  crash_diag_loop_context("module_ota");
   module_update_pump();
   phase_busy_us = (uint32_t)(micros() - phase_start_us);
   master_runtime_window.record(ofe_runtime::Ota, phase_busy_us);
   if (phase_busy_us > loop_phase_ota_max_us) loop_phase_ota_max_us = phase_busy_us;
 
   phase_start_us = micros();
+  crash_diag_loop_context("scheduler");
   scheduler.tick();
   phase_busy_us = (uint32_t)(micros() - phase_start_us);
   master_runtime_window.record(ofe_runtime::Scheduler, phase_busy_us);
   if (phase_busy_us > loop_phase_scheduler_max_us) loop_phase_scheduler_max_us = phase_busy_us;
 #if WEB_ENABLE
   phase_start_us = micros();
+  crash_diag_loop_context("logic");
   logic_runtime_tick();
   phase_busy_us = (uint32_t)(micros() - phase_start_us);
   master_runtime_window.record(ofe_runtime::Logic, phase_busy_us);
   if (phase_busy_us > loop_phase_logic_max_us) loop_phase_logic_max_us = phase_busy_us;
 #endif
   phase_start_us = micros();
+  crash_diag_loop_context("maintenance");
 #if WEB_ENABLE
   const bool scan_finished = scheduler.consumeScanJobFinished();
   if (scan_finished) {
@@ -114,5 +120,6 @@ static void master_loop_tick() {
   // Prevent the Arduino loop task from busy-spinning at 100% on one core.
   // The delay is intentionally placed after telemetry/runtime measurement,
   // so loop_max_ms continues to report actual work rather than idle time.
+  crash_diag_loop_context(nullptr);
   delay(1);
 }

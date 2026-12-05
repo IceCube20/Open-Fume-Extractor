@@ -135,7 +135,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 73
+#define OFE_MODULE_FW_PATCH 79
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -194,6 +194,7 @@ static uint8_t fan_pwm_resolution_bits = FAN_PWM_RESOLUTION_BITS;
 static char dynamic_descriptor[12288] = {0};
 static bool dynamic_descriptor_dirty = true;
 static bool fw_update_active = false;
+static uint32_t fw_update_size = 0;
 static uint32_t fw_update_last_ms = 0;
 static const uint32_t FW_UPDATE_TIMEOUT_MS = 30000UL;
 
@@ -248,7 +249,7 @@ static void poll_rs485();
 void setup();
 void loop();
 static void fw_update_abort_local() {
-  if (fw_update_active) Update.abort();
+  if (fw_update_active || Update.isRunning()) Update.abort();
   fw_update_active = false;
 }
 
@@ -257,9 +258,8 @@ static void fw_update_touch() {
 }
 
 static void fw_update_check_timeout() {
-  if (fw_update_active && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
-    Update.abort();
-    fw_update_active = false;
+  if ((fw_update_active || Update.isRunning()) && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
+    fw_update_abort_local();
   }
 }
 static uint32_t fw_update_offset = 0;
@@ -554,7 +554,7 @@ static uint8_t pressure_crc8(const uint8_t* data, uint8_t len) {
 static void pressure_sensor_begin() {
   pressure_i2c_started = false;
   if (hw_config.pressure_type != ofe_fanio::PRESSURE_SDP3X) return;
-  Wire.begin(hw_config.pressure_pin_a, hw_config.pressure_pin_b, 100000);
+  if (!Wire.begin(hw_config.pressure_pin_a, hw_config.pressure_pin_b, 100000)) return;
   Wire.beginTransmission(hw_config.pressure_i2c_address);
   Wire.write(0x36);
   Wire.write(0x08);
@@ -881,16 +881,21 @@ static void handle_fw_begin(const Frame& req) {
   }
   output_off();
   const uint32_t size = get_u32_le(req.payload);
-  if (fw_update_active && fw_update_offset == 0) {
+  if (fw_update_active && fw_update_offset == 0 && fw_update_size == size) {
     fw_update_touch();
     send_status_response(req, STATUS_OK);
     return;
   }
-  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
-    fw_update_active = false;
+  // A restart after data requires an explicit abort; retain the owned session.
+  if (fw_update_active || Update.isRunning()) {
     send_status_response(req, STATUS_BUSY);
     return;
   }
+  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
+    send_status_response(req, STATUS_BUSY);
+    return;
+  }
+  fw_update_size = size;
   fw_update_active = true;
   fw_update_touch();
   fw_update_offset = 0;
@@ -1144,6 +1149,7 @@ static void send_join_announce() {
 }
 
 static void poll_join_announce() {
+  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
   if (!join_announce_left) return;
   if ((int32_t)(millis() - next_join_announce_ms) < 0) return;
   send_join_announce();
@@ -1169,6 +1175,10 @@ static void handle_set_address_uid(const Frame& req) {
 }
 
 static bool configure_dynamic_hardware(bool detach_current) {
+  // Release the old I2C pins before any new GPIO/PWM owner can claim them.
+  pressure_i2c_started = false;
+  pressure_sensor_ok = false;
+  if (!Wire.end()) return false;
   virtual_leds.stop();
   if (detach_current && hw_config.fan_tacho_pin != ofe_fanio::PIN_UNUSED) detachInterrupt(digitalPinToInterrupt(hw_config.fan_tacho_pin));
   if ((hw_config.fan_flags & ofe_fanio::CHANNEL_ENABLED) && fan_uses_relay() && hw_config.fan_enable_pin != ofe_fanio::PIN_UNUSED) {
@@ -1229,7 +1239,10 @@ static const char* dynamic_descriptor_text() {
   if (!dynamic_descriptor_dirty && dynamic_descriptor[0]) return dynamic_descriptor;
   dynamic_descriptor[0] = 0;
   descriptor_append("led_schema=1\nled_pin=%u\nled_model=%u\nled_count=%u\nled_brightness=%u\n", hw_config.leds.pin, hw_config.leds.model, hw_config.leds.count, hw_config.leds.brightness);
+  descriptor_append("led_effect_max=%u\nled_auto_white=1\n", ofe_fanio::LED_EFFECT_MAX);
+  descriptor_append("led_channel_brightness=1\n");
   for (uint8_t i=0;i<ofe_fanio::LED_CHANNELS;++i) {const auto& c=hw_config.leds.channels[i];descriptor_append("led_ch%u=%u|%u|%u|%u|%u|%u|%u|%u|%u|%s\n",i,c.enabled,c.first,c.count,c.r,c.g,c.b,c.w,c.effect,c.period_ms,c.name);}
+  for (uint8_t i=0;i<ofe_fanio::LED_CHANNELS;++i) descriptor_append("led_ch_brightness%u=%u\n",i,hw_config.leds.channel_brightness[i]);
   const bool use_pressure = hw_config.filter_mode == ofe_fanio::FILTER_PRESSURE || hw_config.filter_mode == ofe_fanio::FILTER_BOTH;
   const bool fan_configured = fan_output_configured();
   // Filter runtime/mode entities stay stable; visibility is decided by the master.
@@ -1541,6 +1554,10 @@ static void handle_io_config(const Frame& req) {
     if(req.len<14||req.len>32||req.payload[1]>=ofe_fanio::LED_CHANNELS){send_status_response(req,STATUS_BAD_LEN);return;}
     auto& c=next.leds.channels[req.payload[1]];c.enabled=req.payload[2];c.first=get_u16_le(req.payload+3);c.count=get_u16_le(req.payload+5);c.r=req.payload[7];c.g=req.payload[8];c.b=req.payload[9];c.w=req.payload[10];c.effect=req.payload[11];c.period_ms=get_u16_le(req.payload+12);
     char name[19]={0};memcpy(name,req.payload+14,req.len-14);ofe_fanio::copyName(c.name,name);
+  } else if (action == 0x0A) {
+    if(req.len!=3){send_status_response(req,STATUS_BAD_LEN);return;}
+    if(req.payload[1]>=ofe_fanio::LED_CHANNELS||req.payload[2]>100){send_status_response(req,STATUS_BAD_VALUE);return;}
+    next.leds.channel_brightness[req.payload[1]]=req.payload[2];
   } else if (action == IO_CONFIG_CHANNEL) {
     if (req.len < 7) { send_status_response(req, STATUS_BAD_LEN); return; }
     const bool output = req.payload[1] != 0;
@@ -2129,6 +2146,7 @@ static void rs485_housekeeping() {
 }
 
 void setup() {
+  bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([]() { ofe_status_leds.pulseBusActivity(); });

@@ -3,12 +3,14 @@
 #include <cstdint>
 #include <cstdio>
 #include <vector>
+#include "../../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/ProfileCommandTargets.h"
 #include "../../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/bus/Rs485PeripheralBus.h"
 using namespace jbc_rs485;
 
 static uint32_t clock_ms = 100;
 uint32_t millis() { return clock_ms; }
 struct ModuleRecord {
+  ofe_profile_targets::State universal_command_targets;
   uint8_t addr = 0, type = 0;
   bool online = true, eco_mode = false, eco_state_known = false, light_sleep = false;
   uint32_t caps = CAP_POWER_SAVE, eco_since_ms = 0, module_uptime_s = 0;
@@ -36,6 +38,7 @@ struct MasterScheduler {
   Extractor extractor_;
   bool power_save_enabled_ = true, power_save_active_ = false, inhibited = false;
   bool module_fw_active_ = false, display_update_active_ = false, scan_job_active_ = false;
+  bool scan_job_missing_only_ = false;
   uint8_t module_fw_target_ = 0, next_power_save_sync_index_ = 0;
   uint16_t power_save_idle_minutes_ = 1;
   uint32_t power_save_idle_since_ms_ = 100, last_power_save_apply_ms_ = 0;
@@ -182,10 +185,58 @@ static void test_exclusions_and_reboot() {
   assert(m.eco_state_known && !s.calls.back().enabled);
 }
 
+static void test_background_scan_is_not_activity() {
+  MasterScheduler s;
+  ModuleRecord m;m.addr=0x20;m.eco_state_known=true;
+  s.registry_.records.push_back(m);
+  s.scan_job_active_=true;s.scan_job_missing_only_=true;
+  clock_ms=30100;tick(s);
+  assert(s.powerSaveIdle()&&s.power_save_idle_since_ms_==100&&s.calls.empty());
+  clock_ms=60100;tick(s);
+  assert(s.power_save_active_&&s.physical_eco[0x20]&&s.calls.size()==1&&s.calls.back().enabled);
+  // Repeat the periodic scan for twenty minutes: neither awake commands nor a
+  // fresh idle countdown may be generated for an already sleeping module.
+  for(unsigned n=0;n<10;++n) {
+    s.scan_job_active_=true;clock_ms+=120000;tick(s);
+    s.scan_job_active_=false;tick(s);
+    assert(s.power_save_active_&&s.physical_eco[0x20]&&s.calls.size()==1);
+    assert(s.power_save_idle_since_ms_==100);
+  }
+  s.scan_job_active_=true;
+  s.power_save_idle_since_ms_=UINT32_MAX-70000;clock_ms=100;tick(s);
+  assert(s.power_save_active_&&s.calls.size()==1);
+}
+
+static void test_real_activity_still_wakes_during_background_scan() {
+  for(unsigned trigger=0;trigger<10;++trigger) {
+    MasterScheduler s;
+    ModuleRecord m;m.addr=0x20;m.eco_mode=true;m.eco_state_known=true;
+    s.registry_.records.push_back(m);s.physical_eco[0x20]=true;s.power_save_active_=true;
+    s.scan_job_active_=true;s.scan_job_missing_only_=true;clock_ms=120000;
+    switch(trigger) {
+      case 0:s.extractor_.running=true;break;
+      case 1:s.extractor_.work=1;break;
+      case 2:s.extractor_.external=true;break;
+      case 3:s.extractor_.afterrun=1;break;
+      case 4:s.extractor_.continuous_mode=true;break;
+      case 5:s.inhibited=true;break;
+      case 6:s.module_fw_active_=true;s.module_fw_target_=0x30;break;
+      case 7:s.display_update_active_=true;break;
+      case 8:s.scan_job_missing_only_=false;break;
+      case 9:s.registry_.records[0].output_status_valid=true;s.registry_.records[0].output_enabled=true;break;
+    }
+    assert(!s.powerSaveIdle());tick(s);
+    assert(s.calls.size()==1&&!s.calls.back().enabled&&!s.power_save_active_);
+    assert(s.power_save_idle_since_ms_==clock_ms);
+  }
+}
+
 int main() {
   test_mcu_swap();
   test_disabled_and_idle_eco();
   test_failures_and_fairness();
   test_exclusions_and_reboot();
-  std::puts("PASS: actual Eco reconciliation after powered-module MCU swap, ACK validation/retry, one request per pass, steady-state silence, OTA/offline/capability exclusion, restart and rollover");
+  test_background_scan_is_not_activity();
+  test_real_activity_still_wakes_during_background_scan();
+  std::puts("PASS: actual Eco reconciliation, 20 minutes of background scans without waking/resetting idle, real activity/foreground scan/OTA wake, ACK validation/retry, one request per pass, MCU swap, restart and rollover");
 }

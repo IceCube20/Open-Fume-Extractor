@@ -173,6 +173,22 @@ and touch handling are unchanged.
 
 ## Verification
 
+### Simulation Edge Fix (MCU 2.1.56)
+
+The browser simulator now retains final node signal values between evaluation
+scans, matching the MCU runtime. Previously, a TON completing in the last of the
+eight propagation passes could activate an R_TRIG inserted after its destination,
+but the next scan discarded that pulse before a Toggle or SR/RS block saw it.
+This depended on insertion order, not the blocks' on-screen positions.
+
+The regression tests cover TON to R_TRIG to Toggle (T and S inputs), SR/RS,
+repeated edges and a six-stage delayed LED sequence. The browser cache uses node
+object identity; loading a different graph does not reuse old signals. The live
+MCU evaluation algorithm is unchanged by this browser fix.
+
+- `node tools/tests/test_logic_sim_edges.cjs`
+- `node tools/tests/test_fanio_hardware_profiles_browser.cjs`
+
 - `node tools/tests/test_main_input_options.cjs`
 - `node tools/tests/test_system_automation.cjs`
 - `node tools/tests/test_system_automation.cjs --browser` with Playwright installed

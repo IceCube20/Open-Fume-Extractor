@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "Module/DisplayModule_800x480"
 DEST = ROOT / "Module/DisplayModule_P4_800x480"
 TEMPLATES = Path(__file__).resolve().parent / "elecrow_p4_5inch"
-P4_FW_PATCH = 21
+P4_FW_PATCH = 26
 P4_FW_SUFFIX = "RC"
 
 
@@ -82,8 +82,11 @@ def generated_files():
                   'static size_t fw_update_write_len = 0;\n#include "src/OfeP4FirmwareGuard.h"\nstatic OfeP4FirmwareGuard p4_firmware_guard;')
     source = once(source, "static void fw_update_buffer_reset() {\n",
                   "static void fw_update_buffer_reset() {\n  p4_firmware_guard.reset();\n")
-    source = once(source, "static bool fw_update_buffer_append(const uint8_t* data, size_t len) {\n",
-                  "static bool fw_update_buffer_append(const uint8_t* data, size_t len) {\n  if (!p4_firmware_guard.append(data, len)) return false;\n")
+    source = once(source, "static bool fw_update_buffer_append(const uint8_t* data, size_t len) {\n"
+                  "  if (!fw_update_write_buffer) return false;\n",
+                  "static bool fw_update_buffer_append(const uint8_t* data, size_t len) {\n"
+                  "  if (!fw_update_write_buffer) return false;\n"
+                  "  if (!p4_firmware_guard.append(data, len)) return false;\n")
     source = once(source, "const bool ok = fw_update_buffer_flush() && display_firmware_writer.end(true);",
                   "const bool ok = p4_firmware_guard.complete() && fw_update_buffer_flush() && display_firmware_writer.end(true);")
     source = once(source, "  if (!fw_update_buffer_append(data, n)) return STATUS_BUSY;",

@@ -1,5 +1,5 @@
 /* OFE cards delegate all controls to Home Assistant's native entities card. */
-const VERSION = "0.1.31rc4";
+const VERSION = "0.1.32rc3";
 let helpersPromise;
 const words = {
   en: {master: "MCU", module: "Module", overview: "Overview", auto: "Automatic", allMasters: "All MCUs",

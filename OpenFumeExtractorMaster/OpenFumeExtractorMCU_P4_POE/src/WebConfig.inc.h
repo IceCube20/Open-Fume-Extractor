@@ -26,7 +26,7 @@ static MasterHardwareInfo master_hardware_info() {
 // Included from the master sketch so it can use the existing WebServer,
 // Preferences, scheduler and WiFi state objects.
 static void web_redirect_config() {
-  web.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/config", true);
+  web.sendHeader("Location", String(OFE_WEB_ORIGIN_PREFIX) + WiFi.softAPIP().toString() + "/config", true);
   web.send(302, "text/plain; charset=utf-8", "");
 }
 
@@ -281,7 +281,7 @@ static bool apply_config_backup_json_impl(const String& backup, String& error, b
   }
   mqtt_ca_arg.replace("\r\n", "\n"); mqtt_ca_arg.trim();
   const bool mqtt_tls_arg = json_get_bool_field(mqtt, "tls", mqtt_tls_enabled);
-  if (mqtt_tls_arg && mqtt_ca_arg.length() && (mqtt_ca_arg.indexOf("-----BEGIN CERTIFICATE-----") < 0 || mqtt_ca_arg.indexOf("-----END CERTIFICATE-----") < 0)) { error = "invalid MQTT CA certificate PEM"; return false; }
+  if (!ofe_mqtt_tls::validConfig(mqtt_tls_arg, mqtt_ca_arg)) { error = "MQTT TLS requires a CA certificate (PEM, max 16 KiB)"; return false; }
   uint32_t mqtt_port_arg32 = json_get_u32_field(mqtt, "port", mqtt_tls_arg ? 8883 : 1883);
   if (!mqtt_port_arg32 || mqtt_port_arg32 > 65535UL) mqtt_port_arg32 = mqtt_tls_arg ? 8883 : 1883;
   String backup_logic_json = json_get_string_field(master, "logic_json", String(""));
@@ -779,7 +779,7 @@ static void web_handle_initial_network_save() {
   html += web_text("Die MCU startet neu und verbindet sich jetzt mit dem ausgewählten WLAN. Danach ist die normale Netzwerkseite verfügbar.", "The MCU is restarting and connecting to the selected WiFi network. The normal network page will be available afterwards.");
   html += F("</p><div class='progress'><div class='bar' style='width:100%'></div></div><p class='muted'>");
   html += web_text("Weiterleitung nach dem Neustart...", "Redirecting after restart...");
-  html += F("</p></section><script>setTimeout(function(){location.href='http://");
+  html += F("</p></section><script>setTimeout(function(){location.href='" OFE_WEB_ORIGIN_PREFIX);
   html += html_escape(hostname);
   html += F(".local/';},9000);</script>");
   web_shell_end(html);
@@ -893,7 +893,17 @@ static void web_handle_config() {
     html += F("</div></div><div class='stat'><div class='k'>WLAN IP</div><div class='v'>");
     html += WiFi.status()==WL_CONNECTED ? WiFi.localIP().toString() : String("-");
   }
-  html += F("</div></div></div></section><form id='configForm' class='panel' method='post' action='/config/save' onsubmit='syncMqttChecks();syncLedChecks()'><input type='hidden' name='csrf' value='");
+  html += F("</div></div><div class='stat'><div class='k'>Web</div><div class='v'>");
+#if OFE_WEB_HTTPS_ENABLE
+  html += F("HTTPS</div></div><div class='stat'><div class='k'>SHA-256</div><div class='v' style='overflow-wrap:anywhere'>");
+  html += web_tls.fingerprint();
+  html += F("</div></div></div><div class='actions'><a class='btn' href='/config/https.crt'>");
+  html += web_text("Zertifikat herunterladen", "Download certificate");
+  html += F("</a></div></section>");
+#else
+  html += F("HTTP</div></div></div></section>");
+#endif
+  html += F("<form id='configForm' class='panel' method='post' action='/config/save' onsubmit='syncMqttChecks();syncLedChecks()'><input type='hidden' name='csrf' value='");
   html += web_csrf_token;
   html += F("'><h2>");
   html += web_text("WLAN-Zugang", "WiFi credentials");
@@ -965,11 +975,11 @@ static void web_handle_config() {
   html += F("' placeholder='homeassistant'></div></div><label><input type='checkbox' id='mqtt_ha' name='mqtt_ha' value='1' onchange='syncMqttChecks()' style='width:auto;min-height:0;margin-right:8px'");
   if (mqtt_ha_discovery) html += F(" checked");
   html += F(">"); html += web_text("Home Assistant Discovery vorbereiten", "Prepare Home Assistant discovery");
-  html += F("</label><label>MQTT TLS CA Zertifikat / CA certificate (PEM)</label><textarea name='mqtt_ca' rows='8' style='font-family:var(--ofe-font-ui)' placeholder='-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----'>");
+  html += F("</label><label for='mqtt_ca'>MQTT TLS CA Zertifikat / CA certificate (PEM)</label><textarea id='mqtt_ca' name='mqtt_ca' rows='16' maxlength='16384' spellcheck='false' autocapitalize='off' autocorrect='off' wrap='soft' style='display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;min-height:280px;height:320px;margin-bottom:10px;padding:10px 12px;resize:vertical;overflow:auto;overflow-wrap:anywhere;background:var(--field,var(--card2));color:var(--text);border:1px solid var(--line);border-radius:6px;font-family:var(--ofe-font-ui);font-size:13px;line-height:1.45' placeholder='-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----'>");
   html += html_escape(mqtt_ca_cert);
   html += F("</textarea><p class='muted' style='font-size:12px;margin-top:5px'>");
-  html += web_text("Wenn dieses Feld leer ist, nutzt TLS weiterhin den Kompatibilitätsmodus ohne Zertifikatsprüfung.", "When this field is empty, TLS continues in compatibility mode without certificate verification.");
-  html += F("</p><div class='actions' style='margin-top:12px'><button type='button' onclick='saveMqtt()'>");
+  html += web_text("Bei TLS ist ein CA-Zertifikat erforderlich. Ohne TLS wird unverschlüsselt verbunden.", "TLS requires a CA certificate. Without TLS the connection is unencrypted.");
+  html += F("</p><div id='mqtt_save_actions' class='actions' style='margin-top:20px'><button type='button' onclick='saveMqtt()'>");
   html += web_text("MQTT speichern", "Save MQTT");
   html += F("</button><span id='mqtt_msg' class='muted'></span></div><hr style='border:0;border-top:1px solid var(--line);margin:18px 0'><h2>");
   html += web_text("Status-LEDs", "Status LEDs");
@@ -999,14 +1009,15 @@ static void web_handle_config() {
   html += web_text("Energiesparmodus übernehmen", "Apply power save mode");
   html += F("</button><span id='power_save_msg' class='muted'></span></div></form><section class='panel'><h2>");
   html += web_text("Display-Verbindung", "Display connection");
-  html += F("</h2><a class='btn' href='/display-link'>"); html += web_text("Displays koppeln", "Pair displays"); html += F("</a></section><section class='panel'><h2>Backup / Restore</h2><p class='muted'>");
+  html += F("</h2><div class='actions' style='margin-top:18px'><a class='btn' href='/display-link'>"); html += web_text("Displays koppeln", "Pair displays"); html += F("</a></div></section><section class='panel'><h2>Backup / Restore</h2><p class='muted'>");
   html += web_text("Sichert WLAN, Web-Login, MQTT und wichtige MCU-Einstellungen als JSON. Achtung: Passwörter und Zertifikate sind enthalten.", "Exports WiFi, web login, MQTT and important MCU settings as JSON. Warning: passwords and certificates are included.");
   html += F("</p><div class='actions'><a class='btn' href='/config/export'>"); html += web_text("Backup herunterladen", "Download backup");
   html += F("</a></div><form method='post' action='/config/import' style='margin-top:14px' onsubmit='return submitBackupImport(event)'><input type='hidden' name='csrf' value='"); html += web_csrf_token;
   html += F("'><label>"); html += web_text("Backup-Datei", "Backup file"); html += F("</label><input id='backup_file' type='file' accept='.json,application/json' onchange='loadBackupFile(this.files&&this.files[0])'><input id='backup_json' name='backup_json' type='hidden'><div id='backup_status' class='muted' style='margin-top:10px'>");
   html += web_text("Noch keine Backup-Datei ausgewählt.", "No backup file selected yet.");
   html += F("</div><div class='actions' style='margin-top:12px'><button id='backup_import_btn' type='submit' disabled>"); html += web_text("Backup importieren und neu starten", "Import backup and reboot");
-  html += F("</button></div></form></section><script>function syncLedChecks(){var c=document.getElementById('status_led_enabled'),h=document.getElementById('status_led_enabled_value');if(c&&h)h.value=c.checked?'1':'0';}function syncPowerSaveChecks(){var c=document.getElementById('module_power_save_enabled'),h=document.getElementById('module_power_save_enabled_value');if(c&&h)h.value=c.checked?'1':'0';}function statusLedBrightnessChanged(v){v=Math.max(10,Math.min(100,parseInt(v||20,10)));var r=document.getElementById('status_led_brightness_range'),n=document.getElementById('status_led_brightness'),txt=document.getElementById('status_led_brightness_text');if(r&&String(r.value)!==String(v))r.value=v;if(n&&String(n.value)!==String(v))n.value=v;if(txt)txt.textContent=v+'%';}function syncMqttChecks(){['mqtt_enabled','mqtt_tls','mqtt_ha'].forEach(function(id){var c=document.getElementById(id),h=document.getElementById(id+'_value');if(c&&h)h.value=c.checked?'1':'0';});}function mqttTlsChanged(){var p=document.getElementById('mqtt_port'),tls=document.getElementById('mqtt_tls');if(p&&tls&&(p.value==='1883'||p.value==='8883'||p.value===''))p.value=tls.checked?'8883':'1883';}function setCfgMsg(id,ok,msg){var e=document.getElementById(id);if(e){e.textContent=msg;e.style.color=ok?'#40d37a':'#ffb86b';}}async function postConfigPart(url,msgId,prepare){try{if(prepare)prepare();var f=document.getElementById('configForm'),r=await fetch(url,{method:'POST',body:new FormData(f),cache:'no-store'}),t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));setCfgMsg(msgId,true,'Gespeichert');}catch(e){setCfgMsg(msgId,false,'Fehler: '+(e&&e.message?e.message:e));}}function saveStatusLeds(){postConfigPart('/config/leds','status_led_msg',syncLedChecks);}function savePowerSave(){postConfigPart('/config/power-save','power_save_msg',syncPowerSaveChecks);}function saveMqtt(){postConfigPart('/config/mqtt','mqtt_msg',syncMqttChecks);}async function saveWebLogin(){try{var f=document.getElementById('configForm'),r=await fetch('/config/web-login',{method:'POST',body:new FormData(f),cache:'no-store'}),t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));var j={};try{j=JSON.parse(t)}catch(e){}setCfgMsg('web_login_msg',true,j.credentials_changed?'Gespeichert – neue Zugangsdaten gelten ab dem nächsten Aufruf.':'Gespeichert');}catch(e){setCfgMsg('web_login_msg',false,'Fehler: '+(e&&e.message?e.message:e));}}function toggleStaticIp(){['','eth_'].forEach(function(prefix){var e=document.getElementById(prefix+'static_ip_fields'),m=document.getElementById(prefix+'ip_mode');if(!e||!m)return;var active=m.value==='static';e.style.display=active?'grid':'none';e.querySelectorAll('input').forEach(function(input){input.disabled=!active;input.required=active&&input.dataset.required==='1';});});}function setBackupStatus(ok,msg){var s=document.getElementById('backup_status'),b=document.getElementById('backup_import_btn');if(s){s.textContent=msg;s.style.color=ok?'#40d37a':'#ffb86b';}if(b)b.disabled=!ok;}function validateBackupText(t){var o=JSON.parse(t);if(!o||o.product!=='Open Fume Extractor')throw new Error('Not an Open Fume Extractor backup');if(o.schema!==1)throw new Error('Unsupported backup version');if(!o.network&&!o.mqtt&&!o.master)throw new Error('Backup has no known settings');return o;}async function loadBackupFile(f){var h=document.getElementById('backup_json');if(h)h.value='';setBackupStatus(false,'');if(!f)return;try{var t=await f.text();validateBackupText(t);if(h)h.value=t;setBackupStatus(true,'Backup-Datei gültig. Import ist bereit.');}catch(e){setBackupStatus(false,'Backup ungültig: '+(e&&e.message?e.message:e));}}async function submitBackupImport(ev){if(ev)ev.preventDefault();var h=document.getElementById('backup_json');if(!h||!h.value){setBackupStatus(false,'Bitte zuerst eine gültige Backup-Datei auswählen.');return false;}if(!confirm('Backup wirklich importieren? Die MCU startet danach neu.'))return false;try{var r=await fetch('/config/import',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'"); html += web_csrf_token;
+  // WebServer limits multipart fields to 32; config POSTs must stay URL-encoded.
+  html += F("</button></div></form></section><script>function syncLedChecks(){var c=document.getElementById('status_led_enabled'),h=document.getElementById('status_led_enabled_value');if(c&&h)h.value=c.checked?'1':'0';}function syncPowerSaveChecks(){var c=document.getElementById('module_power_save_enabled'),h=document.getElementById('module_power_save_enabled_value');if(c&&h)h.value=c.checked?'1':'0';}function statusLedBrightnessChanged(v){v=Math.max(10,Math.min(100,parseInt(v||20,10)));var r=document.getElementById('status_led_brightness_range'),n=document.getElementById('status_led_brightness'),txt=document.getElementById('status_led_brightness_text');if(r&&String(r.value)!==String(v))r.value=v;if(n&&String(n.value)!==String(v))n.value=v;if(txt)txt.textContent=v+'%';}function syncMqttChecks(){['mqtt_enabled','mqtt_tls','mqtt_ha'].forEach(function(id){var c=document.getElementById(id),h=document.getElementById(id+'_value');if(c&&h)h.value=c.checked?'1':'0';});}function mqttTlsChanged(){var p=document.getElementById('mqtt_port'),tls=document.getElementById('mqtt_tls');if(p&&tls&&(p.value==='1883'||p.value==='8883'||p.value===''))p.value=tls.checked?'8883':'1883';}function setCfgMsg(id,ok,msg){var e=document.getElementById(id);if(e){e.textContent=msg;e.style.color=ok?'#40d37a':'#ffb86b';}}async function postConfigPart(url,msgId,prepare){try{if(prepare)prepare();var f=document.getElementById('configForm'),r=await fetch(url,{method:'POST',body:new URLSearchParams(new FormData(f)),cache:'no-store'}),t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));setCfgMsg(msgId,true,'Gespeichert');}catch(e){setCfgMsg(msgId,false,'Fehler: '+(e&&e.message?e.message:e));}}function saveStatusLeds(){postConfigPart('/config/leds','status_led_msg',syncLedChecks);}async function savePowerSave(){try{syncPowerSaveChecks();var f=document.getElementById('configForm'),enabled=document.getElementById('module_power_save_enabled_value'),idle=document.getElementById('module_power_save_idle_min');if(!f||!enabled||!idle)throw new Error('Power-save form unavailable');if(!idle.reportValidity())return;var body=new URLSearchParams();body.set('module_power_save_enabled_value',enabled.value);body.set('module_power_save_idle_min',idle.value);var csrf=f.querySelector('input[name=csrf]'),token=csrf?csrf.value:window.OFE_CSRF;if(!token)throw new Error('CSRF token unavailable; reload the page');body.set('csrf',token);var r=await fetch('/config/power-save',{method:'POST',headers:{'X-CSRF-Token':token},body:body,cache:'no-store'}),text=await r.text();if(!r.ok)throw new Error(text||('HTTP '+r.status));var result=JSON.parse(text);if(result.ok!==true)throw new Error('Power-save settings were not accepted');setCfgMsg('power_save_msg',true,'Gespeichert');}catch(e){setCfgMsg('power_save_msg',false,'Fehler: '+(e&&e.message?e.message:e));}}function saveMqtt(){postConfigPart('/config/mqtt','mqtt_msg',syncMqttChecks);}async function saveWebLogin(){try{var f=document.getElementById('configForm'),r=await fetch('/config/web-login',{method:'POST',body:new URLSearchParams(new FormData(f)),cache:'no-store'}),t=await r.text();if(!r.ok)throw new Error(t||('HTTP '+r.status));var j={};try{j=JSON.parse(t)}catch(e){}setCfgMsg('web_login_msg',true,j.credentials_changed?'Gespeichert – neue Zugangsdaten gelten ab dem nächsten Aufruf.':'Gespeichert');}catch(e){setCfgMsg('web_login_msg',false,'Fehler: '+(e&&e.message?e.message:e));}}function toggleStaticIp(){['','eth_'].forEach(function(prefix){var e=document.getElementById(prefix+'static_ip_fields'),m=document.getElementById(prefix+'ip_mode');if(!e||!m)return;var active=m.value==='static';e.style.display=active?'grid':'none';e.querySelectorAll('input').forEach(function(input){input.disabled=!active;input.required=active&&input.dataset.required==='1';});});}function setBackupStatus(ok,msg){var s=document.getElementById('backup_status'),b=document.getElementById('backup_import_btn');if(s){s.textContent=msg;s.style.color=ok?'#40d37a':'#ffb86b';}if(b)b.disabled=!ok;}function validateBackupText(t){var o=JSON.parse(t);if(!o||o.product!=='Open Fume Extractor')throw new Error('Not an Open Fume Extractor backup');if(o.schema!==1)throw new Error('Unsupported backup version');if(!o.network&&!o.mqtt&&!o.master)throw new Error('Backup has no known settings');return o;}async function loadBackupFile(f){var h=document.getElementById('backup_json');if(h)h.value='';setBackupStatus(false,'');if(!f)return;try{var t=await f.text();validateBackupText(t);if(h)h.value=t;setBackupStatus(true,'Backup-Datei gültig. Import ist bereit.');}catch(e){setBackupStatus(false,'Backup ungültig: '+(e&&e.message?e.message:e));}}async function submitBackupImport(ev){if(ev)ev.preventDefault();var h=document.getElementById('backup_json');if(!h||!h.value){setBackupStatus(false,'Bitte zuerst eine gültige Backup-Datei auswählen.');return false;}if(!confirm('Backup wirklich importieren? Die MCU startet danach neu.'))return false;try{var r=await fetch('/config/import',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'"); html += web_csrf_token;
   html += F("'},body:h.value,cache:'no-store'}),txt=await r.text();if(!r.ok)throw new Error(txt||('HTTP '+r.status));document.open();document.write(txt);document.close();}catch(e){setBackupStatus(false,'Import fehlgeschlagen: '+(e&&e.message?e.message:e));}return false;}toggleStaticIp();syncMqttChecks();syncLedChecks();syncPowerSaveChecks();</script>");
   web_shell_end(html);
   web.send(200, "text/html; charset=utf-8", html);
@@ -1153,9 +1164,8 @@ static void web_handle_config_mqtt() {
   const bool mqtt_enabled_form = web.hasArg("mqtt_enabled_value") ? web.arg("mqtt_enabled_value") == "1" : web.hasArg("mqtt_enabled");
   const bool mqtt_tls_form = web.hasArg("mqtt_tls_value") ? web.arg("mqtt_tls_value") == "1" : web.hasArg("mqtt_tls");
   const bool mqtt_ha_form = web.hasArg("mqtt_ha_value") ? web.arg("mqtt_ha_value") == "1" : web.hasArg("mqtt_ha");
-  if (mqtt_tls_form && mqtt_ca_arg.length() &&
-      (mqtt_ca_arg.indexOf("-----BEGIN CERTIFICATE-----") < 0 || mqtt_ca_arg.indexOf("-----END CERTIFICATE-----") < 0)) {
-    web.send(400, "text/plain; charset=utf-8", "Invalid MQTT CA certificate PEM");
+  if (!ofe_mqtt_tls::validConfig(mqtt_tls_form, mqtt_ca_arg)) {
+    web.send(400, "text/plain; charset=utf-8", "MQTT TLS requires a CA certificate (PEM, max 16 KiB)");
     return;
   }
   uint32_t mqtt_port_arg32 = (uint32_t)strtoul(web.arg("mqtt_port").c_str(), nullptr, 10);
@@ -1266,9 +1276,8 @@ static void web_handle_config_save() {
   uint32_t status_led_brightness_form32 = (uint32_t)strtoul(web.arg("status_led_brightness").c_str(), nullptr, 10);
   if (status_led_brightness_form32 < 10UL) status_led_brightness_form32 = 10UL;
   if (status_led_brightness_form32 > 100UL) status_led_brightness_form32 = 100UL;
-  if (mqtt_tls_form && mqtt_ca_arg.length() &&
-      (mqtt_ca_arg.indexOf("-----BEGIN CERTIFICATE-----") < 0 || mqtt_ca_arg.indexOf("-----END CERTIFICATE-----") < 0)) {
-    web.send(400, "text/plain; charset=utf-8", "Invalid MQTT CA certificate PEM");
+  if (!ofe_mqtt_tls::validConfig(mqtt_tls_form, mqtt_ca_arg)) {
+    web.send(400, "text/plain; charset=utf-8", "MQTT TLS requires a CA certificate (PEM, max 16 KiB)");
     return;
   }
   uint32_t mqtt_port_arg32 = (uint32_t)strtoul(web.arg("mqtt_port").c_str(), nullptr, 10);
@@ -1292,9 +1301,9 @@ static void web_handle_config_save() {
       ? (master_ethernet_settings().use_static ? master_ethernet_settings().ip : master_network_ip())
       : (use_static ? ip : WiFi.localIP());
   web_shell_begin(html, web_text("Netzwerk gespeichert", "Network saved"), web_text("Netzwerk", "Network"), "config");
-  html += F("<section class='panel'><h2>"); html += web_text("Einstellungen übernommen", "Settings saved"); html += F("</h2><p>"); html += web_text("Die MCU startet mit den neuen Netzwerkeinstellungen neu. Diese Seite wechselt danach automatisch zur Statusseite.", "The MCU is restarting with the new network settings. This page will automatically switch back to the status page."); html += F("</p><div class='progress'><div class='bar' style='width:100%'></div></div><p class='muted' id='redir'>"); html += web_text("Weiterleitung in wenigen Sekunden...", "Redirecting in a few seconds..."); html += F("</p></section><script>setTimeout(function(){location.href='http://"); html += html_escape(hostname); html += F(".local/';},9000);");
+  html += F("<section class='panel'><h2>"); html += web_text("Einstellungen übernommen", "Settings saved"); html += F("</h2><p>"); html += web_text("Die MCU startet mit den neuen Netzwerkeinstellungen neu. Diese Seite wechselt danach automatisch zur Statusseite.", "The MCU is restarting with the new network settings. This page will automatically switch back to the status page."); html += F("</p><div class='progress'><div class='bar' style='width:100%'></div></div><p class='muted' id='redir'>"); html += web_text("Weiterleitung in wenigen Sekunden...", "Redirecting in a few seconds..."); html += F("</p></section><script>setTimeout(function(){location.href='" OFE_WEB_ORIGIN_PREFIX); html += html_escape(hostname); html += F(".local/';},9000);");
   if (redirect_ip!=IPAddress(0,0,0,0)) {
-    html += F("setTimeout(function(){location.href='http://"); html += redirect_ip.toString(); html += F("/';},15000);");
+    html += F("setTimeout(function(){location.href='" OFE_WEB_ORIGIN_PREFIX); html += redirect_ip.toString(); html += F("/';},15000);");
   }
   html += F("</script>");
   web_shell_end(html);

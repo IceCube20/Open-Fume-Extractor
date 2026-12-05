@@ -258,5 +258,21 @@ static void web_begin() {
   web.on("/hotspot-detect.html", HTTP_GET, web_redirect_config);
   web.on("/connecttest.txt", HTTP_GET, web_redirect_config);
   web.onNotFound([](){ if (captive_active) web_redirect_config(); else if (web_require_auth()) web_handle_not_found(); });
+#if OFE_WEB_HTTPS_ENABLE
+  web.on("/config/https.crt", HTTP_GET, []() {
+    if (!web_require_config_auth()) return;
+    if (!web_tls.certificate()[0]) { web.send(503,"text/plain","Certificate not ready"); return; }
+    web.sendHeader("Content-Disposition", "attachment; filename=ofe-mcu-https.crt");
+    web.send(200, "application/x-x509-ca-cert", web_tls.certificate());
+  });
+#endif
   web.begin();
+#if OFE_WEB_HTTPS_ENABLE
+  IPAddress extra[] = {IPAddress(192,168,4,1), wifi_static_enabled ? wifi_static_ip : IPAddress(0,0,0,0),
+    master_ethernet_settings().use_static ? master_ethernet_settings().ip : IPAddress(0,0,0,0)};
+  web_tls.begin(master_factory_uid(), master_hostname, []() -> IPAddress {
+    if (master_network_ready()) return master_network_ip();
+    return captive_active ? WiFi.softAPIP() : IPAddress(0,0,0,0);
+  }, extra, sizeof(extra)/sizeof(extra[0]));
+#endif
 }

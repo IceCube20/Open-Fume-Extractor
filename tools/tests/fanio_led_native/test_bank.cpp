@@ -3,10 +3,11 @@
 #include <cstring>
 #include <cstdio>
 #include <initializer_list>
-constexpr uint8_t CMD_ENTITY_GET=0x71,STATUS_OK=0,MODULE_FAN_IO=2,MODULE_FAN_IO_PRO=3;
+#include "../../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/ProfileCommandTargets.h"
+constexpr uint8_t CMD_ENTITY_GET=0x71,STATUS_OK=0,MODULE_FAN_IO=2,MODULE_FAN_IO_PRO=3,MODULE_UNIVERSAL_RS232=7,MODULE_MODBUS_RTU=8;
 struct Frame{uint8_t cmd=0,len=0,payload[192]{};};
 struct Entry{uint8_t id=0,len=0,data[8]{};uint16_t age_ms=0;};
-struct ModuleRecord{static constexpr uint8_t UNIVERSAL_ENTITY_MAX=64;uint8_t type=2,universal_entity_count=0;Entry universal_entities[64];};
+struct ModuleRecord{static constexpr uint8_t UNIVERSAL_ENTITY_MAX=64;uint8_t type=2,universal_entity_count=0;Entry universal_entities[64];ofe_profile_targets::State universal_command_targets;};
 uint16_t get_u16_le(const uint8_t* p){return p[0]|uint16_t(p[1])<<8;}
 uint32_t get_u32_le(const uint8_t* p){return p[0]|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24;}
 Entry* find_universal_entity_state(ModuleRecord& r,uint8_t id){for(uint8_t i=0;i<r.universal_entity_count;++i)if(r.universal_entities[i].id==id)return &r.universal_entities[i];return nullptr;}

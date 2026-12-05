@@ -1,4 +1,19 @@
-# USB Storage on MCU-P4
+# USB / SD Storage on MCU-P4
+
+From 2.1.66RC, the onboard microSD socket is an additional drive in the same
+browser on both supported Waveshare P4 MCU profiles. See the
+[SD wiring, operation and acceptance checklist](SD-Storage-2.1.66RC.md).
+All file operations and import/export pickers below also apply to the selected
+SD card; the existing `/usb` URL and API paths remain compatible.
+
+From 2.1.67RC, negotiated 64 KiB HTTP upload blocks are aggregated into bounded
+8 KiB worker writes on both media. Legacy 8 KiB clients remain supported.
+[Transfer details and safe drive switching](USB-SD-Transfers-2.1.67RC.md).
+
+From 2.1.68RC, upload progress also shows the measured transfer rate and estimated
+remaining time. Compare the same file, medium and network connection; a USB or
+SD link specification is not the measured end-to-end HTTP throughput. See
+[rate measurement](USB-SD-Rate-2.1.68RC.md).
 
 USB storage is provided on the supported MCU-P4 PRE-V3 and PoE V3 profiles.
 MCU-S3 does not expose this USB file manager. Use the board's native host
@@ -15,9 +30,10 @@ On carriers with a HOST/DEVICE jumper, select HOST as described by that board.
    making changes. Logical drive numbers are not physical hub-port numbers.
 
 A compatible hub can keep up to four mass-storage devices connected. Only one
-filesystem is selected/mounted for file operations at a time. Removing the
+USB filesystem is selected/mounted at a time, alongside the SD filesystem.
+Only one drive is the active file-operation target. Removing the
 selected stick does not silently redirect an operation to another one. The
-fifth device is not registered. Power the hub appropriately; software support
+fifth USB device is not registered; SD does not consume a USB slot. Power the hub appropriately; software support
 does not increase the board's available USB current.
 
 ## Browse and Manage Files

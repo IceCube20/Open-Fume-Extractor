@@ -1409,7 +1409,31 @@ function inputPortY(type,port,n=null){let p=inputPorts(type,n);if(p.length<=1)re
 function linksTo(id,port){return graph.links.filter(l=>l.to===id&&Number(l.port||0)===port)}
 function portValue(n,values,port){return linksTo(n.id,port).some(l=>!!values[l.from])}
 function linkedValues(n,values){return graph.links.filter(l=>l.to===n.id).map(l=>!!values[l.from])}
-function evalGraph(){let now=performance.now(),dt=Math.min(500,now-lastTick);lastTick=now;let values={};for(let pass=0;pass<8;pass++){graph.nodes.forEach(n=>{let linked=linkedValues(n,values),p0=portValue(n,values,0),p1=portValue(n,values,1),v=false;if(n.type==='input')v=!!n.value;else if(n.type==='and')v=linked.length?linked.every(Boolean):false;else if(n.type==='or')v=linked.some(Boolean);else if(n.type==='not')v=linked.length?!p0:false;else if(n.type==='toggle'){let p2=portValue(n,values,2);if(p2)n.mem=false;else if(p1)n.mem=true;else if(p0&&!n.last)n.mem=!n.mem;n.last=!!p0;v=n.mem}else if(n.type==='sr'){if(latchMode(n)==='rs'){if(p0)n.mem=true;if(p1)n.mem=false}else{if(p1)n.mem=false;if(p0)n.mem=true}v=n.mem}else if(n.type==='ton'){if(p0){if(pass===7)n.until=(n.until||0)+dt;v=(n.until||0)>=Number(n.delay||0)}else{if(pass===7)n.until=0;v=false}}else if(n.type==='tof'){if(p0){if(pass===7)n.until=Number(n.delay||0);v=true}else{if(pass===7)n.until=Math.max(0,(n.until||0)-dt);v=(n.until||0)>0}}else if(n.type==='pulse'){v=p0&&!n.last;if(pass===7)n.last=!!p0}else if(n.type==='clock'){let on=Math.max(1,Number(n.delay||1000)),off=Math.max(1,Number(n.delay2||on));if(!p0){if(pass===7){n.mem=false;n.last=false;n.until=0}v=false}else{if(pass===7){if(!n.last){n.mem=true;n.until=0}else{n.until=(n.until||0)+dt;for(let guard=0;guard<8;guard++){let phase=n.mem?on:off;if((n.until||0)<phase)break;n.until-=phase;n.mem=!n.mem}}n.last=true}v=!!n.mem}}else if(n.type==='output')v=!!p0;values[n.id]=v})}return values}
+function evalGraph(){
+  let now=performance.now(),dt=Math.min(500,now-lastTick);lastTick=now;
+  // Match the MCU: retain final node outputs between scans, including late timer edges.
+  const previous=evalGraph.values||(evalGraph.values=new WeakMap()),values={};
+  graph.nodes.forEach(n=>{values[n.id]=!!previous.get(n)});
+  for(let pass=0;pass<8;pass++){
+    graph.nodes.forEach(n=>{
+      let linked=linkedValues(n,values),p0=portValue(n,values,0),p1=portValue(n,values,1),v=false;
+      if(n.type==='input')v=!!n.value;
+      else if(n.type==='and')v=linked.length?linked.every(Boolean):false;
+      else if(n.type==='or')v=linked.some(Boolean);
+      else if(n.type==='not')v=linked.length?!p0:false;
+      else if(n.type==='toggle'){let p2=portValue(n,values,2);if(p2)n.mem=false;else if(p1)n.mem=true;else if(p0&&!n.last)n.mem=!n.mem;n.last=!!p0;v=n.mem}
+      else if(n.type==='sr'){if(latchMode(n)==='rs'){if(p0)n.mem=true;if(p1)n.mem=false}else{if(p1)n.mem=false;if(p0)n.mem=true}v=n.mem}
+      else if(n.type==='ton'){if(p0){if(pass===7)n.until=(n.until||0)+dt;v=(n.until||0)>=Number(n.delay||0)}else{if(pass===7)n.until=0;v=false}}
+      else if(n.type==='tof'){if(p0){if(pass===7)n.until=Number(n.delay||0);v=true}else{if(pass===7)n.until=Math.max(0,(n.until||0)-dt);v=(n.until||0)>0}}
+      else if(n.type==='pulse'){v=p0&&!n.last;if(pass===7)n.last=!!p0}
+      else if(n.type==='clock'){let on=Math.max(1,Number(n.delay||1000)),off=Math.max(1,Number(n.delay2||on));if(!p0){if(pass===7){n.mem=false;n.last=false;n.until=0}v=false}else{if(pass===7){if(!n.last){n.mem=true;n.until=0}else{n.until=(n.until||0)+dt;for(let guard=0;guard<8;guard++){let phase=n.mem?on:off;if((n.until||0)<phase)break;n.until-=phase;n.mem=!n.mem}}n.last=true}v=!!n.mem}}
+      else if(n.type==='output')v=!!p0;
+      values[n.id]=v;
+    });
+  }
+  graph.nodes.forEach(n=>previous.set(n,!!values[n.id]));
+  return values;
+}
 function portPoint(n,out,port=0){const geometry=logicGeometry.get(n.id);return {x:Number(n.x)+(out?(geometry?geometry.width:NODE_W):0),y:Number(n.y)+(geometry?geometry.top:1)+(out?NODE_OUT_Y:inputPortY(n.type,port,n))}}
 function screenToCanvas(ev){let c=document.getElementById('logic_canvas'),r=c.getBoundingClientRect();return{x:(ev.clientX-r.left)/logicZoom,y:(ev.clientY-r.top)/logicZoom}}
 function addLink(from,to,port){if(!from||!to||from===to)return false;port=Number(port||0);const duplicate=graph.links.some(l=>l.from===from&&l.to===to&&Number(l.port||0)===port);if(!ensureLogicCapacity(graph.nodes.length,graph.links.length+(duplicate?0:1)))return false;graph.links=graph.links.filter(l=>!(l.from===from&&l.to===to&&Number(l.port||0)===port));graph.links.push({from,to,port});renderLogicCapacity();let tn=graph.nodes.find(n=>n.id===to);msg(t('Verbunden mit ','Connected to ')+(inputPorts(tn?.type||'',tn)[port]||'IN'));return true}

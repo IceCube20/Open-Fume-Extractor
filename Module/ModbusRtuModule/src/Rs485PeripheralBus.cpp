@@ -5,6 +5,15 @@
 #endif
 
 namespace jbc_rs485 {
+static uint32_t discovery_now_ms() {
+#if OFE_HAS_ESP_TIMER
+  return uint32_t(uint64_t(esp_timer_get_time()) / 1000ULL);
+#elif defined(ARDUINO)
+  return millis();
+#else
+  return 0;
+#endif
+}
 
 uint16_t crc16_modbus(const uint8_t* data, size_t len) {
   uint16_t crc = 0xFFFF;
@@ -153,6 +162,10 @@ bool Parser::decodeBuffer(Frame& out) {
         }
       }
     }
+    // Optional observer sees rejected physical bytes only; it must not send or
+    // retain this parser-owned buffer. Valid traffic has no observer work.
+    if (length_error_callback_)
+      length_error_callback_(length_error_context_, last_length_error_, buf_, len_);
     return false;
   }
 
@@ -175,12 +188,20 @@ bool Parser::decodeBuffer(Frame& out) {
 
 void Link::send(const Frame& frame) {
   if (frame.len > MAX_PAYLOAD) { parser_.countOverflow(); return; }
+  if (uidDiscoveryResponse(frame)) { sendPhysical(frame); return; }
   if (send_route_ && send_route_(context_, frame)) { tx_network_ = true; return; }
   sendPhysical(frame);
 }
 
 void Link::sendPhysical(const Frame& frame) {
   tx_network_ = false;
+  uint8_t command = frame.cmd;
+  if (uidDiscoveryResponse(frame)) {
+    discovery_pending_ = false;
+    if (discovery_seen_session_ == discovery_pending_session_ ||
+        uint32_t(discovery_now_ms() - discovery_pending_at_) > 420UL) return;
+    command = CMD_DISCOVER_UID | 0x80;
+  }
   if (frame.len > MAX_PAYLOAD) {
     parser_.countOverflow();
     return;
@@ -194,7 +215,7 @@ void Link::sendPhysical(const Frame& frame) {
   raw[n++] = frame.dst;
   raw[n++] = frame.src;
   raw[n++] = frame.seq;
-  raw[n++] = frame.cmd;
+  raw[n++] = command;
   raw[n++] = frame.len;
   if (frame.len) {
     memcpy(raw + n, frame.payload, frame.len);
@@ -243,10 +264,49 @@ bool Link::poll(Frame& out) {
       last_physical_frame_ = {out.dst, out.src, out.seq, out.cmd, out.len, filtered};
       if (filtered) continue;
       if (activity_cb_) activity_cb_();
+      if (discovery_uid_ && out.cmd == CMD_DISCOVER_UID && handleUidDiscovery(out)) continue;
+      else if (discovery_uid_ && out.cmd == CMD_DISCOVER_MODULES &&
+               last_physical_frame_.cmd == CMD_DISCOVER_MODULES) {
+        discovery_pending_ = false;
+        if (out.src == ADDR_MASTER && out.dst == ADDR_BROADCAST && out.len == 6 &&
+            out.payload[1] == UID_DISCOVERY_LEGACY_MARKER && discovery_seen_session_ &&
+            get_u32_le(out.payload + 2) == discovery_seen_session_) continue;
+      }
       return true;
     }
   }
   if (poll_route_ && poll_route_(context_, out)) { rx_network_ = true; return true; }
+  return false;
+}
+
+bool Link::handleUidDiscovery(Frame& frame) {
+  // Version 1: ACK [v,0,session32,uid64], QUERY [v,1,session32,bits,prefix64,round].
+  // Consume malformed/foreign discovery control, never pass it to local IO.
+  if (frame.src != ADDR_MASTER || frame.dst != ADDR_BROADCAST ||
+      frame.len < 6 || frame.payload[0] != 1) return true;
+  const uint32_t session = get_u32_le(frame.payload + 2);
+  if (!session) return true;
+  if (frame.payload[1] == 0) {
+    if (frame.len == 14 && get_u64_le(frame.payload + 6) == discovery_uid_)
+      discovery_seen_session_ = session;
+    return true;
+  }
+  if (frame.payload[1] != 1 || frame.len != 16 || discovery_seen_session_ == session) return true;
+  const uint8_t bits = frame.payload[6];
+  if (bits > 64) return true;
+  const uint64_t prefix = get_u64_le(frame.payload + 7);
+  const uint64_t mask = bits == 64 ? UINT64_MAX : (uint64_t(1) << bits) - 1;
+  if ((prefix & ~mask) || (discovery_uid_ & mask) != prefix) return true;
+  discovery_pending_session_ = session;
+  discovery_seq_ = frame.seq;
+  discovery_pending_ = true;
+  discovery_pending_at_ = discovery_now_ms();
+  // Reuse each module's existing deferred handler, OTA guard and reply builder.
+  // Only the physical command byte is changed back to 0xA6 when it sends.
+  const uint8_t round = frame.payload[15];
+  frame.cmd = CMD_DISCOVER_MODULES;
+  frame.len = 1;
+  frame.payload[0] = round;
   return false;
 }
 

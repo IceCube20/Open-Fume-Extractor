@@ -30,6 +30,10 @@ static std::string reference_escape(const char* text) {
   return out;
 }
 int main() {
+  OfePsramTextBuffer empty;
+  const auto before_empty=heap_calls;
+  empty+=reinterpret_cast<const __FlashStringHelper*>("");
+  assert(empty.ok()&&empty.empty()&&empty.data()==nullptr&&heap_calls==before_empty);
   OfePsramTextBuffer out;assert(out.reservePsram(32768)&&out.usesPsram());
   const auto allocations=heap_calls;
   limits<signed char>(out);limits<unsigned char>(out);limits<short>(out);limits<unsigned short>(out);
@@ -53,6 +57,20 @@ int main() {
   assert(strcmp(out.c_str(),"[-2147483648,18446744073709551615,0]")==0);
   out.clear();out+='x';out+=true;out+=1.25;assert(strcmp(out.c_str(),"x11.25")==0);
   assert(heap_calls==allocations&&String::constructions==0); // steady-state no allocations or temporary Strings
+  for(double value : {1e100, -1e100, std::numeric_limits<double>::max(),
+                      std::numeric_limits<double>::infinity(),
+                      std::numeric_limits<double>::quiet_NaN()}) {
+    out.clear();out+="prefix";out+=value;
+    assert(!out.ok()&&out.length()==6&&strcmp(out.c_str(),"prefix")==0);
+  }
+  assert(heap_calls==allocations);
+  out.clear();out+='x';assert(!out.appendBytes("x",SIZE_MAX));
+  assert(!out.ok()&&out.length()==1&&heap_calls==allocations);
+  out.clear();assert(!out.appendBytes("x",SIZE_MAX));
+  assert(!out.ok()&&out.empty()&&heap_calls==allocations);
+  out.clear();assert(!out.appendBytes("x",SIZE_MAX-255));
+  assert(!out.ok()&&out.empty()&&last_heap_bytes>=SIZE_MAX-255);
+  out.clear();out+=1.25;assert(out.ok()&&strcmp(out.c_str(),"1.25")==0);
   out.clear();out+=String("owned");out+=reinterpret_cast<const __FlashStringHelper*>(" flash");
   assert(strcmp(out.c_str(),"owned flash")==0);
   OfePsramTextBuffer moved(std::move(out));assert(out.empty()&&strcmp(moved.c_str(),"owned flash")==0);
@@ -60,5 +78,5 @@ int main() {
   fallback+="prefix";fail_all=true;fallback.appendJsonEscaped(std::string(10000,'"').c_str());
   assert(!fallback.ok()&&strncmp(fallback.c_str(),"prefix",6)==0&&fallback.length()<=fallback.capacity());
   fail_all=false;fallback.clear();fallback+=42;assert(fallback.ok()&&strcmp(fallback.c_str(),"42")==0);
-  puts("PASS: real JSON buffer: 400000 decimal differential cases, all integer widths/limits, 5000 escaped byte strings, allocation-free hot path, floats/flash, move and allocation-failure recovery");
+  puts("PASS: real JSON buffer: 400000 decimal cases, 5000 escaped strings, allocation-free hot path, extreme floats/nonfinite rejection, size-overflow guards, move and allocation-failure recovery");
 }

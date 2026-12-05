@@ -6,6 +6,19 @@ ROOT = Path(__file__).resolve().parents[2] / 'OpenFumeExtractorMaster'
 
 
 class PowerSaveResyncIntegrationTests(unittest.TestCase):
+    def test_background_missing_address_scan_is_not_activity(self):
+        for name in ('OpenFumeExtractorMCU_S3', 'OpenFumeExtractorMCU_P4', 'OpenFumeExtractorMCU_P4_POE'):
+            source = (ROOT / name / 'src/MasterScheduler.cpp').read_text(encoding='utf-8')
+            idle = source.split('bool MasterScheduler::powerSaveIdle() const', 1)[1].split(
+                'void MasterScheduler::updatePowerSave', 1)[0]
+            self.assertIn('foreground_scan = scan_job_active_ && !scan_job_missing_only_', idle)
+            self.assertNotIn('display_update_active_ || scan_job_active_ ||', idle)
+            hotplug = source.split('void MasterScheduler::pollHotplugDiscovery()', 1)[1].split(
+                'void MasterScheduler::pollOfflineModules()', 1)[0]
+            self.assertIn('startScanJob(false, false, true)', hotplug)
+            self.assertIn('extractor_.outputEnabled()', idle)
+            self.assertIn('automationEcoInhibited()', idle)
+
     def test_all_mcus_invalidate_acknowledged_state_after_disconnect_or_reboot(self):
         for name in ('OpenFumeExtractorMCU_S3', 'OpenFumeExtractorMCU_P4', 'OpenFumeExtractorMCU_P4_POE'):
             with self.subTest(mcu=name):

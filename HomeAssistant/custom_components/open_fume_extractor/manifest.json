@@ -1,7 +1,7 @@
 {
   "domain": "open_fume_extractor",
   "name": "Open Fume Extractor",
-  "version": "0.1.31rc4",
+  "version": "0.1.32rc3",
   "after_dependencies": ["lovelace"],
   "config_flow": true,
   "integration_type": "hub",
@@ -10,5 +10,5 @@
   "documentation": "https://github.com/IceCube20/Open-Fume-Extractor-Home-Assistant",
   "issue_tracker": "https://github.com/IceCube20/Open-Fume-Extractor-Home-Assistant/issues",
   "requirements": [],
-  "zeroconf": [{"type": "_http._tcp.local.", "name": "open-fume-extractor-*"}]
+  "zeroconf": [{"type": "_http._tcp.local.", "name": "open-fume-extractor-*"}, {"type": "_https._tcp.local.", "name": "open-fume-extractor-*"}]
 }

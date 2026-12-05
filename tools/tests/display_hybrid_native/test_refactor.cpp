@@ -34,7 +34,8 @@ static uint8_t sent_frame[8];
 static uint32_t millis() {return now_ms;}
 static uint32_t local_rx_idle_gap_ms() {return 4;}
 static bool append_active_checksum(uint8_t*, uint8_t& len, size_t) {len = 8; return true;}
-static void local_send_raw(const uint8_t* data, uint8_t) {++sends; memcpy(sent_frame,data,8);}
+static bool local_send_raw(const uint8_t* data, uint8_t) {++sends; memcpy(sent_frame,data,8);return true;}
+struct IdleTx {bool busy()const{return false;}bool healthy()const{return true;}} local_tx;
 static ProfileEntity* profile_find_entity(uint8_t id) {
   for (auto& entity : profile_entities) if (entity.used && entity.id == id) return &entity;
   return nullptr;

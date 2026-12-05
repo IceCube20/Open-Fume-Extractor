@@ -74,7 +74,7 @@ class DisplayHybridIntegration(unittest.TestCase):
             settings = read(display / "src/OfeDisplaySettingsUi.inc.h")
             self.assertIn("OfeDisplayWifiUi::openEvent", settings)
             self.assertIn("OfeDisplayWifiUi::isOpen()", sketch)
-            self.assertIn("pending_display_event = DISPLAY_EVENT_NONE;", setup)
+            self.assertIn("display_events.clear();", setup)
 
     def test_network_work_does_not_run_in_lvgl(self):
         transport = read(DISPLAYS[0] / "src/OfeDisplayWifi.h")

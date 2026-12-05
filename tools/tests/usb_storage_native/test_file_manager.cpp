@@ -1,4 +1,5 @@
 #include "UsbStoragePolicy.h"
+const char* filesystemRoot() { return "/usb"; }
 #include <cassert>
 #include <atomic>
 #include <cerrno>

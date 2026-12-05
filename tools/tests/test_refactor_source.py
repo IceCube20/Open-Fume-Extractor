@@ -114,8 +114,24 @@ class RefactorIntegration(unittest.TestCase):
         handler = source.split('static void web_handle_master_chunk_end() {', 1)[1].split(
             'static void web_handle_master_chunk_abort()', 1)[0]
         self.assertIn('Update.end(true)', handler)
-        self.assertIn('master_update_restart_due_ms.store(', handler)
+        self.assertLess(handler.index('Update.end(true)'), handler.index('master_update_commit();'))
+        self.assertLess(handler.index('master_update_commit();'), handler.rindex('web.send(200'))
         self.assertNotIn('ESP.restart()', handler)
+        commit = source.split('static void master_update_commit() {', 1)[1].split('\n}', 1)[0]
+        self.assertLess(commit.index('master_update_committed = true;'),
+                        commit.index('master_update_restart_due_ms.store('))
+        self.assertIn('millis() + 3000UL', commit)
+        self.assertIn('master_update_restart_due_ms.store(restart_due ? restart_due : 1UL)', commit)
+        self.assertNotIn('Update.abort()', commit)
+        self.assertNotIn('ESP.restart()', commit)
+        cleanup = source.split('static void master_update_abort_active() {', 1)[1].split('\n}', 1)[0]
+        self.assertLess(cleanup.index('master_update_committed || master_update_restart_due_ms.load()'),
+                        cleanup.index('Update.abort()'))
+        self.assertNotIn('master_update_restart_due_ms.store(', cleanup)
+        legacy = source.split('static void web_handle_master_update_upload() {', 1)[1].split('\n}', 1)[0]
+        legacy_end = legacy.split('upload.status == UPLOAD_FILE_END', 1)[1].split(
+            'upload.status == UPLOAD_FILE_ABORTED', 1)[0]
+        self.assertLess(legacy_end.index('Update.end(true)'), legacy_end.index('master_update_commit();'))
         abort = source.split('static void web_handle_master_chunk_abort() {', 1)[1].split('\n}', 1)[0]
         self.assertLess(abort.index('master_update_restart_due_ms.load()'),
                         abort.index('master_update_abort_active()'))

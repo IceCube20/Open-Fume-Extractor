@@ -6,6 +6,18 @@ ROOT = Path(__file__).resolve().parents[2] / 'OpenFumeExtractorMaster/OpenFumeEx
 
 
 class WebSerializationSource(unittest.TestCase):
+    def test_descriptors_reuse_psram_and_send_only_complete_json(self):
+        source = (ROOT / 'MasterMqtt.inc.h').read_text(encoding='utf-8')
+        handler = source.split('static void web_handle_descriptors()', 1)[1].split('static void web_handle_led_state()', 1)[0]
+        self.assertIn('external.reservePsram(32768)', handler)
+        self.assertIn('temporary.reserveInternal(12000)', handler)
+        self.assertIn('json.clear();', handler)
+        self.assertIn('json.appendJsonEscaped(m.universal_descriptor)', handler)
+        self.assertNotIn('String json;', handler)
+        self.assertNotIn('json_escape(', handler)
+        self.assertLess(handler.index('if (!json.ok()'), handler.index('web.sendContent(json.c_str(), json.length())'))
+        self.assertIn('web.setContentLength(CONTENT_LENGTH_NOT_SET)', handler)
+
     def test_live_state_escapes_directly_without_temporary_strings(self):
         source = (ROOT / 'WebStatus.inc.h').read_text(encoding='utf-8')
         builder = source.split('static bool build_state_json(', 1)[1].split('static String normalized_hostname', 1)[0]

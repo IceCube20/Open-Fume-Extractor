@@ -19,6 +19,7 @@ class String {
   bool concat(const char* text,size_t length) { ++concat_calls; if(fail_concat)return false;value_.append(text,length);return true; }
   const char* c_str() const { return value_.c_str(); }
   size_t length() const { return value_.size(); }
+  int indexOf(const char* text) const { const auto p=value_.find(text);return p==std::string::npos?-1:int(p); }
  private:
   std::string value_;
 };

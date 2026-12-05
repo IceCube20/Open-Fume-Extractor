@@ -56,6 +56,7 @@ static void mqtt_client_loop_measured() {
 // use the sketch-local static configuration while the main file stays readable.
 static void mqtt_service_task(void* parameter) {
   (void)parameter;
+  ofe_task_health::registerCurrent();
   for (;;) {
     {
       MqttConfigGuard guard;
@@ -145,8 +146,13 @@ static void web_handle_descriptors() {
   // change. The old UI fetched /state?desc=1, rebuilding the entire large live
   // state a second time just to obtain these strings.
   heap_diag_set_context(HEAP_DIAG_CTX_WEB, "descriptors");
-  String json;
-  json.reserve(master_extmem_malloc_enabled ? 32768UL : 12000UL);
+  static OfePsramTextBuffer external;
+  OfePsramTextBuffer temporary;
+  OfePsramTextBuffer* target = &temporary;
+  if (master_extmem_malloc_enabled && external.reservePsram(32768)) target = &external;
+  else temporary.reserveInternal(12000);
+  OfePsramTextBuffer& json = *target;
+  json.clear();
   json += "{\"modules\":[";
   bool first = true;
   for (uint8_t i = 0; i < registry.count(); ++i) {
@@ -159,11 +165,18 @@ static void web_handle_descriptors() {
     json += ",\"universal_descriptor_valid\":"; json += m.universal_descriptor_valid ? "true" : "false";
     json += ",\"universal_descriptor_crc\":"; json += m.universal_descriptor_crc;
     json += ",\"universal_descriptor\":\"";
-    if (m.universal_descriptor_valid) json += json_escape(m.universal_descriptor);
+    if (m.universal_descriptor_valid) json.appendJsonEscaped(m.universal_descriptor);
     json += "\"}";
   }
   json += "]}";
-  web.send(200, "application/json", json);
+  if (!json.ok() || json.empty()) {
+    web.send(503, "application/json", "{\"error\":\"descriptor buffer unavailable\"}");
+  } else {
+    web.setContentLength(json.length());
+    web.send(200, "application/json", "");
+    web.sendContent(json.c_str(), json.length());
+    web.setContentLength(CONTENT_LENGTH_NOT_SET);
+  }
   heap_diag_clear_context(HEAP_DIAG_CTX_WEB);
 }
 
@@ -879,12 +892,12 @@ static void mqtt_manifest_end_capture_and_reconcile() {
 
 static String mqtt_config_url() {
   if (master_network_ready()) {
-    String url = F("http://");
+    String url = F(OFE_WEB_ORIGIN_PREFIX);
     url += master_network_ip().toString();
     url += F("/");
     return url;
   }
-  String url = F("http://");
+  String url = F(OFE_WEB_ORIGIN_PREFIX);
   url += master_hostname;
   url += F(".local/");
   return url;
@@ -949,6 +962,7 @@ static const char* mqtt_suction_name(uint8_t level) {
 
 static const char* mqtt_state_text(int state) {
   switch (state) {
+    case ofe_mqtt_tls::MissingCa: return mqtt_txt("TLS: CA-Zertifikat fehlt oder ist ungültig", "TLS: CA certificate missing or invalid");
     case 0: return mqtt_txt("verbunden", "connected");
     case -1: return mqtt_txt("getrennt", "disconnected");
     case -2: return mqtt_txt("Verbindung fehlgeschlagen", "connect failed");
@@ -2898,20 +2912,20 @@ static bool mqtt_config_ready() {
   return mqtt_enabled && mqtt_host[0] && master_network_ready();
 }
 
-static bool mqtt_ca_looks_valid() {
-  return mqtt_ca_cert.indexOf("-----BEGIN CERTIFICATE-----") >= 0 &&
-         mqtt_ca_cert.indexOf("-----END CERTIFICATE-----") >= 0;
-}
-
-static void mqtt_configure_client() {
+static bool mqtt_configure_client() {
+  // NetworkClientSecure borrows the CA pointer. Only this task mutates its
+  // snapshot; changing web settings must not invalidate an active handshake.
+  static String client_ca;
+  mqtt_cache_connection_status(false);
+  mqtt_tls_client.stop();
   if (mqtt_tls_enabled) {
-    mqtt_tls_client.stop();
-    mqtt_tls_verify_enabled = mqtt_ca_looks_valid();
-    if (mqtt_tls_verify_enabled) {
-      mqtt_tls_client.setCACert(mqtt_ca_cert.c_str());
-    } else {
-      mqtt_tls_client.setInsecure();
+    mqtt_tls_verify_enabled = false;
+    if (!mqtt_copy_ca(client_ca) || !ofe_mqtt_tls::validPem(client_ca)) {
+      mqtt_last_state = ofe_mqtt_tls::MissingCa;
+      return false;
     }
+    mqtt_tls_client.setCACert(client_ca.c_str());
+    mqtt_tls_verify_enabled = true;
     mqtt_client.setClient(mqtt_tls_client);
     mqtt_client_tls_active = true;
   } else {
@@ -2928,10 +2942,12 @@ static void mqtt_configure_client() {
   // protects boot and diagnostics responsiveness.
   mqtt_client.setSocketTimeout(2);
   mqtt_client.setKeepAlive(15);
+  return true;
 }
 
 static bool mqtt_connect_if_needed() {
   if (!mqtt_config_ready()) {
+    mqtt_cache_connection_status(false);
     if (mqtt_client.connected()) {
       mqtt_publish_all_availability_offline();
       mqtt_client.disconnect();
@@ -2940,19 +2956,30 @@ static bool mqtt_connect_if_needed() {
     mqtt_discovery_published = false;
     return false;
   }
-  if (mqtt_client.connected()) return true;
+  if (mqtt_client.connected()) {
+    mqtt_cache_connection_status(true);
+    return true;
+  }
+  mqtt_cache_connection_status(false);
   const uint32_t now = millis();
   if ((int32_t)(now - mqtt_next_connect_ms) < 0) return false;
   mqtt_next_connect_ms = now + 5000UL;
   heap_diag_set_context(HEAP_DIAG_CTX_MQTT, "connect");
   heap_diag_sample("mqtt_connect_begin");
-  mqtt_configure_client();
+  if (!mqtt_configure_client()) {
+    mqtt_was_connected = false;
+    mqtt_discovery_published = false;
+    heap_diag_sample("mqtt_tls_config_invalid");
+    heap_diag_clear_context(HEAP_DIAG_CTX_MQTT);
+    return false;
+  }
   const String client_id = mqtt_client_identity();
   String will_topic = mqtt_topic_path("status");
   bool ok = false;
   if (mqtt_user[0]) ok = mqtt_client.connect(client_id.c_str(), mqtt_user, mqtt_password, will_topic.c_str(), 0, true, "offline");
   else ok = mqtt_client.connect(client_id.c_str(), will_topic.c_str(), 0, true, "offline");
   mqtt_last_state = mqtt_client.state();
+  mqtt_cache_connection_status(ok);
   if (ok) {
     mqtt_availability_cache.reset();
     mqtt_session_topic_root = will_topic.substring(0, will_topic.length() - 6);
@@ -2969,7 +2996,7 @@ static bool mqtt_connect_if_needed() {
     Serial.print(":");
     Serial.print(mqtt_port);
     Serial.print(" tls=");
-    Serial.print(mqtt_tls_enabled ? (mqtt_tls_verify_enabled ? "verified" : "insecure") : "off");
+    Serial.print(mqtt_tls_enabled ? "verified" : "off");
     Serial.print(" user=");
     Serial.println(mqtt_user[0] ? "set" : "empty");
   }
@@ -3417,6 +3444,11 @@ static void mqtt_publish_state(bool force = false) {
   const uint32_t now = millis();
   if (!force && (uint32_t)(now - mqtt_last_publish_ms) < MASTER_MQTT_STATE_PUBLISH_MS) return;
   mqtt_last_publish_ms = now;
+  // MQTT-task-owned scratch: nested alarm/label formatting must not carry a
+  // 2600-byte JSON array on the task stack. Retain its allocation across ticks.
+  static constexpr size_t MQTT_STATE_PAYLOAD_BYTES = 2600;
+  static OfePsramTextBuffer payload_storage;
+  if (!payload_storage.reservePreferred(MQTT_STATE_PAYLOAD_BYTES - 1, MQTT_STATE_PAYLOAD_BYTES - 1)) return;
   MqttPerfScope prepare(MqttPerfPhase::MasterBuild);
   heap_diag_set_context(HEAP_DIAG_CTX_MQTT, "publish_state");
   heap_diag_sample("mqtt_state_begin");
@@ -3440,8 +3472,8 @@ static void mqtt_publish_state(bool force = false) {
   String main_output_name = json_escape(mqtt_main_output_label(scheduler.preferredOutputAddr()).c_str());
   String master_ip = current_master_ip_string();
   const String master_uid = uid_hex(master_factory_uid());
-  char payload[2600];
-  const int written = snprintf(payload, sizeof(payload),
+  char* const payload = payload_storage.data();
+  const int written = snprintf(payload, MQTT_STATE_PAYLOAD_BYTES,
            "{\"uid\":\"%s\",\"fw\":\"%s\",\"output\":%s,\"power\":%u,\"work_mask\":%u,\"afterrun_s\":%lu,\"afterrun_text\":\"%s\",\"modules\":%u,\"jbc_error\":%u,\"jbc_error_text\":\"%s\",\"alarm_count\":%u,\"alarms\":%s,\"wifi_rssi\":%d,\"ip\":\"%s\",\"datetime\":\"%s\",\"mqtt_state\":%d,\"mqtt_state_text\":\"%s\",\"heap\":%lu,\"cpu\":%u,\"status_led_enabled\":%s,\"status_led_brightness\":%u,\"main_input_name\":\"%s\",\"main_output_name\":\"%s\","
            "\"suction_level\":%u,\"suction_name\":\"%s\",\"custom_power\":%u,\"select_flow\":%u,\"afterrun_power_enabled\":%s,\"afterrun_power\":%u,\"delay_work\":%u,\"delay_stand\":%u,\"stand_intakes\":%s,\"continuous_set\":%s}",
            master_uid.c_str(),
@@ -3477,7 +3509,7 @@ static void mqtt_publish_state(bool force = false) {
            (unsigned)cs.delay_stand_sec,
            cs.stand_intakes ? "true" : "false",
            cs.continuous ? "true" : "false");
-  if (written > 0 && (size_t)written < sizeof(payload)) {
+  if (written > 0 && (size_t)written < MQTT_STATE_PAYLOAD_BYTES) {
     const OutputModuleState& feedback = extractor.outputState();
     const ModuleRecord* output = registry.find(scheduler.outputAddr());
     String state(payload);
@@ -3538,6 +3570,7 @@ static void mqtt_publish_module_cycle_tick() {
 static void mqtt_loop() {
   mqtt_perf_tick();
   if (mqtt_network_reconnect_requested.exchange(false)) {
+    mqtt_cache_connection_status(false);
     // Socket ownership stays in the MQTT task, never in the network/HTTP task.
     if (mqtt_client.connected()) mqtt_client.disconnect();
     mqtt_was_connected=false;
@@ -3547,6 +3580,7 @@ static void mqtt_loop() {
     mqtt_next_connect_ms=mqtt_enabled ? millis()+250UL : 0;
   }
   if (mqtt_reconfigure_requested) {
+    mqtt_cache_connection_status(false);
     if (mqtt_client.connected()) {
       mqtt_publish_all_availability_offline();
       mqtt_client.disconnect();
@@ -3558,6 +3592,7 @@ static void mqtt_loop() {
     mqtt_next_connect_ms = mqtt_enabled ? millis() + 250UL : 0;
   }
   if (!mqtt_enabled) {
+    mqtt_cache_connection_status(false);
     if (mqtt_client.connected()) {
       mqtt_publish_all_availability_offline();
       mqtt_client.disconnect();
@@ -3569,7 +3604,9 @@ static void mqtt_loop() {
   // Also support enabling MQTT later without reserving a stack at boot when
   // MQTT is disabled. A failed allocation keeps the direct path for this boot.
   mqtt_start_publish_worker();
-  if (mqtt_client.connected()) {
+  const bool connected = mqtt_client.connected();
+  mqtt_cache_connection_status(connected);
+  if (connected) {
     mqtt_client_loop_measured();
     mqtt_cleanup_tick();
     if (mqtt_ha_discovery) {

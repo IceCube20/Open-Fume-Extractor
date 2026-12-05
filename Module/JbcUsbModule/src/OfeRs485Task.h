@@ -40,6 +40,31 @@ public:
     OfeRs485Task& owner_;
   };
 
+  // Only use around an owned IO wait, after submission/copy and before reading
+  // its result. Bus readers may run; mutation handlers must reject ioBusy().
+  class IoPause {
+  public:
+    explicit IoPause(OfeRs485Task& owner) : owner_(owner) {
+      if (!owner_.state_mutex_ || owner_.state_owner_ != xTaskGetCurrentTaskHandle() || owner_.io_owner_) return;
+      depth_ = owner_.state_depth_;
+      owner_.io_owner_ = owner_.state_owner_;
+      for (unsigned i = 0; i < depth_; ++i) owner_.unlockState();
+    }
+    ~IoPause() {
+      if (!depth_) return;
+      for (unsigned i = 0; i < depth_; ++i) owner_.lockState();
+      owner_.io_owner_ = nullptr;
+    }
+    IoPause(const IoPause&) = delete;
+    IoPause& operator=(const IoPause&) = delete;
+  private:
+    OfeRs485Task& owner_;
+    unsigned depth_ = 0;
+  };
+
+  // Caller holds StateGuard. The marker survives releasing the state mutex.
+  bool ioBusy() const { return io_owner_ != nullptr; }
+
   bool start(Callback poll, Callback housekeeping) {
 #if OFE_RS485_DEDICATED_TASK
 #if (defined(CONFIG_FREERTOS_UNICORE) && CONFIG_FREERTOS_UNICORE) || \
@@ -95,14 +120,24 @@ private:
   }
 
   void lockState() {
-    if (state_mutex_) xSemaphoreTakeRecursive(state_mutex_, portMAX_DELAY);
+    if (state_mutex_) {
+      xSemaphoreTakeRecursive(state_mutex_, portMAX_DELAY);
+      state_owner_ = xTaskGetCurrentTaskHandle();
+      ++state_depth_;
+    }
   }
   void unlockState() {
-    if (state_mutex_) xSemaphoreGiveRecursive(state_mutex_);
+    if (state_mutex_) {
+      if (--state_depth_ == 0) state_owner_ = nullptr;
+      xSemaphoreGiveRecursive(state_mutex_);
+    }
   }
 
   Callback poll_ = nullptr;
   Callback housekeeping_ = nullptr;
   TaskHandle_t task_ = nullptr;
   SemaphoreHandle_t state_mutex_ = nullptr;
+  TaskHandle_t state_owner_ = nullptr;
+  TaskHandle_t io_owner_ = nullptr;
+  unsigned state_depth_ = 0;
 };

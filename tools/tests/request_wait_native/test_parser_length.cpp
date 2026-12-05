@@ -101,6 +101,29 @@ static void beforePhysicalSend(void* context) {
 
 static bool rejectNetwork(void*, const Frame&) { return false; }
 
+static void testNoiseRecovery() {
+  std::mt19937 random(0xC6F00D);
+  Parser parser;
+  Frame output;
+  for (unsigned trial=0; trial<10000; ++trial) {
+    for (unsigned i=0, count=random()%700; i<count; ++i) {
+      const Frame before=output;
+      const bool accepted=parser.input(static_cast<uint8_t>(random()),output);
+      if (accepted) assert(output.len<=MAX_PAYLOAD);
+      else assert(memcmp(&before,&output,sizeof(output))==0);
+    }
+    // A complete valid frame must recover even from an unfinished escape or
+    // overlong/noisy preceding input; no explicit parser reset is allowed.
+    assert(feed(parser,frame(7,7),output));
+    assert(output.len==7 && output.src==0x20);
+  }
+  MemoryStream noise;
+  noise.bytes.assign(4096,0x55);
+  Link link(noise);
+  assert(!link.poll(output));
+  assert(noise.pos==256); // one noisy port cannot monopolize a scheduler pass
+}
+
 static void testPhysicalSendGuard() {
   MemoryStream stream;
   Link link(stream);
@@ -254,6 +277,7 @@ static void testJoinedContents() {
 }
 
 int main() {
+  testNoiseRecovery();
   testPhysicalSendGuard();
   testEncoder();
   testJoinedContents();
@@ -364,5 +388,5 @@ int main() {
   assert(link.lastPhysicalFrame().src == ADDR_INVALID);
   assert(!link.lastPhysicalFrame().filtered);
 
-  std::puts("PASS: physical send guard/WLAN fallback, 10000 differential bulk encodings, strict joined-content rejection/CRC diagnostics, LEN/VERSION snapshots and WLAN separation");
+  std::puts("PASS: 10000 noise/recovery rounds, 256-byte RX budget, physical send guard/WLAN fallback, 10000 differential bulk encodings, strict joined-content rejection/CRC diagnostics, LEN/VERSION snapshots and WLAN separation");
 }

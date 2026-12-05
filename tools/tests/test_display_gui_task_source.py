@@ -41,6 +41,14 @@ class DisplayGuiTaskSourceTests(unittest.TestCase):
         for name, checksum in zip(NAMES, expected):
             source = (ROOT / "Module" / name / (name + ".ino")).read_text(encoding="utf-8-sig")
             service = source.split("static void process_display_ui_once() {\n", 1)[1].split("\n}\n\nvoid setup()", 1)[0] + "\n"
+            # The tested model snapshot handoff precedes rendering; preserve the
+            # original UI-service fingerprint after this explicit new prefix.
+            handoff = (
+                "  detail_exchange.requestIfChanged(display_view_mode == DISPLAY_VIEW_MODULE_DETAIL ? display_view_arg : 0);\n"
+                "  if (detail_exchange.tryPull()) ui_defer_flags(UI_DEFER_MODULE_DETAIL | UI_DEFER_APP_VALUES);\n"
+            )
+            self.assertTrue(service.startswith(handoff))
+            service = service.removeprefix(handoff)
             # The separately tested abort navigation is GUI-owned, not a redraw change.
             self.assertEqual(service.count("    update_exit_tick();\n"), 1)
             service = service.replace("    update_exit_tick();\n", "")

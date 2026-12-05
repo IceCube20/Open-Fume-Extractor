@@ -56,7 +56,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 71
+#define OFE_MODULE_FW_PATCH 73
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -159,11 +159,12 @@ static bool module_light_sleep_armed = false;
 static uint8_t module_addr = 0x10;
 static char module_label[24] = {0};
 static bool fw_update_active = false;
+static uint32_t fw_update_size = 0;
 static uint32_t fw_update_last_ms = 0;
 static const uint32_t FW_UPDATE_TIMEOUT_MS = 30000UL;
 
 static void fw_update_abort_local() {
-  if (fw_update_active) Update.abort();
+  if (fw_update_active || Update.isRunning()) Update.abort();
   fw_update_active = false;
 }
 
@@ -172,9 +173,8 @@ static void fw_update_touch() {
 }
 
 static void fw_update_check_timeout() {
-  if (fw_update_active && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
-    Update.abort();
-    fw_update_active = false;
+  if ((fw_update_active || Update.isRunning()) && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
+    fw_update_abort_local();
   }
 }
 static uint32_t fw_update_offset = 0;
@@ -1124,16 +1124,21 @@ static void rs485_fw_begin(const Frame& req) {
     return;
   }
   const uint32_t size = get_u32_le(req.payload);
-  if (fw_update_active && fw_update_offset == 0) {
+  if (fw_update_active && fw_update_offset == 0 && fw_update_size == size) {
     fw_update_touch();
     rs485_status_response(req, STATUS_OK);
     return;
   }
-  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
-    fw_update_active = false;
+  // A restart after data requires an explicit abort; retain the owned session.
+  if (fw_update_active || Update.isRunning()) {
     rs485_status_response(req, STATUS_BUSY);
     return;
   }
+  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
+    rs485_status_response(req, STATUS_BUSY);
+    return;
+  }
+  fw_update_size = size;
   fw_update_active = true;
   fw_update_touch();
   fw_update_offset = 0;
@@ -1396,6 +1401,7 @@ static void send_join_announce() {
 }
 
 static void poll_join_announce() {
+  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
   if (!join_announce_left) return;
   if ((int32_t)(millis() - next_join_announce_ms) < 0) return;
   send_join_announce();
@@ -1641,6 +1647,7 @@ static void rs485_housekeeping() {
 }
 
 void setup() {
+  bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([]() { ofe_status_leds.pulseBusActivity(); });

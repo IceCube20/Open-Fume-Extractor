@@ -1,4 +1,5 @@
 #include "MasterUsbMonitor.h"
+#include "TaskHealthDiagnostics.h"
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 #include "UsbHostDiagnostics.h"
 #include "usb/usb_host.h"
@@ -80,6 +81,9 @@ void census() {
   }
 }
 void task(void*) {
+#if OFE_CRASH_DIAGNOSTICS_ENABLE
+  ofe_task_health::registerCurrent();
+#endif
   bool previousLink = false;
   int previousCount = -1;
   uint32_t lastCensus = 0;

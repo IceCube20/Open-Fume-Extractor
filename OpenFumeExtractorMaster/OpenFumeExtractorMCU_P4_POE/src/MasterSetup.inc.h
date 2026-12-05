@@ -12,6 +12,8 @@ static void master_setup() {
   ofe_status_leds.setBusOnline(false);
   Serial.begin(115200);
   delay(500);
+  const esp_reset_reason_t reset_reason = esp_reset_reason();
+  Serial.printf("[BOOT] reset=%s (%u)\n", ofe_reset::name(reset_reason), unsigned(reset_reason));
   Serial.printf("[LED] %s: %s\n", MASTER_MCU_MODEL, led_task_started ? "20 ms task / whole-frame RMT" : "loop fallback or LEDs disabled");
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   Serial.printf("[P4 MCU] %s / %s / chip revision %u / RS485 RX=%d TX=%d\n",
@@ -38,6 +40,11 @@ static void master_setup() {
     master_psram_free_after_policy = 0;
     Serial.println(F("[MEM] PSRAM unavailable; using internal malloc policy"));
   }
+
+#if WEB_ENABLE && OFE_WEB_HTTPS_ENABLE && defined(CONFIG_IDF_TARGET_ESP32P4)
+  // Set the process-wide mbedTLS allocator before network/TLS workers start.
+  if (!OfeWebTls::configureMemory()) Serial.println(F("[HTTPS] PSRAM TLS memory setup failed"));
+#endif
 
   // ModuleRecord contains the Universal/Modbus descriptor cache. Allocate the
   // complete registry after PSRAM is ready instead of permanently consuming
@@ -129,4 +136,5 @@ static void master_setup() {
   apply_module_labels();
   load_routing_config();
 #endif
+  crash_diag_start();
 }

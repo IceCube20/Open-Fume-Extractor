@@ -15,11 +15,33 @@ for name in ('mqtt_manifest_valid', 'mqtt_manifest_migrate'):
 (out / 'manifest.h').write_text(types + '\n' + '\n'.join(functions), encoding='utf-8')
 source = (root / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebUpdate.inc.h').read_text(encoding='utf-8-sig')
 functions = []
-for signature in ('static bool master_update_check_real_bytes(', 'static void web_handle_master_update_upload()'):
+for signature in (
+    'static void master_update_signature_reset() {',
+    'static bool master_update_check_real_bytes(',
+    'static void master_update_abort_active() {',
+    'static void master_update_service() {',
+    'static void master_update_request_finished() {',
+    'static void master_update_commit() {',
+    'static void web_handle_master_chunk_begin() {',
+    'static void web_handle_master_chunk_done() {',
+    'static void web_handle_master_chunk_upload() {',
+    'static void web_handle_master_chunk_end() {',
+    'static void web_handle_master_chunk_abort() {',
+    'static void web_handle_master_update_done() {',
+    'static void web_handle_master_update_upload() {',
+):
     start = source.index(signature)
     end = source.index('\n}\n', start) + 3
     functions.append(source[start:end])
 (out / 'multipart.h').write_text('\n'.join(functions), encoding='utf-8')
+(out / 'ota_routes.inc').write_text('\n'.join(
+    line for line in (root / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebServer.inc.h').read_text(encoding='utf-8-sig').splitlines()
+    if 'web.on("/update/master/' in line), encoding='utf-8')
+globals_source = (root / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterGlobals.inc.h').read_text(encoding='utf-8-sig')
+(out / 'ota_globals.inc').write_text(globals_source[
+    globals_source.index('static bool master_update_ok'):globals_source.index('static volatile uint8_t module_update_addr')], encoding='utf-8')
+start = globals_source.index('class MasterOtaWebServer :')
+(out / 'ota_webserver.inc').write_text(globals_source[start:globals_source.index('\n};', start) + 3], encoding='utf-8')
 
 source = (root / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterScheduler.cpp').read_text(encoding='utf-8')
 header = (root / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterScheduler.h').read_text(encoding='utf-8')

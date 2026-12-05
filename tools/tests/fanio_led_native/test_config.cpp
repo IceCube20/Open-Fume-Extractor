@@ -22,8 +22,26 @@ int main(){
     last.effect=1;last.period_ms=1000;assert(ledLevel(last,0)==255);assert(ledLevel(last,500)==0);
     last.effect=2;assert(ledLevel(last,0)==0);assert(ledLevel(last,500)==255);assert(ledLevel(last,1000)==0);
     last.period_ms=99;assert(!ledValidate(cfg.leds));last.period_ms=1000;
+    cfg.leds.channel_brightness[31]=17;
     cfg.checksum=checksum(cfg);assert(save(prefs,cfg,pro));assert(load(prefs,migrated,pro));assert(migrated.leds.channels[31].enabled);
+    assert(migrated.leds.channel_brightness[31]==17);
+    // Build a byte-exact old V4 record and migrate without losing GPIOs or LED zones.
+    HardwareConfigV4 old4{};
+    memcpy(&old4,&cfg,offsetof(HardwareConfigV4,leds));memcpy(&old4.leds,&cfg.leds,sizeof(old4.leds));
+    old4.version=4;old4.size=sizeof(old4);old4.checksum=checksumBytes(&old4,offsetof(HardwareConfigV4,checksum));
+    prefs.putBytes("hwcfg",&old4,sizeof(old4));assert(load(prefs,migrated,pro));
+    assert(migrated.version==5&&migrated.leds.channels[31].enabled&&migrated.leds.channels[31].count==128);
+    assert(!strcmp(migrated.inputs[0].name,"Workbench")&&migrated.leds.pin==freePin);
+    assert(!memcmp(&migrated.inputs,&old4.inputs,offsetof(HardwareConfigV4,leds)-offsetof(HardwareConfigV4,inputs)));
+    assert(!memcmp(&migrated.leds,&old4.leds,sizeof(old4.leds)));
+    for(uint8_t brightness:migrated.leds.channel_brightness)assert(brightness==100);
+    assert(prefs.getBytesLength("hwcfg")==sizeof(old4)); // Loading does not rewrite NVS.
+    migrated.leds.channel_brightness[31]=0;assert(save(prefs,migrated,pro));
+    HardwareConfig restored;assert(load(prefs,restored,pro)&&restored.leds.channel_brightness[31]==0);
+    restored.leds.channel_brightness[31]=101;restored.checksum=checksum(restored);assert(!validate(restored,pro));
+    old4.checksum^=1;prefs.putBytes("hwcfg",&old4,sizeof(old4));assert(!load(prefs,restored,pro));
+    for(uint8_t brightness:restored.leds.channel_brightness)assert(brightness==100);
     old.checksum^=1;prefs.putBytes("hwcfg",&old,sizeof(old));assert(!load(prefs,migrated,pro));assert(migrated.leds.pin==PIN_UNUSED);
   }
-  puts("PASS: original hardware config, V3 migration, corrupt storage, pin reservations/collisions, LED31 mask, range/effects and persistence");
+  puts("PASS: V3/V4-to-V5 defaults/preservation, corrupt storage, LED31 dimming/persistence and invalid brightness");
 }

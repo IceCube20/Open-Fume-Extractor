@@ -140,9 +140,7 @@ static void netcfg_load() {
   module_power_save_enabled = net_prefs.getBool(MasterSettingsStore::KEY_POWER_SAVE_ENABLED, false);
   module_power_save_idle_min = net_prefs.getUShort(MasterSettingsStore::KEY_POWER_SAVE_IDLE_MIN, 30);
   module_power_save_idle_min = constrain(module_power_save_idle_min, (uint16_t)1, (uint16_t)1440);
-  mqtt_ca_cert = net_prefs.getString(MasterSettingsStore::KEY_MQTT_CA, "");
-  mqtt_ca_cert.replace("\r\n", "\n");
-  mqtt_ca_cert.trim();
+  mqtt_store_ca(net_prefs.getString(MasterSettingsStore::KEY_MQTT_CA, ""));
   mqtt_tls_verify_enabled = false;
   net_prefs.end();
   if (generated_web_password) {
@@ -230,9 +228,7 @@ static bool netcfg_save(const String& ssid, const String& pass, const String& ho
   mqtt_pass_arg.toCharArray(mqtt_password, sizeof(mqtt_password));
   mqtt_topic.toCharArray(mqtt_base_topic, sizeof(mqtt_base_topic));
   mqtt_disc_arg.toCharArray(mqtt_discovery_prefix, sizeof(mqtt_discovery_prefix));
-  mqtt_ca_cert = mqtt_ca_arg;
-  mqtt_ca_cert.replace("\r\n", "\n");
-  mqtt_ca_cert.trim();
+  if (!mqtt_store_ca(mqtt_ca_arg)) return false;
   mqtt_tls_verify_enabled = false;
   status_led_enabled = led_en;
   status_led_brightness_pct = constrain(led_pct, (uint8_t)10, (uint8_t)100);
@@ -308,7 +304,7 @@ static void netcfg_reset() {
   mqtt_password[0] = 0;
   mqtt_normalized_base_topic("").toCharArray(mqtt_base_topic, sizeof(mqtt_base_topic));
   snprintf(mqtt_discovery_prefix, sizeof(mqtt_discovery_prefix), "homeassistant");
-  mqtt_ca_cert = "";
+  mqtt_store_ca("");
   mqtt_tls_verify_enabled = false;
   mqtt_port = 1883;
   status_led_enabled = true;

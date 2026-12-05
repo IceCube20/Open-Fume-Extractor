@@ -1,4 +1,5 @@
 #pragma once
+#include "Rs485LengthCapture.h"
 
 #include <Arduino.h>
 #include <freertos/semphr.h>
@@ -9,6 +10,7 @@
 #include "RequestWaitProbe.h"
 #include "OfeAutomationState.h"
 #include "StartupScanRecovery.h"
+#include "UidDiscoverySearch.h"
 
 #ifndef JBC_MODULE_ADDR
 #define JBC_MODULE_ADDR 0x10
@@ -311,6 +313,7 @@ public:
   uint32_t ofeTxFrameCount() const { return ofe_tx_frames_; }
   uint32_t ofeRxFrameCount() const { return ofe_rx_frames_; }
   const jbc_rs485::BusStats& ofeParserStats() const { return link_.stats(); }
+  const Rs485LengthCapture& ofeLengthCapture() const { return length_capture_; }
   bool busModuleDiag(uint8_t addr, BusModuleDiag& out) const;
   void tick();
   void setServiceCallback(void (*callback)()) { service_callback_ = callback; }
@@ -455,6 +458,8 @@ private:
   bool traceMatches(uint8_t addr) const;
   bool initBusDiagnostics();
   int16_t busDiagIndex(uint8_t addr) const;
+  bool resetBusModuleDiag(uint8_t addr);
+  void pruneScanModules();
   static uint16_t ofeWireBytesApprox(const jbc_rs485::Frame& frame);
   void busDiagRecordTx(const jbc_rs485::Frame& frame);
   void busDiagRecordRx(const jbc_rs485::Frame& frame);
@@ -571,6 +576,7 @@ private:
   ModuleRegistry& registry_;
   ExtractorLogic& extractor_;
   SemaphoreHandle_t bus_mutex_ = nullptr;
+  Rs485LengthCapture length_capture_;
 
   uint8_t seq_ = 1;
   uint32_t last_led_sync_ms_ = 0;
@@ -600,6 +606,13 @@ private:
   uint32_t last_jbc_state_ms_ = 0;
   uint32_t last_display_status_ms_ = 0;
   uint32_t last_hotplug_discovery_ms_ = 0;
+  UidDiscoverySearch<ModuleRegistry::MAX_MODULES> uid_discovery_;
+  uint32_t uid_discovery_errors_ = 0, uid_discovery_next_ms_ = 0;
+  uint8_t uid_discovery_known_index_ = 0;
+  bool uid_discovery_running_ = false;
+  static uint32_t discoveryErrorCount(const jbc_rs485::BusStats& s) {
+    return s.crc_errors + s.bad_length + s.bad_version + s.escape_errors + s.overflow_errors + s.short_frames;
+  }
   uint32_t hotplug_discovery_window_until_ms_ = 0;
   uint32_t last_offline_reprobe_ms_ = 0;
   uint32_t pending_hotplug_scan_ms_ = 0;

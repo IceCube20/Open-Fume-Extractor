@@ -19,7 +19,9 @@ images, a browser-based USB flasher and English end-user documentation.
 
 ## Documentation
 
-- [2.1.52 RC release notes](docs/RELEASE-2.1.52RC.md)
+- [2.1.76 RC release notes / Release-Hinweise](docs/RELEASE-2.1.76RC.md)
+- [UID-based RS485 discovery](docs/UID-Discovery-2.1.74RC.md)
+- [Module diagnostics and Eco behavior](docs/MCU-Diagnostics-Eco-2.1.76RC.md)
 - [Waveshare MCU-P4 PoE V3.1+ / V3.2](docs/MCU-P4-PoE-V3.md)
 - [Standalone C6 LAN/SDIO recovery tool](OpenFumeExtractorMaster/C6_Update_P4_Waveshare_LAN/README.md)
 

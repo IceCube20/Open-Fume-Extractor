@@ -2,6 +2,7 @@
 
 #include "WebTypography.h"
 #include "WebTransportIcons.h"
+#include "WebHttpsPolling.h"
 
 // Shared Web UI language helpers, CSRF script injection and page shell.
 static bool web_is_german() { return strcmp(web_lang, "de") == 0; }
@@ -11,7 +12,35 @@ static String web_csrf_script() {
   web_csrf_init();
   String js = F("<script>window.OFE_CSRF='");
   js += web_csrf_token;
-  js += F("';(function(){var t=window.OFE_CSRF;var of=window.fetch;window.fetch=function(u,o){o=o||{};var m=String(o.method||'GET').toUpperCase();if(m!=='GET'&&m!=='HEAD'){var h=new Headers(o.headers||{});h.set('X-CSRF-Token',t);o.headers=h;}return of(u,o)};var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this._ofe_m=String(m||'GET').toUpperCase();return xo.apply(this,arguments)};XMLHttpRequest.prototype.send=function(b){if(this._ofe_m&&this._ofe_m!=='GET'&&this._ofe_m!=='HEAD')this.setRequestHeader('X-CSRF-Token',t);return xs.apply(this,arguments)};function f(){document.querySelectorAll('form').forEach(function(x){if(!x.querySelector('input[name=csrf]')){var i=document.createElement('input');i.type='hidden';i.name='csrf';i.value=t;x.appendChild(i);}})}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f);else f();})();</script>");
+  js += F(R"CSRF(';(function(){
+var t=window.OFE_CSRF,of=window.fetch;
+function local(u){try{return new URL(u,document.baseURI).origin===location.origin}catch(e){return false}}
+function writes(m){m=String(m||'GET').toUpperCase();return m!=='GET'&&m!=='HEAD'}
+window.fetch=function(u,o){
+  var request=typeof Request!=='undefined'&&u instanceof Request;
+  var method=o&&o.method!==undefined?o.method:(request?u.method:'GET');
+  if(local(request?u.url:u)&&writes(method)){
+    o=Object.assign({},o);var h=new Headers(o.headers!==undefined?o.headers:(request?u.headers:{}));
+    h.set('X-CSRF-Token',t);o.headers=h;
+  }
+  return of.call(window,u,o);
+};
+var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;
+XMLHttpRequest.prototype.open=function(m,u){this._ofe_csrf=local(u)&&writes(m);return xo.apply(this,arguments)};
+XMLHttpRequest.prototype.send=function(b){if(this._ofe_csrf)this.setRequestHeader('X-CSRF-Token',t);return xs.apply(this,arguments)};
+function f(){document.querySelectorAll('form').forEach(function(x){
+  if(local(x.action)&&writes(x.method)&&!x.querySelector('input[name=csrf]')){
+    var i=document.createElement('input');i.type='hidden';i.name='csrf';i.value=t;x.appendChild(i);
+  }
+})}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',f);else f();
+})();</script>)CSRF");
+#if OFE_WEB_HTTPS_ENABLE
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  js += F("<script>window.OFE_TLS_POLL_LANES=2;</script>");
+#endif
+  js += F(OFE_WEB_HTTPS_POLLING_SCRIPT);
+#endif
   js += F(OFE_TRANSPORT_HEADER_SCRIPT);
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   js += F("<script defer src='/usb/ui.js'></script>");
@@ -27,7 +56,7 @@ function runtimeProfileHtml(s,de){
   if(!s.active||!Number.isFinite(Number(s.window_ms))||Number(s.window_ms)<=0)return t('Warte auf Messfenster','Awaiting sample window');
   const n=v=>Number.isFinite(Number(v))?Math.max(0,Number(v)):0;
   const ms=v=>(n(v)/1000).toFixed(2)+' ms';
-  const labels={loop:t('Steuerloop','Control loop'),http:'HTTP / WLAN',mqtt:'MQTT',heap:t('Heap-Diagnose','Heap diagnostics'),mqtt_send:t('MQTT-Versand','MQTT publish')};
+  const labels={loop:t('Steuerloop','Control loop'),http:'HTTP / WLAN',https:'HTTPS',mqtt:'MQTT',heap:t('Heap-Diagnose','Heap diagnostics'),mqtt_send:t('MQTT-Versand','MQTT publish')};
   let html='<div>'+t('Task-CPU (100% = ein Kern)','Task CPU (100% = one core)')+' · '+t('Fenster','Window')+' '+n(s.window_ms)+' ms · '+t('Alter','Age')+' '+n(s.age_ms)+' ms</div>';
   for(const task of s.tasks||[]){
     if(!Object.hasOwn(labels,task.id))continue;
@@ -35,6 +64,7 @@ function runtimeProfileHtml(s,de){
     const cpu=typeof task.cpu_pct==='number'&&Number.isFinite(task.cpu_pct)&&task.cpu_pct>=0&&task.cpu_pct<=100?Math.round(task.cpu_pct)+'%':'-';
     html+='<div>'+labels[task.id]+' ('+core+'): <strong>'+cpu+'</strong></div>';
   }
+  if(s.https)html+='<div>HTTPS: '+n(s.https.requests)+' '+t('Anfragen','requests')+' · '+n(s.https.connections)+' '+t('TLS-Verbindungen','TLS connections')+' · '+n(s.https.errors)+' '+t('Fehler','errors')+'</div>';
   html+='<div style="margin-top:6px">'+t('Loop-Abschnitte: Laufzeit inkl. Warten/Verdrängung, keine CPU-Prozente','Loop phases: elapsed time includes waits/preemption, not CPU percentages')+'</div>';
   const phases={local:t('CLI / LEDs / lokaler Service','CLI / LEDs / local service'),command:t('Bedienbefehle','Commands'),ota:'OTA',scheduler:'Bus-Scheduler',logic:t('Logik','Logic'),maintenance:t('Nachbereitung','Maintenance')};
   for(const [key,label] of Object.entries(phases)){

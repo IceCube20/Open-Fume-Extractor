@@ -8,7 +8,10 @@ namespace ofe_usb {
 // Current ESP VFS uses signed 32-bit file offsets; this is not a RAM-buffer cap.
 constexpr size_t MAX_FILE_BYTES = INT32_MAX;
 constexpr size_t TRANSFER_CHUNK_BYTES = 8192;
+constexpr size_t HTTP_UPLOAD_CHUNK_BYTES = 65536;
 constexpr unsigned MAX_DRIVES = 4;
+constexpr unsigned SD_DRIVE = MAX_DRIVES;
+constexpr unsigned STORAGE_DRIVES = MAX_DRIVES + 1;
 constexpr unsigned NO_DRIVE = UINT32_MAX;
 constexpr size_t MAX_FILES = 128;
 constexpr size_t MAX_DIRECTORIES = 64;

@@ -163,6 +163,18 @@ Home-Assistant-Discovery entfernt. Falls ein alter Wert sichtbar bleibt:
 
 ## Diagnosewarnungen
 
+### Befehlszustand bei WO-Schaltern
+
+Ab MCU 2.1.54 zeigen reine Schreib-Schalter den letzten vom Modul angenommenen
+Befehlszustand statt eines nur im Browser gespeicherten Werts. Das ist keine
+Rueckmeldung des angeschlossenen Geraets. Unbekannt erscheint als Strich; der
+erste Klick sendet ausdruecklich Aus.
+
+Fuer alle WO-Schalter werden Universal 1.0.79beta bzw. Modbus 1.0.66beta
+benoetigt. Bei aelteren Modulen kann nur ein eindeutig zugeordneter
+Hauptausgang aus dem vorhandenen Gesamtstatus uebernommen werden.
+Details: [WO-Befehlszustaende](Write-Only-Command-Targets.md).
+
 Universal 1.0.77beta und Modbus 1.0.64beta melden zusaetzlich zur lokalen
 Verbindungswarnung (0x0001) entprellte Diagnosewarnungen:
 

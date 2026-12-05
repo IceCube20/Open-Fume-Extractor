@@ -67,7 +67,7 @@ static const uint16_t HW_VERSION = 0x0100;
 #endif
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 86
+#define OFE_MODULE_FW_PATCH 89
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -164,6 +164,7 @@ static bool valid_module_addr(uint8_t addr) {
 // Firmware update over OFE RS485
 // -----------------------------------------------------------------------------
 static bool fw_update_active = false;
+static uint32_t fw_update_size = 0;
 static uint32_t fw_update_offset = 0;
 static uint32_t fw_update_last_ms = 0;
 static const uint32_t FW_UPDATE_TIMEOUT_MS = 30000UL;
@@ -197,14 +198,14 @@ static bool fw_update_buffer_append(const uint8_t* data, size_t len) {
   return true;
 }
 static void fw_update_abort_local() {
-  if (fw_update_active) Update.abort();
+  if (fw_update_active || Update.isRunning()) Update.abort();
   fw_update_active = false;
   fw_update_offset = 0;
   fw_update_buffer_reset();
 }
 static void fw_update_touch() { fw_update_last_ms = millis(); }
 static void fw_update_check_timeout() {
-  if (fw_update_active && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) fw_update_abort_local();
+  if ((fw_update_active || Update.isRunning()) && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) fw_update_abort_local();
 }
 
 // -----------------------------------------------------------------------------
@@ -375,9 +376,24 @@ static const uint32_t CP210X_OPEN_SUPPORTED_WINDOW_MS = 30000UL;
 
 static QueueHandle_t usb_new_dev_queue = nullptr;
 static StreamBufferHandle_t usb_rx_stream = nullptr;
-static SemaphoreHandle_t usb_ctrl_sem = nullptr;
-static SemaphoreHandle_t usb_tx_sem = nullptr;
-static volatile usb_transfer_status_t usb_sync_status = USB_TRANSFER_STATUS_ERROR;
+#include "src/OfeUsbLifetime.h"
+static OfeUsbTransferSlot usb_ctrl_slot;
+static OfeUsbTransferSlot usb_tx_slot;
+static OfeUsbTransferSlot usb_rx_slot;
+static SemaphoreHandle_t usb_rx_guard = nullptr;
+static std::atomic<bool> usb_rx_enabled{false};
+static bool usb_transfer_blocked = false;
+static bool cp_close_requested = false;
+static bool cp_close_count_disconnect = false;
+// Protected by usb_rx_guard. The loop owns publication of module state; the
+// client worker owns potentially blocking endpoint/interface/device SDK calls.
+static uint8_t usb_close_phase = 0; // 0 idle, 1 draining, 2 ready to close, 3 closed
+static usb_device_handle_t usb_close_device = nullptr;
+static uint8_t usb_close_intf = 0;
+static bool usb_close_claimed = false;
+static OfeUsbTaskPair usb_tasks;
+static bool usb_start_attempted = false;
+static bool usb_host_installed = false;
 
 static bool usb_enum_filter_cb(const usb_device_desc_t* dev_desc, uint8_t* configuration_value) {
   (void)dev_desc;
@@ -390,13 +406,37 @@ static bool cp210x_pid_supported(uint16_t pid) {
 }
 
 static void usb_sync_transfer_cb(usb_transfer_t* transfer) {
-  usb_sync_status = transfer->status;
-  SemaphoreHandle_t sem = (SemaphoreHandle_t)transfer->context;
-  if (sem) xSemaphoreGive(sem);
+  OfeUsbTransferSlot::completed(transfer);
+}
+
+static void usb_block_transfers() {
+  usb_transfer_blocked = true;
+  cp_transport_ready = false;
+  cp_device_gone = true;
+  usb_rx_enabled.store(false, std::memory_order_release);
+}
+
+static void usb_release_sync_transfer(usb_transfer_t* transfer) {
+  OfeUsbTransferSlot* slot = static_cast<OfeUsbTransferSlot*>(transfer->context);
+  if (!slot->release()) usb_block_transfers();
+}
+
+static bool usb_wait_sync_transfer(usb_transfer_t* transfer, uint32_t timeout_ms) {
+  OfeUsbTransferSlot* slot = static_cast<OfeUsbTransferSlot*>(transfer->context);
+  bool completed;
+  {
+    OfeRs485Task::IoPause pause(rs485_worker);
+    completed = slot->wait(timeout_ms);
+  }
+  if (completed) return transfer->status == USB_TRANSFER_STATUS_COMPLETED;
+  // No new allocation/submit until close has drained ALL three slots. EP0 has
+  // no documented cancellation API in IDF 5.5.5; retain it until its callback.
+  usb_block_transfers();
+  return false;
 }
 
 static bool usb_control_out(uint8_t request, uint16_t value, const void* data, uint16_t len) {
-  if (!cp_dev || !usb_client) return false;
+  if (fw_update_active || !cp_dev || !usb_client || usb_transfer_blocked || cp_close_requested || usb_ctrl_slot.get()) return false;
   usb_transfer_t* t = nullptr;
   if (usb_host_transfer_alloc(USB_SETUP_PACKET_SIZE + len, 0, &t) != ESP_OK || !t) return false;
   usb_setup_packet_t* setup = reinterpret_cast<usb_setup_packet_t*>(t->data_buffer);
@@ -406,26 +446,24 @@ static bool usb_control_out(uint8_t request, uint16_t value, const void* data, u
   setup->wIndex = cp_intf;
   setup->wLength = len;
   if (len && data) memcpy(t->data_buffer + USB_SETUP_PACKET_SIZE, data, len);
-  while (xSemaphoreTake(usb_ctrl_sem, 0) == pdTRUE) {}
-  usb_sync_status = USB_TRANSFER_STATUS_ERROR;
+  usb_ctrl_slot.adopt(t);
   t->device_handle = cp_dev;
   t->bEndpointAddress = 0;
   t->callback = usb_sync_transfer_cb;
-  t->context = usb_ctrl_sem;
   t->num_bytes = USB_SETUP_PACKET_SIZE + len;
-  t->timeout_ms = 1000;
+  t->timeout_ms = 0; // SDK field is unsupported; use our bounded caller deadline.
+  usb_ctrl_slot.submitted();
   esp_err_t err = usb_host_transfer_submit_control(usb_client, t);
   bool ok = false;
-  if (err == ESP_OK && xSemaphoreTake(usb_ctrl_sem, pdMS_TO_TICKS(1200)) == pdTRUE) {
-    ok = usb_sync_status == USB_TRANSFER_STATUS_COMPLETED;
-  }
-  usb_host_transfer_free(t);
+  if (err == ESP_OK) ok = usb_wait_sync_transfer(t, 1200);
+  else usb_ctrl_slot.submissionFailed();
+  usb_release_sync_transfer(t);
   if (!ok) ++usb_errors;
   return ok;
 }
 
 static bool usb_control_in(uint8_t request, void* data, uint16_t len) {
-  if (!cp_dev || !usb_client || !data || !len) return false;
+  if (fw_update_active || !cp_dev || !usb_client || !data || !len || usb_transfer_blocked || cp_close_requested || usb_ctrl_slot.get()) return false;
   usb_transfer_t* t = nullptr;
   if (usb_host_transfer_alloc(USB_SETUP_PACKET_SIZE + len, 0, &t) != ESP_OK || !t) return false;
   usb_setup_packet_t* setup = reinterpret_cast<usb_setup_packet_t*>(t->data_buffer);
@@ -434,21 +472,20 @@ static bool usb_control_in(uint8_t request, void* data, uint16_t len) {
   setup->wValue = 0;
   setup->wIndex = cp_intf;
   setup->wLength = len;
-  while (xSemaphoreTake(usb_ctrl_sem, 0) == pdTRUE) {}
-  usb_sync_status = USB_TRANSFER_STATUS_ERROR;
+  usb_ctrl_slot.adopt(t);
   t->device_handle = cp_dev;
   t->bEndpointAddress = 0;
   t->callback = usb_sync_transfer_cb;
-  t->context = usb_ctrl_sem;
   t->num_bytes = USB_SETUP_PACKET_SIZE + len;
-  t->timeout_ms = 1000;
+  t->timeout_ms = 0;
+  usb_ctrl_slot.submitted();
   esp_err_t err = usb_host_transfer_submit_control(usb_client, t);
   bool ok = false;
-  if (err == ESP_OK && xSemaphoreTake(usb_ctrl_sem, pdMS_TO_TICKS(1200)) == pdTRUE) {
-    ok = usb_sync_status == USB_TRANSFER_STATUS_COMPLETED;
-  }
+  if (err == ESP_OK) ok = usb_wait_sync_transfer(t, 1200);
+  else usb_ctrl_slot.submissionFailed();
+  if (ok && t->actual_num_bytes < USB_SETUP_PACKET_SIZE + len) ok = false;
   if (ok) memcpy(data, t->data_buffer + USB_SETUP_PACKET_SIZE, len);
-  usb_host_transfer_free(t);
+  usb_release_sync_transfer(t);
   if (!ok) ++usb_errors;
   return ok;
 }
@@ -488,38 +525,33 @@ static void cp_rx_cb(usb_transfer_t* transfer) {
       usb_rx_bytes += (uint32_t)transfer->actual_num_bytes;
     }
   } else if (transfer->status == USB_TRANSFER_STATUS_NO_DEVICE) {
+    usb_rx_enabled.store(false, std::memory_order_release);
     cp_device_gone = true;
   } else if (transfer->status != USB_TRANSFER_STATUS_CANCELED) {
     ++usb_errors;
   }
-  if (cp_transport_ready && !cp_device_gone && transfer == cp_rx_transfer) {
-    transfer->num_bytes = transfer->data_buffer_size;
-    if (usb_host_transfer_submit(transfer) != ESP_OK) {
-      ++usb_errors;
-      cp_device_gone = true;
-    }
-  }
+  // Resubmit only AFTER the callback returns, from the client task. Close and
+  // resubmit share usb_rx_guard; callbacks never acquire the module-state mutex.
+  OfeUsbTransferSlot::completed(transfer);
 }
 
 static bool cp210x_bulk_write(const uint8_t* data, size_t len, uint32_t timeout_ms = 250) {
-  if (!cp_transport_ready || !cp_dev || !cp_ep_out || !len) return false;
+  if (fw_update_active || !cp_transport_ready || !cp_dev || !cp_ep_out || !len || usb_transfer_blocked || cp_close_requested || usb_tx_slot.get()) return false;
   usb_transfer_t* t = nullptr;
   if (usb_host_transfer_alloc(len, 0, &t) != ESP_OK || !t) return false;
   memcpy(t->data_buffer, data, len);
-  while (xSemaphoreTake(usb_tx_sem, 0) == pdTRUE) {}
-  usb_sync_status = USB_TRANSFER_STATUS_ERROR;
+  usb_tx_slot.adopt(t);
   t->device_handle = cp_dev;
   t->bEndpointAddress = cp_ep_out;
   t->callback = usb_sync_transfer_cb;
-  t->context = usb_tx_sem;
   t->num_bytes = (int)len;
-  t->timeout_ms = timeout_ms;
+  t->timeout_ms = 0;
+  usb_tx_slot.submitted();
   esp_err_t err = usb_host_transfer_submit(t);
   bool ok = false;
-  if (err == ESP_OK && xSemaphoreTake(usb_tx_sem, pdMS_TO_TICKS(timeout_ms + 100)) == pdTRUE) {
-    ok = usb_sync_status == USB_TRANSFER_STATUS_COMPLETED;
-  }
-  usb_host_transfer_free(t);
+  if (err == ESP_OK) ok = usb_wait_sync_transfer(t, timeout_ms);
+  else usb_tx_slot.submissionFailed();
+  usb_release_sync_transfer(t);
   if (ok) usb_tx_bytes += (uint32_t)len;
   else ++usb_errors;
   return ok;
@@ -568,16 +600,28 @@ static bool find_bulk_interface(const usb_config_desc_t* cfg) {
 }
 
 static void close_cp210x(bool count_disconnect = true) {
+  if (!cp_dev) return;
   cp_transport_ready = false;
-  if (cp_rx_transfer) {
-    usb_host_endpoint_halt(cp_dev, cp_ep_in);
-    usb_host_endpoint_flush(cp_dev, cp_ep_in);
-    delay(2);
-    usb_host_transfer_free(cp_rx_transfer);
-    cp_rx_transfer = nullptr;
+  usb_rx_enabled.store(false, std::memory_order_release);
+  cp_device_gone = true; // poll_usb_transport retries this nonblocking drain.
+  if (!cp_close_requested) cp_close_count_disconnect = count_disconnect;
+  cp_close_requested = true;
+  if (xSemaphoreTake(usb_rx_guard, 0) != pdTRUE) return;
+  if (!usb_close_phase) {
+    usb_close_device = cp_dev;
+    usb_close_intf = cp_intf;
+    usb_close_claimed = cp_interface_claimed;
+    usb_close_phase = 1;
   }
-  if (cp_dev && usb_client && cp_interface_claimed) usb_host_interface_release(usb_client, cp_dev, cp_intf);
-  if (cp_dev && usb_client) usb_host_device_close(usb_client, cp_dev);
+  const bool rx_drained = usb_rx_slot.release();
+  if (rx_drained) cp_rx_transfer = nullptr;
+  const bool tx_drained = usb_tx_slot.release();
+  const bool ctrl_drained = usb_ctrl_slot.release();
+  if (rx_drained && tx_drained && ctrl_drained && usb_close_phase == 1) usb_close_phase = 2;
+  if (usb_close_phase != 3) { xSemaphoreGive(usb_rx_guard); return; }
+  usb_close_phase = 0;
+  usb_close_device = nullptr;
+  xSemaphoreGive(usb_rx_guard);
   cp_dev = nullptr;
   usb_serial_backend = USB_SERIAL_BACKEND_NONE;
   cp_interface_claimed = false;
@@ -587,7 +631,10 @@ static void close_cp210x(bool count_disconnect = true) {
   cp_diag_comm_errors = cp_diag_hold_reasons = cp_diag_in_queue = cp_diag_out_queue = 0;
   cp_device_gone = false;
   if (usb_rx_stream) xStreamBufferReset(usb_rx_stream);
-  if (count_disconnect) ++usb_disconnect_count;
+  if (cp_close_count_disconnect) ++usb_disconnect_count;
+  cp_close_count_disconnect = false;
+  cp_close_requested = false;
+  usb_transfer_blocked = false;
 }
 
 enum UsbSerialOpenResult : uint8_t {
@@ -674,15 +721,20 @@ static UsbSerialOpenResult open_cp210x(uint8_t dev_addr) {
   cp_rx_transfer->device_handle = cp_dev;
   cp_rx_transfer->bEndpointAddress = cp_ep_in;
   cp_rx_transfer->callback = cp_rx_cb;
-  cp_rx_transfer->context = nullptr;
-  cp_rx_transfer->num_bytes = cp_rx_transfer->data_buffer_size;
+  usb_rx_slot.adopt(cp_rx_transfer);
+  cp_rx_transfer->num_bytes = (int)cp_rx_transfer->data_buffer_size;
   cp_rx_transfer->timeout_ms = 0;
-  cp_transport_ready = true;
+  // Only this first submit runs on the loop task. The enabled flag hands later
+  // resubmission to the client task after initialization is fully published.
+  usb_rx_slot.submitted();
   if (usb_host_transfer_submit(cp_rx_transfer) != ESP_OK) {
+    usb_rx_slot.submissionFailed();
     ++usb_errors;
     close_cp210x(false);
     return USB_SERIAL_OPEN_RETRY_SUPPORTED;
   }
+  cp_transport_ready = true;
+  usb_rx_enabled.store(true, std::memory_order_release);
   // Enable LAST, after RX is armed. This mirrors the discovery reopen path and
   // avoids losing the station's first bytes if it speaks immediately on COM open.
   if (!usb_control_out(CP210X_IFC_ENABLE, 1, nullptr, 0)) {
@@ -714,7 +766,10 @@ static bool cp210x_reopen_uart_for_discovery(bool modem_outputs_active = false) 
   (void)usb_control_out(CP210X_SET_MHS,
                         (uint16_t)(CP210X_CONTROL_WRITE_DTR | CP210X_CONTROL_WRITE_RTS),
                         nullptr, 0);
-  delay(8);
+  {
+    OfeRs485Task::IoPause pause(rs485_worker);
+    delay(8);
+  }
   (void)usb_control_out(CP210X_PURGE, 0x000F, nullptr, 0);
   // JBCSerialPortHelper.OpenPort() discards both serial buffers immediately
   // after opening.  PURGE clears the CP210x queues; reset the already-armed
@@ -834,36 +889,100 @@ static void usb_lib_task(void*) {
     usb_host_lib_handle_events(pdMS_TO_TICKS(20), &flags);
   }
 }
+static void service_usb_transfers() {
+  if (xSemaphoreTake(usb_rx_guard, 0) != pdTRUE) return;
+  if (usb_close_phase == 1) {
+    usb_rx_slot.cancelBulk();
+    usb_tx_slot.cancelBulk();
+  } else if (usb_close_phase == 2) {
+    if (usb_close_device && usb_close_claimed) {
+      if (usb_host_interface_release(usb_client, usb_close_device, usb_close_intf) != ESP_OK) {
+        xSemaphoreGive(usb_rx_guard);
+        return;
+      }
+      usb_close_claimed = false;
+    }
+    if (!usb_close_device || usb_host_device_close(usb_client, usb_close_device) == ESP_OK) usb_close_phase = 3;
+  } else if (!usb_close_phase && usb_rx_enabled.load(std::memory_order_acquire) && !usb_rx_slot.pending()) {
+    usb_transfer_t* transfer = usb_rx_slot.get();
+    if (transfer) {
+      transfer->num_bytes = (int)transfer->data_buffer_size;
+      usb_rx_slot.submitted();
+      if (usb_host_transfer_submit(transfer) != ESP_OK) {
+        usb_rx_slot.submissionFailed();
+        usb_rx_enabled.store(false, std::memory_order_release);
+        cp_device_gone = true;
+        ++usb_errors;
+      }
+    }
+  }
+  xSemaphoreGive(usb_rx_guard);
+}
+
 static void usb_client_task(void*) {
   for (;;) {
     if (usb_client) usb_host_client_handle_events(usb_client, pdMS_TO_TICKS(20));
     else vTaskDelay(pdMS_TO_TICKS(20));
+    service_usb_transfers();
   }
 }
 
+static void cleanup_usb_start_failure() {
+  // Workers are still parked: no concurrent SDK calls and no opened devices.
+  // Keep any SDK resource whose cleanup fails owned, and prohibit another start.
+  usb_tasks.discard();
+  if (usb_client) {
+    if (usb_host_client_deregister(usb_client) != ESP_OK) return;
+    usb_client = nullptr;
+  }
+  if (usb_host_installed) {
+    const esp_err_t free_result = usb_host_device_free_all();
+    bool all_free = free_result == ESP_OK;
+    for (unsigned i = 0; !all_free && free_result == ESP_ERR_NOT_FINISHED && i < 20; ++i) {
+      uint32_t flags = 0;
+      usb_host_lib_handle_events(0, &flags);
+      all_free = (flags & USB_HOST_LIB_EVENT_FLAGS_ALL_FREE) != 0;
+    }
+    if (!all_free || usb_host_uninstall() != ESP_OK) return;
+    usb_host_installed = false;
+  }
+  if (usb_new_dev_queue) { vQueueDelete(usb_new_dev_queue); usb_new_dev_queue = nullptr; }
+  if (usb_rx_stream) { vStreamBufferDelete(usb_rx_stream); usb_rx_stream = nullptr; }
+  if (usb_rx_guard) { vSemaphoreDelete(usb_rx_guard); usb_rx_guard = nullptr; }
+}
+
 static bool start_usb_host() {
+  if (usb_host_ready) return true;
+  if (usb_start_attempted) return false;
+  usb_start_attempted = true;
   usb_new_dev_queue = xQueueCreate(1, sizeof(uint8_t));
   usb_rx_stream = xStreamBufferCreate(4096, 1);
-  usb_ctrl_sem = xSemaphoreCreateBinary();
-  usb_tx_sem = xSemaphoreCreateBinary();
-  if (!usb_new_dev_queue || !usb_rx_stream || !usb_ctrl_sem || !usb_tx_sem) return false;
+  usb_rx_guard = xSemaphoreCreateMutex();
+  if (!usb_new_dev_queue || !usb_rx_stream || !usb_rx_guard) {
+    cleanup_usb_start_failure();
+    return false;
+  }
 
   usb_host_config_t host_cfg = {};
   host_cfg.skip_phy_setup = false;
-  host_cfg.root_port_unpowered = false;
+  host_cfg.root_port_unpowered = true; // No enumeration during partial startup.
   host_cfg.intr_flags = ESP_INTR_FLAG_LEVEL1;
   host_cfg.enum_filter_cb = usb_enum_filter_cb;
-  if (usb_host_install(&host_cfg) != ESP_OK) return false;
+  if (usb_host_install(&host_cfg) != ESP_OK) { cleanup_usb_start_failure(); return false; }
+  usb_host_installed = true;
 
   usb_host_client_config_t client_cfg = {};
   client_cfg.is_synchronous = false;
   client_cfg.max_num_event_msg = 8;
   client_cfg.async.client_event_callback = usb_client_event_cb;
   client_cfg.async.callback_arg = nullptr;
-  if (usb_host_client_register(&client_cfg, &usb_client) != ESP_OK) return false;
-
-  xTaskCreatePinnedToCore(usb_lib_task, "jbcUsbLib", 4096, nullptr, 3, nullptr, 0);
-  xTaskCreatePinnedToCore(usb_client_task, "jbcUsbClient", 4096, nullptr, 4, nullptr, 0);
+  if (usb_host_client_register(&client_cfg, &usb_client) != ESP_OK ||
+      !usb_tasks.prepare(usb_lib_task, usb_client_task) ||
+      usb_host_lib_set_root_port_power(true) != ESP_OK) {
+    cleanup_usb_start_failure();
+    return false;
+  }
+  usb_tasks.run();
   usb_host_ready = true;
   return true;
 }
@@ -9176,7 +9295,18 @@ static void rs485_trace_read(const Frame& req) {
 static void rs485_fw_begin(const Frame& req) {
   if (req.len < 4) { rs485_status_response(req, STATUS_BAD_LEN); return; }
   const uint32_t size = get_u32_le(req.payload);
-  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) { fw_update_active = false; rs485_status_response(req, STATUS_BUSY); return; }
+  if (fw_update_active && fw_update_offset == 0 && fw_update_size == size) {
+    fw_update_touch();
+    rs485_status_response(req, STATUS_OK);
+    return;
+  }
+  // A restart after data requires an explicit abort; retain the owned session.
+  if (fw_update_active || Update.isRunning()) {
+    rs485_status_response(req, STATUS_BUSY);
+    return;
+  }
+  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) { rs485_status_response(req, STATUS_BUSY); return; }
+  fw_update_size = size;
   fw_update_active = true; fw_update_offset = 0; fw_update_buffer_reset(); fw_update_touch();
   rs485_status_response(req, STATUS_OK);
 }
@@ -9233,6 +9363,7 @@ static uint32_t join_delay_ms(uint8_t round) {
   return 300UL+(mix%900UL);
 }
 static void poll_join_announce() {
+  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
   if (!join_announce_left || (int32_t)(millis()-next_join_announce_ms)<0) return;
   send_discover_response(ADDR_MASTER,0); --join_announce_left; next_join_announce_ms=millis()+join_delay_ms(join_announce_left);
 }
@@ -9327,8 +9458,22 @@ static void handle_rs485(const Frame& req) {
   if (req.src == ADDR_MASTER) last_master_ms = millis();
   if (req.dst == ADDR_BROADCAST) {
     if (req.cmd == CMD_DISCOVER_MODULES) rs485_discover(req);
-    else if (req.cmd == CMD_SET_ADDRESS_UID) rs485_set_address_uid(req);
+    else if (req.cmd == CMD_SET_ADDRESS_UID && !rs485_worker.ioBusy()) rs485_set_address_uid(req);
     return;
+  }
+  if (rs485_worker.ioBusy()) {
+    switch (req.cmd) {
+      case CMD_PING: case CMD_INFO: case CMD_GET_CAPS: case CMD_FAST_POLL:
+      case CMD_GET_STATE: case CMD_GET_TELEMETRY: case CMD_TRACE_READ:
+      // OTA owns only its separate staging/session. Existing USB slots retain
+      // their lifetime; fw_update_active prevents any subsequent USB submit.
+      case CMD_FW_BEGIN: case CMD_FW_CHUNK: case CMD_FW_END:
+      case CMD_FW_ABORT: case CMD_FW_STATUS: case CMD_FW_REBOOT:
+        break;
+      default:
+        rs485_status_response(req, STATUS_BUSY);
+        return;
+    }
   }
   if (ofe_handle_power_save_command(req, bus, module_addr, ofe_status_leds, false,
                                     module_eco_mode, module_light_sleep_armed)) return;
@@ -9375,6 +9520,7 @@ static void rs485_housekeeping() {
 }
 
 void setup() {
+  bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([](){ ofe_status_leds.pulseBusActivity(); });
@@ -9421,15 +9567,15 @@ void loop() {
   if (!rs485_worker.active()) poll_rs485();
   {
     OfeRs485Task::StateGuard guard(rs485_worker);
-    poll_usb_transport();
+    if (!fw_update_active && !Update.isRunning() && !rs485_worker.ioBusy()) poll_usb_transport();
   }
   {
     OfeRs485Task::StateGuard guard(rs485_worker);
-    poll_jbc_rx();
+    if (!fw_update_active && !Update.isRunning() && !rs485_worker.ioBusy()) poll_jbc_rx();
   }
   {
     OfeRs485Task::StateGuard guard(rs485_worker);
-    poll_jbc_protocol();
+    if (!fw_update_active && !Update.isRunning() && !rs485_worker.ioBusy()) poll_jbc_protocol();
   }
   if (!rs485_worker.active()) { poll_rs485(); rs485_housekeeping(); }
   {

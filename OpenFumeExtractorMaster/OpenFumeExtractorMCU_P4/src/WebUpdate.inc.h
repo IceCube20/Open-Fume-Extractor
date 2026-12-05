@@ -422,26 +422,62 @@ static bool module_update_check_real_signature(const uint8_t* data, size_t len) 
 }
 
 static void master_update_abort_active() {
-  master_update_restart_due_ms.store(0);
+  if (master_update_committed || master_update_restart_due_ms.load() || !master_update_active) return;
   Update.abort();
   master_update_active = false;
+  master_upload_owned = false;
+  master_upload_pending = false;
+  master_update_legacy = false;
+  master_update_last_activity_ms = 0;
   master_update_ok = false;
   master_chunk_ok = false;
   master_update_offset = 0;
   master_update_size = 0;
   master_update_progress = 0;
   master_update_speed_bps = 0;
+  master_update_speed_sample_ms = 0;
+  master_update_speed_sample_offset = 0;
   master_update_unsafe_fw_type = false;
   master_update_signature_reset();
   scheduler.notifyDisplayUpdate(false, ADDR_MASTER, 0);
 }
 
+static void master_update_service() {
+  if (master_update_active && !master_update_committed &&
+      uint32_t(millis() - master_update_last_activity_ms) >= MASTER_UPDATE_IDLE_TIMEOUT_MS) {
+    snprintf(update_status_msg, sizeof(update_status_msg), "MCU update timed out after 30000 ms inactivity");
+    master_update_abort_active();
+  }
+}
+
+static void master_update_request_finished() {
+  // WebServer parses multipart synchronously. Only the normal request handler
+  // acknowledges the complete body; file END alone is not sufficient.
+  if (!master_upload_pending) return;
+  snprintf(update_status_msg, sizeof(update_status_msg), "MCU upload truncated");
+  master_update_abort_active();
+  master_upload_owned = false;
+  master_upload_pending = false;
+}
+
+static void master_update_commit() {
+  // Latch before sending HTTP or parsing any trailing multipart bytes.
+  master_update_committed = true;
+  master_update_active = false;
+  master_upload_owned = false;
+  master_upload_pending = false;
+  master_update_last_activity_ms = 0;
+  const uint32_t restart_due = millis() + 3000UL;
+  master_update_restart_due_ms.store(restart_due ? restart_due : 1UL);
+  scheduler.notifyDisplayUpdate(false, ADDR_MASTER, 100, master_update_speed_bps);
+}
+
 static void web_handle_master_chunk_begin() {
-  if (master_update_restart_due_ms.load()) {
+  if (master_update_committed || master_update_restart_due_ms.load()) {
     web.send(409, "text/plain; charset=utf-8", "MCU update committed; reboot pending");
     return;
   }
-  if (master_update_active) {
+  if (master_update_active || Update.isRunning()) {
     web.send(409, "text/plain; charset=utf-8", "MCU update already active");
     return;
   }
@@ -482,12 +518,19 @@ static void web_handle_master_chunk_begin() {
     return;
   }
   master_update_active = true;
+  master_update_legacy = false;
+  master_update_last_activity_ms = millis();
   web.send(200, "text/plain; charset=utf-8", "MCU update started");
 }
 
 static void web_handle_master_chunk_done() {
+  master_upload_pending = false;
   if (master_update_restart_due_ms.load()) {
     web.send(409, "text/plain; charset=utf-8", "MCU update already committed");
+    return;
+  }
+  if (master_upload_error[0]) {
+    web.send(409, "text/plain; charset=utf-8", master_upload_error);
     return;
   }
   if (master_chunk_ok) {
@@ -498,18 +541,32 @@ static void web_handle_master_chunk_done() {
 }
 
 static void web_handle_master_chunk_upload() {
-  if (master_update_restart_due_ms.load()) return;
+  if (master_update_committed || master_update_restart_due_ms.load()) return;
   HTTPUpload& upload = web.upload();
   if (upload.status == UPLOAD_FILE_START) {
-    master_chunk_ok = false;
-    update_status_msg[0] = 0;
+    master_upload_owned = false;
+    master_upload_error[0] = 0;
+    if (!master_update_active || master_update_legacy) {
+      snprintf(master_upload_error, sizeof(master_upload_error), "No active chunked MCU update");
+      return;
+    }
     const uint32_t expected = (uint32_t)strtoul(web.arg("offset").c_str(), nullptr, 0);
     if (expected != master_update_offset) {
-      snprintf(update_status_msg, sizeof(update_status_msg), "Bad offset %lu expected %lu", (unsigned long)expected, (unsigned long)master_update_offset);
+      snprintf(master_upload_error, sizeof(master_upload_error), "Bad offset %lu expected %lu", (unsigned long)expected, (unsigned long)master_update_offset);
+      return;
     }
+    master_upload_owned = true;
+    master_upload_pending = true;
+    master_chunk_ok = false;
+    update_status_msg[0] = 0;
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (update_status_msg[0]) return;
+    if (!master_upload_owned || !master_update_active || update_status_msg[0]) return;
     if (upload.currentSize == 0) return;
+    if (master_update_offset > master_update_size || upload.currentSize > master_update_size - master_update_offset) {
+      snprintf(update_status_msg, sizeof(update_status_msg), "MCU upload exceeds declared size");
+      master_update_abort_active();
+      return;
+    }
     if (!master_update_check_real_bytes(upload.buf, upload.currentSize)) return;
     if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
       snprintf(update_status_msg, sizeof(update_status_msg), "Update.write failed");
@@ -517,6 +574,7 @@ static void web_handle_master_chunk_upload() {
       return;
     }
     master_update_offset += upload.currentSize;
+    master_update_last_activity_ms = millis();
     const uint32_t speed_now = millis();
     const uint32_t speed_elapsed = speed_now - master_update_speed_sample_ms;
     bool speed_changed = false;
@@ -536,8 +594,11 @@ static void web_handle_master_chunk_upload() {
       scheduler.notifyDisplayUpdate(true, ADDR_MASTER, master_update_progress, master_update_speed_bps);
     }
   } else if (upload.status == UPLOAD_FILE_END) {
+    if (!master_upload_owned || !master_update_active) return;
+    master_upload_owned = false;
     master_chunk_ok = !update_status_msg[0];
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    if (!master_upload_pending) return;
     snprintf(update_status_msg, sizeof(update_status_msg), "Upload aborted");
     master_chunk_ok = false;
     master_update_abort_active();
@@ -545,8 +606,12 @@ static void web_handle_master_chunk_upload() {
 }
 
 static void web_handle_master_chunk_end() {
-  if (master_update_restart_due_ms.load()) {
+  if (master_update_committed || master_update_restart_due_ms.load()) {
     web.send(200, "text/plain; charset=utf-8", "MCU update complete. Rebooting...");
+    return;
+  }
+  if (!master_update_active || master_update_legacy) {
+    web.send(409, "text/plain; charset=utf-8", "No active chunked MCU update");
     return;
   }
   if (!master_update_unsafe_fw_type && !master_update_payload_signature_verified) {
@@ -580,16 +645,12 @@ static void web_handle_master_chunk_end() {
     web.send(500, "text/plain; charset=utf-8", update_status_msg);
     return;
   }
-  master_update_active = false;
-  scheduler.notifyDisplayUpdate(false, ADDR_MASTER, 100, master_update_speed_bps);
+  master_update_commit();
   web.send(200, "text/plain; charset=utf-8", "MCU update complete. Rebooting...");
-  // Let the HTTP task finish sending its acknowledgement before the loop reboots.
-  const uint32_t restart_due = millis() + 3000UL;
-  master_update_restart_due_ms.store(restart_due ? restart_due : 1UL);
 }
 
 static void web_handle_master_chunk_abort() {
-  if (master_update_restart_due_ms.load()) {
+  if (master_update_committed || master_update_restart_due_ms.load()) {
     web.send(409, "text/plain; charset=utf-8", "MCU update already committed");
     return;
   }
@@ -599,30 +660,26 @@ static void web_handle_master_chunk_abort() {
 }
 
 static void web_handle_master_update_done() {
+  if (!master_legacy_request_ok) {
+    web.send(409, "text/plain; charset=utf-8", master_upload_error[0] ? master_upload_error : "No completed legacy MCU update");
+    return;
+  }
   if (web.hasArg("xhr")) {
     web.send(master_update_ok ? 200 : 500, "text/plain; charset=utf-8", master_update_ok ? "MCU update complete. Rebooting..." : String("MCU update failed: ") + update_status_msg);
-    if (master_update_ok) {
-      prepare_controlled_restart();
-      delay(700);
-      ESP.restart();
-    }
     return;
   }
   web.send(200, "text/html; charset=utf-8", update_page(master_update_ok ? "MCU update complete. Rebooting..." : "MCU update failed."));
-  if (master_update_ok) {
-    prepare_controlled_restart();
-    delay(700);
-    ESP.restart();
-  }
 }
 
 static void web_handle_master_update_upload() {
-  static bool owns_update = false;
+  if (master_update_committed || master_update_restart_due_ms.load()) return;
   HTTPUpload& upload = web.upload();
   if (upload.status == UPLOAD_FILE_START) {
-    owns_update = false;
-    if (master_update_active) {
-      snprintf(update_status_msg, sizeof(update_status_msg), "MCU update already active");
+    master_upload_owned = false;
+    master_legacy_request_ok = false;
+    master_upload_error[0] = 0;
+    if (master_update_active || Update.isRunning()) {
+      snprintf(master_upload_error, sizeof(master_upload_error), "MCU update already active");
       return;
     }
     master_update_ok = false;
@@ -645,23 +702,32 @@ static void web_handle_master_update_upload() {
     scheduler.notifyDisplayUpdate(true, ADDR_MASTER, 0, 0);
     if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
       snprintf(update_status_msg, sizeof(update_status_msg), "Update.begin failed");
+      scheduler.notifyDisplayUpdate(false, ADDR_MASTER, 0);
     } else {
       master_update_active = true;
-      owns_update = true;
+      master_update_legacy = true;
+      master_update_last_activity_ms = millis();
+      master_upload_owned = true;
+      master_upload_pending = true;
     }
   } else if (upload.status == UPLOAD_FILE_WRITE) {
-    if (!owns_update || !master_update_active || update_status_msg[0]) return;
+    if (!master_upload_owned || !master_update_active || !master_update_legacy || update_status_msg[0]) return;
+    if (!upload.currentSize) return;
+    if (master_update_size && (master_update_offset > master_update_size || upload.currentSize > master_update_size - master_update_offset)) {
+      snprintf(update_status_msg, sizeof(update_status_msg), "MCU upload exceeds declared size");
+      master_update_abort_active();
+      return;
+    }
     if (!master_update_check_real_bytes(upload.buf, upload.currentSize)) {
-      owns_update = false;
       return;
     }
     if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
       snprintf(update_status_msg, sizeof(update_status_msg), "Update.write failed");
       master_update_abort_active();
-      owns_update = false;
       return;
     }
     master_update_offset += upload.currentSize;
+    master_update_last_activity_ms = millis();
     const uint32_t speed_now = millis();
     const uint32_t speed_elapsed = speed_now - master_update_speed_sample_ms;
     bool speed_changed = false;
@@ -681,8 +747,8 @@ static void web_handle_master_update_upload() {
       scheduler.notifyDisplayUpdate(true, ADDR_MASTER, master_update_progress, master_update_speed_bps);
     }
   } else if (upload.status == UPLOAD_FILE_END) {
-    if (!owns_update) return;
-    owns_update = false;
+    if (!master_upload_owned || !master_update_active || !master_update_legacy) return;
+    master_upload_owned = false;
     if (update_status_msg[0] || !master_firmware_header.complete() ||
         (master_update_size && master_update_offset != master_update_size) ||
         (!master_update_unsafe_fw_type && (!master_update_payload_signature_verified || !master_update_auth.finish()))) {
@@ -691,12 +757,19 @@ static void web_handle_master_update_upload() {
       return;
     }
     master_update_ok = Update.end(true);
-    if (!master_update_ok) snprintf(update_status_msg, sizeof(update_status_msg), "Update.end failed");
-    master_update_active = false;
-    scheduler.notifyDisplayUpdate(!master_update_ok, ADDR_MASTER, master_update_ok ? 100 : master_update_progress, master_update_speed_bps);
+    if (!master_update_ok) {
+      snprintf(update_status_msg, sizeof(update_status_msg), "Update.end failed");
+      master_update_abort_active();
+      return;
+    }
+    master_legacy_request_ok = true;
+    master_update_commit();
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
-    if (owns_update) master_update_abort_active();
-    owns_update = false;
+    if (master_upload_pending && master_update_legacy) {
+      snprintf(update_status_msg, sizeof(update_status_msg), "MCU upload aborted");
+      master_update_abort_active();
+    }
+    master_upload_owned = false;
   }
 }
 

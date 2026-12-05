@@ -37,10 +37,21 @@ def normalize_host(value: str) -> str:
     return str(url.origin())
 
 
+def normalize_tls_fingerprint(value: str) -> str:
+    value = value.strip().replace(":", "").replace(" ", "").lower()
+    if value and not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError("Enter a SHA-256 certificate fingerprint")
+    return value
+
+
 class OfeApi:
-    def __init__(self, session, host: str, username: str, password: str):
+    def __init__(self, session, host: str, username: str, password: str, tls_fingerprint: str = ""):
         self.session = session
         self.host = normalize_host(host)
+        fingerprint = normalize_tls_fingerprint(tls_fingerprint)
+        if fingerprint and URL(self.host).scheme != "https":
+            raise ValueError("Certificate pinning requires HTTPS")
+        self.tls_fingerprint = aiohttp.Fingerprint(bytes.fromhex(fingerprint)) if fingerprint else None
         if ":" in username:
             raise InvalidAuth("Invalid web username")
         self.authorization = "Basic " + b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
@@ -55,6 +66,7 @@ class OfeApi:
                 headers={"Authorization": self.authorization,
                          **({"X-CSRF-Token": self.identity.get("csrf", "")} if data is not None else {})},
                 timeout=aiohttp.ClientTimeout(total=10),
+                **({"ssl": self.tls_fingerprint} if self.tls_fingerprint is not None else {}),
             ) as response:
                 if response.status == 401:
                     raise InvalidAuth("Web login rejected")

@@ -2,169 +2,169 @@
   {
     "id": "OpenFumeExtractor-Master",
     "label": "Open Fume Extractor MCU-S3",
-    "version": "2.1.52RC",
+    "version": "2.1.76RC",
     "signatureTarget": "MASTER",
     "chipFamily": "ESP32-S3",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/OpenFumeExtractor-Master.json",
-    "merged": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.52RC-merged.bin",
-    "ota": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.52RC.bin",
-    "mergedSha256": "e686e97b9be6f952f3c5dd5e062fa656d76ce2677e48b365922de6d8d5c84438"
+    "merged": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.76RC-merged.bin",
+    "ota": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.76RC.bin",
+    "mergedSha256": "14ddb7193d6ed65109e4d9fa2e4e0cf8db8f83f456cdc74b009ffc31b181786a"
   },
   {
     "id": "OpenFumeExtractor-MCU-P4",
     "label": "Open Fume Extractor MCU-P4 (Waveshare PRE-V3)",
-    "version": "2.1.52RC",
+    "version": "2.1.76RC",
     "signatureTarget": "MASTER",
     "chipFamily": "ESP32-P4",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/OpenFumeExtractor-MCU-P4.json",
-    "merged": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.52RC-merged.bin",
-    "ota": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.52RC.bin",
-    "mergedSha256": "95cad1153acfd049a668461d32145d45bf8bf438e42d9b17aaafb6e807a380a2"
+    "merged": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.76RC-merged.bin",
+    "ota": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.76RC.bin",
+    "mergedSha256": "9d304f6505fc280407012885e8d625b0f021f7b9cbadd98603537ea585b600d5"
   },
   {
     "id": "OpenFumeExtractor-MCU-P4-POE",
     "label": "Open Fume Extractor MCU-P4 (Waveshare WIFI6-PoE-ETH V3.1+)",
-    "version": "2.1.52RC",
+    "version": "2.1.76RC",
     "signatureTarget": "MASTER",
     "chipFamily": "ESP32-P4",
     "flashSize": "32 MB",
     "manifest": "flasher/manifests/OpenFumeExtractor-MCU-P4-POE.json",
-    "merged": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.52RC-merged.bin",
-    "ota": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.52RC.bin",
-    "mergedSha256": "f37a74a121f2948472ac1728784a8033757dc723ce8dbba034452a5f629a1daf"
+    "merged": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.76RC-merged.bin",
+    "ota": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.76RC.bin",
+    "mergedSha256": "c195c3b8ace64ba28e6b5fd96dee71ffbb8a0a498021f77d0e2d8b7dfd436bed"
   },
   {
     "id": "JBC-FAE-Bus",
     "label": "JBC FAE Bus",
-    "version": "1.1.71RC",
+    "version": "1.1.73RC",
     "signatureTarget": "JBC_BUS",
     "chipFamily": "ESP32",
     "flashSize": "4 MB",
     "manifest": "flasher/manifests/JBC-FAE-Bus.json",
-    "merged": "firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.71RC-merged.bin",
-    "ota": "firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.71RC.bin",
-    "mergedSha256": "d908aba0da44ebe162f08d6116f45eb1b8d7378287ae6781f5973079287fc350"
+    "merged": "firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.73RC-merged.bin",
+    "ota": "firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.73RC.bin",
+    "mergedSha256": "e3e93480cf7b931b8f603fcd247fb32c5d53d8f86ec0b3ae33ca64ab32785b3b"
   },
   {
     "id": "JBC-USB",
     "label": "JBC USB",
-    "version": "1.1.86RC",
+    "version": "1.1.89RC",
     "signatureTarget": "JBC_USB",
     "chipFamily": "ESP32-S3",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/JBC-USB.json",
-    "merged": "firmware/JBC-USB/JBC-USB-1.1.86RC-merged.bin",
-    "ota": "firmware/JBC-USB/JBC-USB-1.1.86RC.bin",
-    "mergedSha256": "82d99f33e6e4963e94d137df9e2b89b3abc34a09d44322dafed3191a49dd53bd"
+    "merged": "firmware/JBC-USB/JBC-USB-1.1.89RC-merged.bin",
+    "ota": "firmware/JBC-USB/JBC-USB-1.1.89RC.bin",
+    "mergedSha256": "311cbb93df7f96bb0fb7672460d6c6d64de3ae3a04dd691264af90b1fcc032ca"
   },
   {
     "id": "Fan-IO",
     "label": "Fan/IO",
-    "version": "1.1.78RC",
+    "version": "1.1.83RC",
     "signatureTarget": "FAN_IO",
     "chipFamily": "ESP32",
     "flashSize": "4 MB",
     "manifest": "flasher/manifests/Fan-IO.json",
-    "merged": "firmware/Fan-IO/Fan-IO-1.1.78RC-merged.bin",
-    "ota": "firmware/Fan-IO/Fan-IO-1.1.78RC.bin",
-    "mergedSha256": "1f55b83cb77501bf0a8f7d8ef36dcce556c20dfa155cea5563452d274f7edb7e"
+    "merged": "firmware/Fan-IO/Fan-IO-1.1.83RC-merged.bin",
+    "ota": "firmware/Fan-IO/Fan-IO-1.1.83RC.bin",
+    "mergedSha256": "ee287f55b5043424c0b49e3e615ebb046fb7d7d22111f65e208c728fc00434e8"
   },
   {
     "id": "Fan-IO-Pro",
     "label": "Fan/IO Pro",
-    "version": "1.1.73RC",
+    "version": "1.1.79RC",
     "signatureTarget": "FAN_IO_PRO",
     "chipFamily": "ESP32",
     "flashSize": "4 MB",
     "manifest": "flasher/manifests/Fan-IO-Pro.json",
-    "merged": "firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.73RC-merged.bin",
-    "ota": "firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.73RC.bin",
-    "mergedSha256": "dc5834d9cc5660bbe6268c5db523798e8cf519423bd7a68248bbde9399c0c229"
+    "merged": "firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.79RC-merged.bin",
+    "ota": "firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.79RC.bin",
+    "mergedSha256": "2be4f092b15c6a93bfe3a0e1973105a6a0ffe3a13a6a049db0b7c04f5d08c8cf"
   },
   {
     "id": "Weller-Zero-Smog",
     "label": "Weller Zero Smog",
-    "version": "1.1.85RC",
+    "version": "1.1.87RC",
     "signatureTarget": "WELLER_ZERO_SMOG",
     "chipFamily": "ESP32",
     "flashSize": "4 MB",
     "manifest": "flasher/manifests/Weller-Zero-Smog.json",
-    "merged": "firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.85RC-merged.bin",
-    "ota": "firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.85RC.bin",
-    "mergedSha256": "e64cb55c015cd79bd5978e5222dbc9caf4975c2a53aba5105a3f0d6c072bf2ab"
+    "merged": "firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.87RC-merged.bin",
+    "ota": "firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.87RC.bin",
+    "mergedSha256": "4ca1452db6f43bf300ad82695f7722bf34780b317ff920100262cdfb54f3c85f"
   },
   {
     "id": "Display-320x480",
     "label": "Display 320x480",
-    "version": "1.4.42RC",
+    "version": "1.4.47RC",
     "signatureTarget": "DISPLAY_320X480",
     "chipFamily": "ESP32-S3",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/Display-320x480.json",
-    "merged": "firmware/Display-320x480/Display-320x480-1.4.42RC-merged.bin",
-    "ota": "firmware/Display-320x480/Display-320x480-1.4.42RC.bin",
-    "mergedSha256": "c916acef37bc68a078dee9d91a87233a9f9cbe83b5d67cb8b2a306b2dde9f303"
+    "merged": "firmware/Display-320x480/Display-320x480-1.4.47RC-merged.bin",
+    "ota": "firmware/Display-320x480/Display-320x480-1.4.47RC.bin",
+    "mergedSha256": "acd141e04ecbfe01f432fa598c4310005c61dfe24a829789a5f0b04a19ce07a1"
   },
   {
     "id": "Display-800x480",
     "label": "Display 800x480",
-    "version": "1.4.58RC",
+    "version": "1.4.63RC",
     "signatureTarget": "DISPLAY_800X480",
     "chipFamily": "ESP32-S3",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/Display-800x480.json",
-    "merged": "firmware/Display-800x480/Display-800x480-1.4.58RC-merged.bin",
-    "ota": "firmware/Display-800x480/Display-800x480-1.4.58RC.bin",
-    "mergedSha256": "58d1669ef9b9287748e4360974edb1b59441d7029ad586a7d5ad13f4085349df"
+    "merged": "firmware/Display-800x480/Display-800x480-1.4.63RC-merged.bin",
+    "ota": "firmware/Display-800x480/Display-800x480-1.4.63RC.bin",
+    "mergedSha256": "257447f5ee59df36ad36b24ea30735e8a041330c48f1537edc2828a78735ba48"
   },
   {
     "id": "Display-P4-800x480",
     "label": "Display P4 800x480 (PRE-V3)",
-    "version": "1.0.21RC",
+    "version": "1.0.26RC",
     "signatureTarget": "DISPLAY_P4_800X480",
     "chipFamily": "ESP32-P4",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/Display-P4-800x480.json",
-    "merged": "firmware/Display-P4-800x480/Display-P4-800x480-1.0.21RC-merged.bin",
-    "ota": "firmware/Display-P4-800x480/Display-P4-800x480-1.0.21RC.bin",
-    "mergedSha256": "056d58c2343636b90b9c2de4c33d6d758b137bb789a68cec478df43b748c4c27"
+    "merged": "firmware/Display-P4-800x480/Display-P4-800x480-1.0.26RC-merged.bin",
+    "ota": "firmware/Display-P4-800x480/Display-P4-800x480-1.0.26RC.bin",
+    "mergedSha256": "3382432bea57754f1988340a44e4a514e4a8eb09bbba264fa5790c916db972ce"
   },
   {
     "id": "Display-ST7796-320x480",
     "label": "Display ST7796 320x480",
-    "version": "1.0.52RC",
+    "version": "1.0.57RC",
     "signatureTarget": "DISPLAY_ST7796_320X480",
     "chipFamily": "ESP32-S3",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/Display-ST7796-320x480.json",
-    "merged": "firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.52RC-merged.bin",
-    "ota": "firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.52RC.bin",
-    "mergedSha256": "b9b68d8e2c32d79075fab0dfb95e6d9db8f18b5e4282b92c0e20aaf4eefa1129"
+    "merged": "firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.57RC-merged.bin",
+    "ota": "firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.57RC.bin",
+    "mergedSha256": "6b5a85ecbea3a22a14be91b16df0eaba73867653bec08bc3b2831f2596e66ccf"
   },
   {
     "id": "Universal-RS232",
     "label": "Universal RS232",
-    "version": "1.0.78beta",
+    "version": "1.0.83beta",
     "signatureTarget": "UNIVERSAL_RS232",
     "chipFamily": "ESP32",
     "flashSize": "4 MB",
     "manifest": "flasher/manifests/Universal-RS232.json",
-    "merged": "firmware/Universal-RS232/Universal-RS232-1.0.78beta-merged.bin",
-    "ota": "firmware/Universal-RS232/Universal-RS232-1.0.78beta.bin",
-    "mergedSha256": "2fae78913987d038b7fb383668bd00524b988bf59ddc83080448a36b52da26ea"
+    "merged": "firmware/Universal-RS232/Universal-RS232-1.0.83beta-merged.bin",
+    "ota": "firmware/Universal-RS232/Universal-RS232-1.0.83beta.bin",
+    "mergedSha256": "1dcc2d5006ee7d57cd7226978c1a6f7129613ce7cf1c2967f0ccd7fd27e5d7d0"
   },
   {
     "id": "Modbus-RTU",
     "label": "Modbus RTU",
-    "version": "1.0.65beta",
+    "version": "1.0.70beta",
     "signatureTarget": "MODBUS_RTU",
     "chipFamily": "ESP32",
     "flashSize": "4 MB",
     "manifest": "flasher/manifests/Modbus-RTU.json",
-    "merged": "firmware/Modbus-RTU/Modbus-RTU-1.0.65beta-merged.bin",
-    "ota": "firmware/Modbus-RTU/Modbus-RTU-1.0.65beta.bin",
-    "mergedSha256": "8547a55bc2b351ef7b6f10a5d6b33a892473b3e013e826580add4d034d87072c"
+    "merged": "firmware/Modbus-RTU/Modbus-RTU-1.0.70beta-merged.bin",
+    "ota": "firmware/Modbus-RTU/Modbus-RTU-1.0.70beta.bin",
+    "mergedSha256": "c27889a5799a78f78f1e8bee8a7b3e8855a03eb88bfda1e48cfc6ecf7a844fe4"
   }
 ]

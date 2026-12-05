@@ -1,4 +1,5 @@
 #pragma once
+#include "WebRequestSecurity.h"
 
 // Web security headers, CSRF, captive portal guard and HTTP auth.
 static const char* WEB_COLLECT_HEADERS[] = {"Host", "Origin", "Referer", "X-CSRF-Token", "If-None-Match"};
@@ -14,11 +15,7 @@ static void web_security_headers(bool cacheable_private = false) {
 }
 
 static bool web_same_origin_value(const String& value, const String& host) {
-  if (!value.length()) return true;
-  if (!host.length()) return true;
-  String http = String("http://") + host;
-  String https = String("https://") + host;
-  return value == http || value == https || value.startsWith(http + "/") || value.startsWith(https + "/");
+  return ofe_web_security::sameOrigin(value.c_str(), value.length(), host.c_str(), host.length());
 }
 
 static bool web_post_origin_ok() {

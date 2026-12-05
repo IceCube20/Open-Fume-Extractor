@@ -98,6 +98,23 @@ struct HardwareConfigV3 {
   uint32_t checksum;
 };
 
+// Exact V4 layout: channel dimming was not stored in the strip configuration.
+struct LedStripConfigV4 {
+  uint16_t count;
+  uint8_t pin, model, brightness;
+  LedChannelConfig channels[LED_CHANNELS];
+};
+struct HardwareConfigV4 {
+  uint32_t magic;
+  uint16_t version, size;
+  ChannelConfig inputs[MAX_INPUTS], outputs[MAX_OUTPUTS];
+  uint8_t fan_enable_pin, fan_pwm_pin, fan_tacho_pin, fan_flags, tacho_pulses_per_rev;
+  uint8_t fan_output_mode, fan_enable_flags, fan_pwm_flags, fan_min_power_percent, fan_max_power_percent;
+  uint8_t filter_mode, pressure_type, pressure_pin_a, pressure_pin_b, pressure_i2c_address;
+  uint32_t filter_lifetime_minutes;
+  LedStripConfigV4 leds;
+  uint32_t checksum;
+};
 struct HardwareConfig {
   uint32_t magic;
   uint16_t version, size;
@@ -110,7 +127,9 @@ struct HardwareConfig {
   uint32_t checksum;
 };
 static const uint32_t CONFIG_MAGIC = 0x4F464943UL; // OFIC
-static const uint16_t CONFIG_VERSION = 4;
+static const uint16_t CONFIG_VERSION = 5;
+static_assert(sizeof(LedStripConfigV4)==offsetof(LedStripConfig,channel_brightness),"V4 LED layout must remain unchanged");
+static_assert(offsetof(HardwareConfigV4,leds)==offsetof(HardwareConfig,leds),"V4 hardware prefix must remain unchanged");
 
 inline uint32_t checksumBytes(const void* ptr, size_t len) {
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(ptr);
@@ -298,6 +317,18 @@ inline bool load(Preferences& prefs, HardwareConfig& cfg, bool pro) {
     }
   }
 
+  if (stored_len == sizeof(HardwareConfigV4)) {
+    HardwareConfigV4 old;
+    if (prefs.getBytes("hwcfg",&old,sizeof(old))==sizeof(old) && old.magic==CONFIG_MAGIC &&
+        old.version==4 && old.size==sizeof(old) &&
+        old.checksum==checksumBytes(&old,offsetof(HardwareConfigV4,checksum))) {
+      defaults(cfg,pro);
+      memcpy(&cfg,&old,offsetof(HardwareConfigV4,leds));
+      memcpy(&cfg.leds,&old.leds,sizeof(old.leds));
+      cfg.version=CONFIG_VERSION;cfg.size=sizeof(cfg);cfg.checksum=checksum(cfg);
+      if (validate(cfg,pro)) return true;
+    }
+  }
   if (stored_len == sizeof(HardwareConfigV3)) {
     HardwareConfigV3 old;
     if (prefs.getBytes("hwcfg", &old, sizeof(old)) == sizeof(old) && old.magic == CONFIG_MAGIC && old.version == 3 && old.size == sizeof(old) && old.checksum == checksumBytes(&old, offsetof(HardwareConfigV3, checksum))) {

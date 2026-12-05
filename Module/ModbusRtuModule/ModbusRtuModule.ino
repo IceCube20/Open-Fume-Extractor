@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "src/LocalBusDiagnostics.h"
+#include "src/ProfileCommandTargets.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <Preferences.h>
@@ -66,7 +67,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 65
+#define OFE_MODULE_FW_PATCH 70
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -90,6 +91,8 @@ static ofe_local_diag::State local_diagnostics;
 
 static HardwareSerial RS485(1);
 static HardwareSerial LOCAL(2);
+#include "src/OfeLocalUartTx.h"
+static OfeLocalUartTx<1> local_tx(UART_NUM_2);
 static Link bus(RS485);
 static OfeRs485Task rs485_worker;
 static Preferences prefs;
@@ -109,6 +112,12 @@ static uint32_t local_serial_config = LOCAL_SERIAL_CONFIG;
 static uint8_t modbus_slave = 1;
 static uint16_t default_poll_ms = 500;
 static bool fw_update_active = false;
+static uint32_t fw_update_size = 0;
+static const uint32_t FW_UPDATE_SAFE_OFF_BUDGET_MS = 2000UL;
+static bool fw_update_safe_off_failed = false;
+static bool fw_update_safe_off_tx_pending = false;
+static void fw_update_prepare_safe_off();
+static void fw_update_safe_off_tick();
 static uint32_t fw_update_offset = 0;
 #ifndef FW_UPDATE_WRITE_BUFFER_SIZE
 #define FW_UPDATE_WRITE_BUFFER_SIZE 1024
@@ -330,6 +339,8 @@ struct ModbusQueuedWrite {
 };
 static ModbusQueuedWrite modbus_writes[PROFILE_ENTITY_MAX];
 static uint8_t modbus_write_count = 0;
+static ModbusQueuedWrite fw_update_safe_off_writes[PROFILE_ENTITY_MAX];
+static uint8_t fw_update_safe_off_count = 0;
 static bool modbus_recovering = false;
 static uint32_t modbus_recovery_ms = 0;
 
@@ -624,7 +635,10 @@ static void restart_local_uart() {
   local_diagnostics.reset();
   LOCAL.end();
   delay(10);
+  LOCAL.setTxBufferSize(512);
   LOCAL.begin(local_baud, local_serial_config, LOCAL_RX_PIN, LOCAL_TX_PIN);
+  local_tx.reset();
+  fw_update_safe_off_tx_pending = false;
 }
 
 static uint64_t module_uid() {
@@ -681,7 +695,9 @@ static void record_loop_time(uint32_t busy_us) {
 }
 
 static void fw_update_abort_local() {
-  if (fw_update_active) Update.abort();
+  if (fw_update_active || Update.isRunning()) Update.abort();
+  modbus_write_count = 0;
+  fw_update_safe_off_failed = false;
   fw_update_active = false;
 }
 
@@ -690,9 +706,8 @@ static void fw_update_touch() {
 }
 
 static void fw_update_check_timeout() {
-  if (fw_update_active && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
-    Update.abort();
-    fw_update_active = false;
+  if ((fw_update_active || Update.isRunning()) && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
+    fw_update_abort_local();
   }
 }
 
@@ -728,28 +743,40 @@ static void trace_log(uint8_t dir, uint8_t meta1, uint8_t meta2, const uint8_t* 
   else ++trace_dropped;
 }
 
-static void local_send_raw(const uint8_t* data, uint8_t len) {
-  if (!data || !len) return;
-  LOCAL.write(data, len);
-  LOCAL.flush();
-  ++local_tx_count;
+static bool local_send_raw(const uint8_t* data, uint8_t len) {
+  if (!local_tx.submit(data, len)) return false;
   last_local_tx_ms = millis();
   bytes_preview(data, len, last_local_tx_text, sizeof(last_local_tx_text));
   trace_log(2, 0x52, 0, data, len);
+  ++local_tx_count;
+  return true;
 }
 
-static void local_send_line(const uint8_t* data, uint8_t len) {
+static bool local_send_line(const uint8_t* data, uint8_t len) {
   uint8_t tx_buf[96];
-  uint8_t n = 0;
-  for (uint8_t i = 0; data && i < len && n < sizeof(tx_buf); ++i) tx_buf[n++] = data[i];
-  if (!append_active_checksum(tx_buf, n, sizeof(tx_buf))) return;
-  if (!n) return;
-  LOCAL.write(tx_buf, n);
-  LOCAL.flush();
-  ++local_tx_count;
+  if (!data || !len || len > sizeof(tx_buf) - 2U) return false;
+  uint8_t n = len;
+  memcpy(tx_buf, data, len);
+  if (!append_active_checksum(tx_buf, n, sizeof(tx_buf))) return false;
+  if (!local_tx.submit(tx_buf, n)) return false;
   last_local_tx_ms = millis();
   bytes_preview(tx_buf, n, last_local_tx_text, sizeof(last_local_tx_text));
   trace_log(2, 0x4D, 0, tx_buf, n);
+  ++local_tx_count;
+  return true;
+}
+
+static void local_tx_service() {
+  if (local_tx.poll(millis(), local_baud)) {
+    last_local_tx_ms = millis();
+    if (pending_modbus_entity_id) pending_modbus_ms = last_local_tx_ms;
+    if (fw_update_safe_off_tx_pending) {
+      --fw_update_safe_off_count;
+      memmove(fw_update_safe_off_writes, fw_update_safe_off_writes + 1,
+              fw_update_safe_off_count * sizeof(fw_update_safe_off_writes[0]));
+      fw_update_safe_off_tx_pending = false;
+    }
+  }
 }
 
 static uint16_t local_rx_idle_gap_ms() {
@@ -834,16 +861,37 @@ static void handle_fw_begin(const Frame& req) {
     return;
   }
   const uint32_t size = get_u32_le(req.payload);
-  if (fw_update_active && fw_update_offset == 0) {
+  if (fw_update_active && fw_update_offset == 0 && fw_update_size == size) {
     fw_update_touch();
     send_status_response(req, STATUS_OK);
     return;
   }
-  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
-    fw_update_active = false;
+  // A restart after data requires an explicit abort; retain the owned session.
+  if (fw_update_active || Update.isRunning()) {
     send_status_response(req, STATUS_BUSY);
     return;
   }
+  fw_update_prepare_safe_off();
+  // OFF frames must leave the UART before flash starts. No slave ACK is implied.
+  // BEGIN has no pending/retry handshake: finish within a fixed wire budget or fail.
+  const uint32_t safe_off_started_ms = millis();
+  while ((fw_update_safe_off_count || local_tx.busy()) && !fw_update_safe_off_failed &&
+         (uint32_t)(millis() - safe_off_started_ms) < FW_UPDATE_SAFE_OFF_BUDGET_MS) {
+    local_tx_service();
+    localBusPoll();
+    fw_update_safe_off_tick();
+    delay(1);
+  }
+  if (fw_update_safe_off_count || local_tx.busy() || !local_tx.healthy() || fw_update_safe_off_failed) {
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BUSY);
+    return;
+  }
+  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
+    send_status_response(req, STATUS_BUSY);
+    return;
+  }
+  fw_update_size = size;
   fw_update_active = true;
   fw_update_offset = 0;
   fw_update_buffer_reset();
@@ -889,6 +937,7 @@ static void handle_fw_end(const Frame& req) {
     return;
   }
   const bool ok = fw_update_buffer_flush() && Update.end(true);
+  modbus_write_count = 0;
   fw_update_active = false;
   send_status_response(req, ok ? STATUS_OK : STATUS_BUSY);
   if (ok) {
@@ -1140,6 +1189,25 @@ static bool append_profile_entity_value(uint8_t* p, uint8_t& o, const ProfileEnt
   return append_entity_u32_safe(p, o, e.id, (uint32_t)e.value, age);
 }
 
+static bool append_profile_command_targets(uint8_t* p, uint8_t& o) {
+  if (!can_append_entity(o, 8)) return false;
+  uint32_t known = 0, on = 0;
+  for (uint8_t i = 0; i < profile_entity_count; ++i) {
+    const ProfileEntity& e = profile_entities[i];
+    if (!e.used || profile_entity_readable(e) || !profile_entity_writable(e) ||
+        !str_eq_ci(e.type, "switch") || !e.command_shadow_valid) continue;
+    const uint32_t bit = ofe_profile_targets::entityMask(e.id);
+    known |= bit;
+    if (e.bool_value) on |= bit;
+  }
+  p[o++] = ofe_profile_targets::BANK_ENTITY;
+  p[o++] = 8;
+  put_u16_le(p + o, 0); o += 2;
+  put_u32_le(p + o, known); o += 4;
+  put_u32_le(p + o, on); o += 4;
+  return true;
+}
+
 static void handle_entity_get(const Frame& req) {
   const uint8_t wanted = req.len ? req.payload[0] : 0;
   Frame resp;
@@ -1151,6 +1219,10 @@ static void handle_entity_get(const Frame& req) {
   resp.payload[o++] = STATUS_OK;
   const uint8_t count_pos = o++;
   uint8_t count = 0;
+
+  // Send command targets first so a full readback frame cannot starve them.
+  if ((!wanted || wanted == ofe_profile_targets::BANK_ENTITY) &&
+      append_profile_command_targets(resp.payload, o)) ++count;
 
   for (uint8_t i = 0; i < profile_entity_count; ++i) {
     ProfileEntity& e = profile_entities[i];
@@ -1201,13 +1273,13 @@ static void handle_entity_set(const Frame& req) {
     return;
   }
   if (id == 10) {
-    local_send_raw(req.payload + 2, n);
-    send_status_response(req, STATUS_OK);
+    if (pending_modbus_entity_id) { send_status_response(req, STATUS_BUSY); return; }
+    send_status_response(req, local_send_raw(req.payload + 2, n) ? STATUS_OK : STATUS_BUSY);
     return;
   }
   if (id == 11) {
-    local_send_line(req.payload + 2, n);
-    send_status_response(req, STATUS_OK);
+    if (pending_modbus_entity_id) { send_status_response(req, STATUS_BUSY); return; }
+    send_status_response(req, local_send_line(req.payload + 2, n) ? STATUS_OK : STATUS_BUSY);
     return;
   }
   if (id == 12) {
@@ -1280,6 +1352,7 @@ static void send_join_announce() {
 }
 
 static void poll_join_announce() {
+  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
   if (!join_announce_left) return;
   if ((int32_t)(millis() - next_join_announce_ms) < 0) return;
   send_join_announce();
@@ -1670,7 +1743,7 @@ static uint8_t entity_write_func_code(const ProfileEntity& e) {
 }
 
 static bool modbus_send_request(ProfileEntity& e, uint8_t fc, uint16_t value) {
-  if (!fc || pending_modbus_entity_id || modbus_recovering) return false;
+  if (!fc || pending_modbus_entity_id || modbus_recovering || local_tx.busy()) return false;
   const uint8_t slave = e.slave ? e.slave : modbus_slave;
   if (!slave || slave > 247) return false;
   uint8_t frame[8];
@@ -1693,13 +1766,17 @@ static bool modbus_send_request(ProfileEntity& e, uint8_t fc, uint16_t value) {
   }
   uint8_t len = 6;
   if (!append_active_checksum(frame, len, sizeof(frame))) return false;
+  if (!local_send_raw(frame, len)) {
+    modbus_recovering = true;
+    modbus_recovery_ms = millis();
+    return false;
+  }
   pending_modbus_entity_id = e.id;
   pending_modbus_func = fc;
   pending_modbus_slave = slave;
   pending_modbus_reg = e.reg;
   pending_modbus_value = ((uint16_t)frame[4] << 8) | frame[5];
   pending_modbus_ms = millis();
-  local_send_raw(frame, len);
   return true;
 }
 
@@ -2046,6 +2123,7 @@ static bool process_profile_rx(const uint8_t* data, uint8_t len) {
 }
 
 static bool profile_send_entity(ProfileEntity& e, const uint8_t* data, uint8_t len) {
+  if (!local_tx.healthy()) return false;
   if (!profile_entity_writable(e)) return false;
   const bool preserve_actual = profile_entity_readable(e);  // RW: command is not readback
   const bool old_bool_value = e.bool_value;
@@ -2210,6 +2288,7 @@ static uint16_t profile_output_power_permille(bool enabled) {
 }
 
 static bool local_device_online_now(uint32_t now) {
+  if (!local_tx.healthy()) return false;
   return last_local_rx_ms && (uint32_t)(now - last_local_rx_ms) <= 15000UL;
 }
 
@@ -2234,6 +2313,40 @@ static void output_off() {
   output_failsafe_active = true;
 }
 
+// Preserve a private OFF-only queue: ordinary commands received during OTA
+// must never be drained, even when the MCU keeps refreshing its heartbeat.
+static void fw_update_prepare_safe_off() {
+  if (!fw_update_safe_off_tx_pending && local_tx.dropWaiting()) pending_modbus_entity_id = 0;
+  modbus_write_count = 0;
+  profile_readback_entity_id = 0;
+  fw_update_safe_off_failed = false;
+  if (fw_update_safe_off_count) return;  // Finish safety writes retained by abort.
+  static const uint8_t off_payload[] = {'0'};
+  for (uint8_t i = 0; i < profile_entity_count; ++i) {
+    ProfileEntity& e = profile_entities[i];
+    if (!e.used || !profile_output_entity(e)) continue;
+    const bool in_flight = pending_modbus_entity_id == e.id &&
+                          (pending_modbus_func == 0x05 || pending_modbus_func == 0x06);
+    const bool known_active = profile_entity_bool_active(e) &&
+                              (!profile_entity_readable(e) || e.last_update_ms);
+    if (!known_active && !in_flight) continue;
+    const uint8_t slave = e.slave ? e.slave : modbus_slave;
+    if (!slave || slave > 247) {
+      fw_update_safe_off_failed = true;
+      continue;
+    }
+    // A button's "0" command still triggers it; it cannot represent safe OFF.
+    if (str_eq_ci(e.type, "button") || !profile_send_entity(e, off_payload, sizeof(off_payload))) {
+      fw_update_safe_off_failed = true;
+      continue;
+    }
+  }
+  fw_update_safe_off_count = modbus_write_count;
+  memcpy(fw_update_safe_off_writes, modbus_writes, modbus_write_count * sizeof(modbus_writes[0]));
+  modbus_write_count = 0;
+  output_failsafe_active = true;
+}
+
 static void check_output_failsafe() {
   if (!last_master_ms) return;
   if ((uint32_t)(millis() - last_master_ms) <= OUTPUT_FAILSAFE_TIMEOUT_MS) {
@@ -2244,13 +2357,44 @@ static void check_output_failsafe() {
 }
 static uint32_t modbus_response_timeout_ms() {
   const uint32_t baud = local_baud >= 300UL ? local_baud : 300UL;
-  // The pending timestamp includes the blocking transmit; budget both frames.
+  // Also cover callers that start their timestamp at queue submission.
   const uint32_t wire_ms = (16UL * 12UL * 1000UL + baud - 1UL) / baud;
   const uint32_t deadline = wire_ms + local_rx_idle_gap_ms() + 150UL;
   return deadline > 250UL ? deadline : 250UL;
 }
 
+static void fw_update_safe_off_tick() {
+  // Never transmit the normal queue, including ON commands queued during OTA.
+  modbus_write_count = 0;
+  profile_readback_entity_id = 0;
+  if (!local_tx.healthy()) { fw_update_safe_off_failed = true; return; }
+  if (local_tx.busy() || fw_update_safe_off_tx_pending) return;
+  const uint32_t now = millis();
+  if (pending_modbus_entity_id) {
+    if ((uint32_t)(now - pending_modbus_ms) < modbus_response_timeout_ms()) return;
+    local_diagnostics.timeout.fail(now);
+    pending_modbus_entity_id = 0;
+    modbus_recovering = true;
+    modbus_recovery_ms = now;
+  }
+  if (modbus_recovering) {
+    if ((uint32_t)(now - modbus_recovery_ms) < 250UL || rx_packet_len ||
+        (uint32_t)(now - rx_packet_last_ms) < local_rx_idle_gap_ms()) return;
+    modbus_recovering = false;
+  }
+  if (!fw_update_safe_off_count) return;
+  const ModbusQueuedWrite write = fw_update_safe_off_writes[0];
+  ProfileEntity* target = profile_find_entity(write.entity_id);
+  if (!target || !modbus_send_request(*target, write.function, write.value)) {
+    fw_update_safe_off_failed = true;
+    return;  // Keep the owed OFF even if its WO shadow already says OFF.
+  }
+  // Retain the debt until local_tx_service observes the final stop bit.
+  fw_update_safe_off_tx_pending = true;
+}
+
 static void profile_poll_tick() {
+  if (local_tx.busy() || !local_tx.healthy()) return;
   if (!profile_entity_count) return;
   const uint32_t now = millis();
   if (pending_modbus_entity_id && (uint32_t)(now - pending_modbus_ms) < modbus_response_timeout_ms()) return;
@@ -2465,6 +2609,21 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
+static bool fw_update_reject_local_mutation(const Frame& req) {
+  if (!fw_update_active && !Update.isRunning() && !fw_update_safe_off_count) return false;
+  switch (req.cmd) {
+    case CMD_ENTITY_SET:  // Includes direct raw UART entities 10 and 11.
+    case CMD_SAVE_CONFIG:
+    case CMD_PROFILE_BEGIN:
+    case CMD_PROFILE_CHUNK:
+    case CMD_PROFILE_END:
+      send_status_response(req, STATUS_BUSY);
+      return true;
+    default:
+      return false;
+  }
+}
+
 static void handle_frame(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST && req.dst != ADDR_FACTORY) return;
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
@@ -2474,6 +2633,14 @@ static void handle_frame(const Frame& req) {
   if (req.dst == ADDR_BROADCAST && req.cmd != CMD_DISCOVER_MODULES && req.cmd != CMD_SET_ADDRESS_UID) return;
   if (req.dst == ADDR_FACTORY && req.cmd != CMD_SET_ADDRESS_UID) return;
   last_master_ms = millis();
+
+  if (local_tx.busy() && (req.cmd == CMD_SAVE_CONFIG || req.cmd == CMD_PROFILE_BEGIN ||
+      req.cmd == CMD_PROFILE_CHUNK || req.cmd == CMD_PROFILE_END)) {
+    send_status_response(req, STATUS_BUSY);
+    return;
+  }
+
+  if (fw_update_reject_local_mutation(req)) return;
 
   if (ofe_handle_power_save_command(req, bus, module_addr, ofe_status_leds, false,
                                     module_eco_mode, module_light_sleep_armed)) return;
@@ -2595,6 +2762,7 @@ static void rs485_housekeeping() {
 }
 
 void setup() {
+  bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([]() { ofe_status_leds.pulseBusActivity(); });
@@ -2613,7 +2781,9 @@ void setup() {
     String pt = prefs.getString("profile_text", "");
     if (pt.length()) apply_profile_text(pt, false);
   }
+  LOCAL.setTxBufferSize(512);
   LOCAL.begin(local_baud, local_serial_config, LOCAL_RX_PIN, LOCAL_TX_PIN);
+  local_tx.reset();
   next_join_announce_ms = millis() + join_delay_ms(0);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
   // Failed task creation automatically falls back to the original Arduino loop.
@@ -2638,12 +2808,15 @@ void loop() {
   if (!rs485_worker.active()) { poll_rs485(); rs485_housekeeping(); }
   {
     OfeRs485Task::StateGuard guard(rs485_worker);
-    if (!fw_update_active) {
+    if (!fw_update_active && !Update.isRunning() && !fw_update_safe_off_count) {
+      local_tx_service();
       localBusPoll();
       profile_poll_tick();
       check_output_failsafe();
     } else {
-      check_output_failsafe();
+      local_tx_service();
+      localBusPoll();
+      fw_update_safe_off_tick();
     }
     record_loop_time((uint32_t)(micros() - loop_start));
   }

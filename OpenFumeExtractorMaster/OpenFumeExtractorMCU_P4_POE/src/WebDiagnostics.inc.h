@@ -36,6 +36,7 @@ static String trace_cmd_name(uint8_t cmd) {
     case CMD_SAVE_CONFIG: name = F("SAVE_CONFIG"); break;
     case CMD_FACTORY_RESET: name = F("FACTORY_RESET"); break;
     case CMD_DISCOVER_MODULES: name = F("DISCOVER"); break;
+    case CMD_DISCOVER_UID: name = F("DISCOVER_UID"); break;
     case CMD_SET_ADDRESS_UID: name = F("SET_ADDRESS_UID"); break;
     case CMD_SET_LABEL: name = F("SET_LABEL"); break;
     case CMD_SET_ENABLE: name = F("SET_ENABLE"); break;
@@ -353,6 +354,18 @@ static void diagnostics_append_wifi_timing_json(OfePsramTextBuffer& json, uint8_
   json += F("}}");
 }
 static void web_handle_diagnostics_state() {
+  const bool include_length_records = web.hasArg("length_after");
+  uint32_t length_after = 0;
+  if (include_length_records) {
+    const String value = web.arg("length_after");
+    char* end = nullptr;
+    const unsigned long long parsed = strtoull(value.c_str(), &end, 10);
+    if (!value.length() || value[0] < '0' || value[0] > '9' || !end || *end || parsed > UINT32_MAX) {
+      web.send(400, "application/json", "{\"error\":\"invalid length capture cursor\"}");
+      return;
+    }
+    length_after = static_cast<uint32_t>(parsed);
+  }
   HttpPerfScope build(HttpPerfPhase::DiagnosticsBuild);
   scheduler.traceTouch();
   String view = web.arg("view");
@@ -425,6 +438,7 @@ static void web_handle_diagnostics_state() {
     json += F(",\"ofe_short_frames\":"); json += bs.short_frames;
   }
   json += F(",\"cmdq_processed\":"); json += master_command_queue_processed;
+  scheduler.ofeLengthCapture().appendJson(json, include_length_records, length_after);
   json += F(",\"cmdq_rejects\":"); json += master_command_queue_rejects;
   json += F(",\"cmdq_max_depth\":"); json += master_command_queue_max_depth;
   json += F(",\"prefs_begin_count\":"); json += master_prefs.beginCount();
@@ -3794,9 +3808,9 @@ function diagRenderModules(d,sec){
     body+='<div class="diag-status-metric"><div><div class="k">TX / RX</div><div class="v">'+fmtBytes(tx)+'<br><span class="diag-rate-muted">'+fmtBytes(rx)+'</span></div></div>';
     body+='<div><div class="k">'+u('Latenz','Latency')+'</div><div class="v">'+m.latency_avg_ms+' ms<br><span class="diag-rate-muted">max '+m.latency_max_ms+' ms</span></div></div></div>';
     let reqBoot=Number(m.requests||0),updateReq=Number(m.update_requests||0),recoveryReq=Number(m.recovery_requests||0),normalReq=Math.max(0,reqBoot-updateReq-recoveryReq),timeoutPct=normalReq>0?(timeouts*100/normalReq):0;
-    body+='<div class="diag-rate-muted" style="margin-top:7px">'+u('Requests seit Boot','Requests since boot')+': '+reqBoot+' · '+u('Timeout-Quote','Timeout rate')+': '+timeoutPct.toFixed(timeoutPct<1?2:1)+'%</div>';
+    body+='<div class="diag-rate-muted" style="margin-top:7px">'+u('Requests seit Erkennung','Requests since detection')+': '+reqBoot+' · '+u('Timeout-Quote','Timeout rate')+': '+timeoutPct.toFixed(timeoutPct<1?2:1)+'%</div>';
     if(updateReq||recoveryReq)body+='<div class="diag-rate-muted">'+u('Update-Timeouts','Update timeouts')+': '+Number(m.update_timeouts||0)+' / '+updateReq+' · '+u('Wiederanlauf-Timeouts','Restart wait timeouts')+': '+Number(m.recovery_timeouts||0)+' / '+recoveryReq+'</div>';
-    body+='<div class="diag-errors-line"><div class="k">'+u('Fehler seit Boot','Errors since boot')+'</div><div class="diag-metric-split">';
+    body+='<div class="diag-errors-line"><div class="k">'+u('Fehler seit Erkennung','Errors since detection')+'</div><div class="diag-metric-split">';
     body+='<span class="diag-metric-chip '+(timeouts?'err':'ok')+'" title="Timeout">T '+timeouts+'</span>';
     body+='<span class="diag-metric-chip '+(late?'warn':'ok')+'" title="'+u('Verspätete Antwort','Late response')+'">L '+late+'</span>';
     body+='<span class="diag-metric-chip '+(badSeq?'warn':'ok')+'" title="Sequence">S '+badSeq+'</span>';
@@ -3908,7 +3922,8 @@ async function loadDiag(force=false,epochOverride=null){
   if(diagControlPending&&!force)return;
   const epoch=epochOverride===null?diagStateEpoch:epochOverride;
   let v=document.getElementById('diag_view').value;
-  let r=await fetch('/diagnostics/state?view='+encodeURIComponent(v),{cache:'no-store'});
+  const lengthQuery=window.ofeBusQuality&&window.ofeBusQuality.captureQuery?window.ofeBusQuality.captureQuery():'';
+  let r=await fetch('/diagnostics/state?view='+encodeURIComponent(v)+lengthQuery,{cache:'no-store'});
   let d=await r.json();
   if(epoch!==diagStateEpoch)return;
   if(typeof setShellDevMode==='function'&&typeof d.developer_mode==='boolean')setShellDevMode(d.developer_mode);

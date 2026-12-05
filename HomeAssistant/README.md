@@ -50,6 +50,24 @@ The master and supported modules are created automatically. The native polling
 interval is configurable from **0.5 to 60 seconds** in the integration options.
 MQTT Discovery does not need to be enabled for this native integration.
 
+### Optional MCU HTTPS
+
+Version 0.1.32rc3 supports optional MCU HTTPS builds. When switching
+back to an HTTP firmware, reconfigure the existing integration with an explicit
+`http://` address. This clears the stored certificate fingerprint; the MCU identity
+is still checked, and devices and entities are preserved. HTTPS never falls back
+to unencrypted HTTP automatically.
+Enter `https://<MCU-IP>` as the host and its verified SHA-256 certificate
+fingerprint in the optional setup field. Obtain the fingerprint through the
+MCU's serial `webcert` command before trusting a new self-signed certificate.
+Both 64 hexadecimal digits and colon-separated fingerprints are accepted.
+The integration rejects a different certificate before sending HTTP credentials.
+Without a pin, normal HTTPS CA verification remains enabled; HTTP builds still
+work without a fingerprint. Reconfigure after changing the protocol or renewing
+the certificate. A browser trust exception does not configure Home Assistant's
+trust, and vice versa. HTTPS is not enabled on a device by installing this
+integration.
+
 ### HACS catalogue status
 
 This repository is currently **not included in the default HACS catalogue**.
@@ -138,7 +156,7 @@ lovelace:
 Use the unversioned URL there and fully reload the browser after updates.
 If automatic registration fails, a manual storage-mode fallback is available
 under **Settings > Dashboards > Resources** (Advanced Mode): add/update
-`/open_fume_extractor/ofe-cards.js?v=0.1.31rc4` as a JavaScript module, not a second
+`/open_fume_extractor/ofe-cards.js?v=0.1.32rc3` as a JavaScript module, not a second
 duplicate entry. Check HA logs for the underlying resource-registration error.
 
 ## Automatic dashboard
@@ -200,9 +218,11 @@ resource must also be registered as described above.
 - [Firmware, hardware and installation](https://github.com/IceCube20/Open-Fume-Extractor)
 - [Official HACS custom-repository instructions](https://www.hacs.xyz/docs/faq/custom_repositories/)
 
-Use a trusted local network. The master currently uses HTTP Basic authentication
-without HTTPS: credentials and traffic are **not encrypted**. Do not expose the
-master directly to the internet. Protect Home Assistant configuration/backups,
+Use a trusted local network. Public MCU builds use HTTP by default: credentials
+and traffic are **not encrypted**. Optional HTTPS builds require certificate
+verification or an explicitly verified fingerprint as described above; installing
+this integration does not enable HTTPS on the MCU. Do not expose the
+MCU directly to the internet. Protect Home Assistant configuration/backups,
 which contain the saved web login. Diagnostics omit credentials and tokens.
 
 ## Development

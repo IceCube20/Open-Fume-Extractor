@@ -1,4 +1,5 @@
 #pragma once
+#include "TaskHealthDiagnostics.h"
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -51,6 +52,7 @@ class MqttPublishWorker {
   SemaphoreHandle_t request_mutex_ = nullptr, completed_ = nullptr;
 
   static void taskEntry(void* context) {
+    ofe_task_health::registerCurrent();
     auto& self = *static_cast<MqttPublishWorker*>(context);
     for (;;) {
       if (!ulTaskNotifyTake(pdTRUE, portMAX_DELAY)) continue;

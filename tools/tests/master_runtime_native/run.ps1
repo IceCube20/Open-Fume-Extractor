@@ -35,10 +35,22 @@ foreach ($variant in @('dual32', 'dual64', 'single32', 'disabled')) {
 if ($LASTEXITCODE -ne 0) { throw 'Task/phase profiling native build failed' }
 & "$build\test_profile.exe"
 if ($LASTEXITCODE -ne 0) { throw 'Task/phase profiling regressions failed' }
+& "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W3 /O2 /DOFE_WEB_HTTPS_ENABLE=1 "/I$build" "$PSScriptRoot\test_profile.cpp" "/Fo$build\" "/Fe$build\test_profile_https.exe"
+if ($LASTEXITCODE -ne 0) { throw 'HTTPS task profiling native build failed' }
+& "$build\test_profile_https.exe"
+if ($LASTEXITCODE -ne 0) { throw 'HTTPS task profiling regressions failed' }
 & "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W3 /O2 "/I$PSScriptRoot\buffer_stubs" "$PSScriptRoot\test_text_buffer.cpp" "/Fo$build\" "/Fe$build\test_text_buffer.exe"
 if ($LASTEXITCODE -ne 0) { throw 'JSON text-buffer native build failed' }
 & "$build\test_text_buffer.exe"
 if ($LASTEXITCODE -ne 0) { throw 'JSON text-buffer regressions failed' }
+& "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 "$PSScriptRoot\test_web_security.cpp" "/Fo$build\" "/Fe$build\test_web_security.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Web-security native build failed' }
+& "$build\test_web_security.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Web-security regressions failed' }
+& "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W4 /O2 "/I$build" "/I$PSScriptRoot\buffer_stubs" "$PSScriptRoot\test_descriptors.cpp" "/Fo$build\" "/Fe$build\test_descriptors.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Descriptor endpoint native build failed' }
+& "$build\test_descriptors.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Descriptor endpoint regressions failed' }
 & "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W3 /O2 "/I$build" "/I$PSScriptRoot\buffer_stubs" "$PSScriptRoot\test_json_escape.cpp" "/Fo$build\" "/Fe$build\test_json_escape.exe"
 if ($LASTEXITCODE -ne 0) { throw 'JSON escape native build failed' }
 & "$build\test_json_escape.exe"

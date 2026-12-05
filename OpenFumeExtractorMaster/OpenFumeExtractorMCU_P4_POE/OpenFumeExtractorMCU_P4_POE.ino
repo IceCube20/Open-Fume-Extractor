@@ -20,9 +20,11 @@
 #include <ctype.h>
 #include <esp_netif.h>
 #include "src/MasterBuildConfig.h"
+#include "src/OfeWebTls.h"
 #include "src/MasterNetworkInterface.h"
 #include "src/MasterEthernetActivity.h"
 #include "src/MasterIdentity.h"
+#include "src/MasterResetReason.h"
 #include "src/bus/Rs485PeripheralBus.h"
 #include "src/MasterStatusLedService.h"
 #include "src/ModuleRegistry.h"
@@ -57,6 +59,7 @@ static OfeDisplayBle master_display_ble;
 #endif
 
 #include "src/MasterDiagnostics.inc.h"
+#include "src/MasterTaskHealth.inc.h"
 
 #include "src/WebStatus.inc.h"
 

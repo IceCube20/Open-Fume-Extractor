@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.32RC (0.1.32rc3) - 2026-12-05
+
+Regular GitHub release; the comparable HA version retains its RC identifier.
+
+- Wait for ResizeObserver layout completion in browser regression tests instead
+  of assuming viewport resizing updates the grid synchronously. Runtime layout
+  and controls are unchanged. The earlier rc2 tag did not publish a release.
+
+- Allow an explicit `http://` address when switching an existing MCU from HTTPS
+  back to HTTP. Clear a submitted certificate fingerprint before validation and
+  persist the cleared value, without changing device or entity identities.
+- Retain certificate validation for HTTPS and reject a pinned address without
+  an explicit scheme. Never fall back from HTTPS to HTTP after a connection error.
+- Explain the explicit, unencrypted HTTP switch in the German and English setup
+  dialog. Add regression tests for retained pins, omitted pins and MCU identity.
+
+## 0.1.32RC (0.1.32rc1) - Local Candidate
+
+- Support optional MCU HTTPS with an explicit SHA-256 certificate fingerprint.
+  An incorrect pin is rejected before HTTP credentials or commands are sent;
+  ordinary HTTP and normal HTTPS CA verification remain unchanged.
+- Discover HTTPS MCU services and retain the configured certificate pin when
+  reconfiguring or renewing credentials. Never disable TLS verification globally.
+
 ## 0.1.31RC (0.1.31rc4) - 2026-11-15
 
 - Measure overview card width with ResizeObserver for explicit one-to-four-column

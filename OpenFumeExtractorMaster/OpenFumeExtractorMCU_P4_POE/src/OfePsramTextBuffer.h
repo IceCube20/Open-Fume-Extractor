@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 #include <type_traits>
+#include <cmath>
 #include "JsonTextEscape.h"
 
 // Growable text buffer for large, cold-path JSON/HTTP/MQTT payloads.
@@ -71,6 +72,8 @@ class OfePsramTextBuffer {
     if (!value) return *this;
     PGM_P p = reinterpret_cast<PGM_P>(value);
     const size_t n = strlen_P(p);
+    if (!n) return *this;
+    if (n > SIZE_MAX - length_) { ok_ = false; return *this; }
     if (!ensure(length_ + n)) return *this;
     memcpy_P(buffer_ + length_, p, n);
     length_ += n;
@@ -157,18 +160,21 @@ class OfePsramTextBuffer {
 
   bool ensure(size_t required) {
     if (!ok_) return false;
+    if (required == SIZE_MAX) { ok_ = false; return false; }
     if (required <= capacity_) return true;
     size_t next_capacity = capacity_ ? capacity_ : 256U;
     while (next_capacity < required) {
-      const size_t grown = next_capacity + (next_capacity >> 1) + 64U;
-      if (grown <= next_capacity) {
+      const size_t extra = next_capacity >> 1;
+      if (extra > SIZE_MAX - 1U - next_capacity ||
+          64U > SIZE_MAX - 1U - next_capacity - extra) {
         next_capacity = required;
         break;
       }
-      next_capacity = grown;
+      next_capacity += extra + 64U;
     }
     // Avoid lots of tiny reallocations when appending long JSON documents.
-    next_capacity = (next_capacity + 255U) & ~(size_t)255U;
+    if (next_capacity <= SIZE_MAX - 1U - 255U)
+      next_capacity = (next_capacity + 255U) & ~(size_t)255U;
     const uint32_t caps = caps_ ? caps_ : (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     const bool psram = caps_ ? uses_psram_ : false;
     if (!reserveWithCaps(next_capacity, caps, psram)) {
@@ -209,10 +215,13 @@ class OfePsramTextBuffer {
   }
 
   OfePsramTextBuffer& appendFloat(double value, unsigned int decimals) {
+    if (!std::isfinite(value)) { ok_ = false; return *this; }
     char tmp[40];
     char fmt[12];
     snprintf(fmt, sizeof(fmt), "%%.%uf", decimals);
     const int n = snprintf(tmp, sizeof(tmp), fmt, value);
+    // snprintf returns the required length, not the bytes stored in tmp.
+    if (n < 0 || (size_t)n >= sizeof(tmp)) { ok_ = false; return *this; }
     if (n > 0) append(tmp, (size_t)n);
     return *this;
   }

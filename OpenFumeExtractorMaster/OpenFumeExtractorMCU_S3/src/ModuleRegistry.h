@@ -4,6 +4,7 @@
 #include "bus/Rs485PeripheralBus.h"
 
 #include "DisplayValueStream.h"
+#include "ProfileCommandTargets.h"
 
 struct UniversalEntityState {
   uint8_t id = 0;
@@ -293,6 +294,7 @@ struct ModuleRecord {
   bool online = false;
   bool came_online = false;
   bool seen_in_scan = false;
+  bool bus_diag_attached = false;
   bool eco_mode = false;
   bool eco_state_known = false;
   bool light_sleep = false;
@@ -595,6 +597,7 @@ struct ModuleRecord {
   char universal_descriptor[UNIVERSAL_DESCRIPTOR_TEXT_MAX] = {0};
   bool universal_entities_valid = false;
   uint8_t universal_entity_count = 0;
+  ofe_profile_targets::State universal_command_targets;
   uint32_t universal_entities_last_ms = 0;
   UniversalEntityState universal_entities[UNIVERSAL_ENTITY_MAX];
   char name[24] = {0};

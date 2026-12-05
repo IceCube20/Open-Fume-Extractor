@@ -128,14 +128,30 @@ Die Diagnoseseite trennt OFE-Transport und lokalen Gerätebus. Wichtige Werte:
 - **Buslast:** geschätzter Anteil der belegten RS485-Zeit
 - **TX/RX und Frames/s:** aktueller Durchsatz
 - **Latenz/max:** Antwortzeit des Moduls
-- **T:** Timeouts seit Boot
-- **S:** Sequenzfehler seit Boot
-- **C:** CRC-/Transportfehler seit Boot
+- **T:** Timeouts seit Erkennung des Moduls
+- **L:** Laengenfehler seit Erkennung des Moduls
+- **S:** Sequenzfehler seit Erkennung des Moduls
+- **C:** CRC-/Transportfehler seit Erkennung des Moduls
 - **Miss Historie/live:** Gesamtwert und aktuell aufeinanderfolgende Misses
 
 Historische Zähler sind nach einem absichtlichen Abziehen nicht automatisch ein
 aktueller Fehler. Entscheidend sind Onlinezustand, Live-Misses und weiter steigende
 Zähler. Der Trace sollte nur während einer gezielten Analyse laufen.
+
+Entfernt ein ausdruecklicher Scan ein abgezogenes Modul, werden dessen
+adressbezogene Diagnosezaehler geloescht. Bei neuer Erkennung beginnen sie neu;
+ein normaler Offline-/Online-Wechsel behaelt die Historie. Die globalen
+CRC-/LEN-/ESC-Zaehler gelten weiterhin seit MCU-Start. Erwartete OTA-Neustarts
+erzeugen keine kuenstlichen normalen Timeouts; echte Update- und Recoveryfehler
+bleiben getrennt sichtbar. Siehe [Diagnose und Eco](MCU-Diagnostics-Eco-2.1.76RC.md).
+
+### Energiesparen
+
+Den Modus unter **Netzwerk/System** aktivieren und die Wartezeit speichern.
+Automatische Hintergrundscans fehlender Adressen setzen die Wartezeit nicht
+zurueck und wecken schlafende Module nicht mehr auf. Echte Aktivitaet,
+vollstaendige manuelle Scans, Updates und Trace-Aufzeichnungen koennen den
+Energiesparmodus weiterhin beenden.
 
 ## Virtuelle LED-Ausgaenge
 

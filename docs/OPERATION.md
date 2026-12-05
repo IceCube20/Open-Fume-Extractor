@@ -100,7 +100,8 @@ Important values:
 
 - bus load, TX/RX rate and frames per second
 - current and maximum response latency
-- timeouts, sequence and CRC/transport errors since boot
+- per-module timeout, length, sequence and CRC/transport errors since detection
+- global physical CRC/LEN/ESC errors since MCU boot
 - historical and consecutive live misses
 - separate OFE-bus and local-device-bus state
 
@@ -108,11 +109,23 @@ Historical counters can include an intentional disconnect. Current online state,
 consecutive live misses and continuously increasing counters are more important
 than a non-zero historical total.
 
+Explicit scan removal clears that module's address diagnostics; rediscovery
+starts fresh. Ordinary offline/online transitions retain its history. Global
+physical parser counters are not reset by module removal.
+
 Firmware-transfer timeouts and restart-wait timeouts are shown separately from
 normal polling timeouts. The normal timeout percentage excludes these maintenance
 requests. After a successful update, the target has up to 15 seconds to reconnect;
-a valid INFO response ends this window early. Other modules remain monitored.
+a valid INFO response after the initial one-second reboot settling period can
+end this window early. Planned restarts do not fabricate normal timeouts.
+Other modules remain monitored.
 Raw CRC, LEN, ESC and protocol errors are still recorded during updates.
+
+Automatic missing-address background scans no longer wake power saving or
+reset its idle deadline. Real work/input/output activity, foreground scans,
+traces and updates retain their wake behavior. See
+[diagnostics and Eco](MCU-Diagnostics-Eco-2.1.76RC.md) and
+[UID discovery](UID-Discovery-2.1.74RC.md).
 
 ## MQTT and Home Assistant
 

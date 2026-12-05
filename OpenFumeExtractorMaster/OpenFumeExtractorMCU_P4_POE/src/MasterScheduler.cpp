@@ -15,6 +15,7 @@
 #include <time.h>
 #include <esp_heap_caps.h>
 #include <new>
+#include <esp_random.h>
 
 using namespace jbc_rs485;
 
@@ -566,6 +567,14 @@ static bool universal_merge_entity_response(ModuleRecord& rec, const Frame& resp
     const uint8_t len = response.payload[o++];
     const uint16_t age = get_u16_le(response.payload + o); o += 2;
     if (o + len > response.len) break;
+    if ((rec.type == MODULE_UNIVERSAL_RS232 || rec.type == MODULE_MODBUS_RTU) &&
+        id == ofe_profile_targets::BANK_ENTITY) {
+      if (len != 8) return false;
+      rec.universal_command_targets.observe(get_u32_le(response.payload + o),
+                                           get_u32_le(response.payload + o + 4));
+      o += len;
+      continue;
+    }
     // Fan/IO LED bank: one compact TLV instead of 32 individual polls.
     if ((rec.type == MODULE_FAN_IO || rec.type == MODULE_FAN_IO_PRO) && id == 99 && len == 8) {
       const uint32_t states=get_u32_le(response.payload+o),enabled=get_u32_le(response.payload+o+4);
@@ -683,6 +692,7 @@ static const char* traceCommandName(uint8_t cmd) {
     case CMD_SAVE_CONFIG: return "SAVE_CONFIG";
     case CMD_FACTORY_RESET: return "FACTORY_RESET";
     case CMD_DISCOVER_MODULES: return "DISCOVER";
+    case CMD_DISCOVER_UID: return "DISCOVER_UID";
     case CMD_SET_ADDRESS_UID: return "SET_ADDRESS_UID";
     case CMD_SET_LABEL: return "SET_LABEL";
     case CMD_SET_ENABLE: return "SET_ENABLE";
@@ -1098,6 +1108,10 @@ static void traceLocalText(uint8_t addr, MasterScheduler::TraceDirection directi
 
 void MasterScheduler::begin() {
   initBusDiagnostics();
+  link_.setLengthErrorCallback(this, [](void* context, const LengthErrorSnapshot& detail,
+                                       const uint8_t* raw, size_t length) {
+    static_cast<MasterScheduler*>(context)->length_capture_.observe(detail, raw, length, millis());
+  });
   registry_.clear();
   if (!bus_mutex_) bus_mutex_ = xSemaphoreCreateMutex();
   link_.setPhysicalSendGuard(this, [](void* context) {
@@ -1357,7 +1371,10 @@ void MasterScheduler::traceLog(uint8_t addr, TraceDirection direction, uint8_t c
   trace_stats_.stored_events = trace_count_;
 }
 void MasterScheduler::noticeDiscoveryResponse(const Frame& resp) {
-  if (resp.dst != ADDR_MASTER || resp.cmd != (CMD_DISCOVER_MODULES | 0x80) || resp.len < 15 || resp.payload[0] != STATUS_OK) return;
+  if (resp.cmd == (CMD_DISCOVER_UID | 0x80)) {
+    if (link_.lastRxWasNetwork() || !uid_discovery_.observe(resp)) return;
+  } else if (resp.cmd != (CMD_DISCOVER_MODULES | 0x80)) return;
+  if (resp.dst != ADDR_MASTER || resp.len < 15 || resp.payload[0] != STATUS_OK) return;
   const uint8_t type = resp.payload[1];
   const uint64_t uid = get_u64_le(resp.payload + 2);
   const uint8_t addr = resp.payload[10];
@@ -1467,6 +1484,24 @@ bool MasterScheduler::busModuleDiag(uint8_t addr, BusModuleDiag& out) const {
   return true;
 }
 
+bool MasterScheduler::resetBusModuleDiag(uint8_t addr) {
+  // Caller owns bus_mutex_. Reinitialize in place, including sentinel defaults,
+  // without another diagnostic-sized stack temporary or heap allocation.
+  const int16_t idx = busDiagIndex(addr);
+  if (idx < 0) return false;
+  new (bus_module_diag_ + idx) BusModuleDiag();
+  return true;
+}
+
+void MasterScheduler::pruneScanModules() {
+  // Only an explicit pruning scan forgets history. Automatic reconnects retain it.
+  for (uint8_t i = 0; i < registry_.count(); ++i) {
+    const ModuleRecord& rec = registry_.at(i);
+    if (!rec.seen_in_scan) resetBusModuleDiag(rec.addr);
+  }
+  if (registry_.removeScanUnseen()) extractor_.markOutputDirty();
+}
+
 struct SchedulerBusLock {
   SemaphoreHandle_t sem = nullptr;
   bool locked = false;
@@ -1574,7 +1609,10 @@ void MasterScheduler::refreshPowerSaveActive() {
 }
 
 bool MasterScheduler::powerSaveIdle() const {
-  if (automationEcoInhibited() || module_fw_active_ || display_update_active_ || scan_job_active_ ||
+  // Missing-address probes are background maintenance, not user/device activity.
+  // Eco keeps the bus reachable; these scans must not restart the idle timer.
+  const bool foreground_scan = scan_job_active_ && !scan_job_missing_only_;
+  if (automationEcoInhibited() || module_fw_active_ || display_update_active_ || foreground_scan ||
       trace_stats_.active || extractor_.outputEnabled() ||
       extractor_.workMask() != 0 || extractor_.externalInputActive() ||
       extractor_.afterrunLeftMs() != 0 || extractor_.continuous()) return false;
@@ -1799,9 +1837,10 @@ static void bus_diag_record_latency_class(MasterScheduler::BusModuleDiag& d, uin
 MasterScheduler::RequestDiagnosticsKind MasterScheduler::requestDiagnosticsKind(uint8_t dst, uint8_t cmd) {
   const bool update_target = module_fw_active_ && module_fw_target_ == dst;
   if (update_target || cmd == CMD_FW_BEGIN || cmd == CMD_FW_CHUNK ||
-      cmd == CMD_FW_END || cmd == CMD_FW_ABORT) {
+      cmd == CMD_FW_END || cmd == CMD_FW_ABORT || cmd == CMD_FW_STATUS) {
     return RequestDiagnosticsKind::Update;
   }
+  if (cmd == CMD_FW_REBOOT) return RequestDiagnosticsKind::Recovery;
   ModuleRecord* rec = registry_.find(dst);
   // Unsigned elapsed time also works when the 15-second window crosses millis wrap.
   if (rec && rec->firmware_recovery_pending) {
@@ -2428,6 +2467,8 @@ bool MasterScheduler::readInfo(uint8_t addr) {
   if (resp.cmd != (CMD_INFO | 0x80) || resp.len < 18 || resp.payload[0] != STATUS_OK) return false;
 
   const uint64_t response_uid = get_u64_le(resp.payload + 8);
+  SchedulerBusLock bus_lock(bus_mutex_, pdMS_TO_TICKS(40));
+  if (!bus_lock.locked) return false;
   ModuleRecord* rec = registry_.bindUidToAddress(response_uid, addr);
   if (!rec) {
     Serial.print("INFO UID/address conflict addr=0x");
@@ -2439,6 +2480,7 @@ bool MasterScheduler::readInfo(uint8_t addr) {
     return false;
   }
 
+  if (!rec->bus_diag_attached) rec->bus_diag_attached = resetBusModuleDiag(addr);
   const bool was_online = rec->online;
   rec->type = resp.payload[1];
   rec->hw_version = get_u16_le(resp.payload + 3);
@@ -2449,7 +2491,11 @@ bool MasterScheduler::readInfo(uint8_t addr) {
   rec->uid = response_uid;
   rec->online = true;
   rec->seen_in_scan = true;
-  rec->firmware_recovery_pending = false;
+  // An INFO from the old image can arrive before a deferred restart executes.
+  // Keep the bounded recovery classification through its initial settling time.
+  if (!rec->firmware_recovery_pending ||
+      uint32_t(millis() - rec->firmware_recovery_started_ms) >= 1000UL)
+    rec->firmware_recovery_pending = false;
   rec->came_online = !was_online;
   // Reconnect does not prove a reboot: a still-powered module can retain Eco
   // from another MCU. Both awake and Eco need a fresh acknowledgement.
@@ -2525,12 +2571,14 @@ bool MasterScheduler::readCaps(uint8_t addr) {
       rec->universal_descriptor_valid = false;
       rec->universal_entities_valid = false;
       rec->universal_entity_count = 0;
+      rec->universal_command_targets.reset();
       rec->universal_descriptor[0] = 0;
     }
   } else {
     rec->universal_descriptor_valid = false;
     rec->universal_entities_valid = false;
     rec->universal_entity_count = 0;
+    rec->universal_command_targets.reset();
     rec->universal_descriptor[0] = 0;
   }
   if (became_online && (rec->caps & (CAP_JBC_ACTIVITY | CAP_RELAY_OUTPUT | CAP_PWM_OUTPUT | CAP_WELLER_INTERFACE | CAP_INPUT_KEYS | CAP_DIGITAL_OUTPUT | CAP_DESCRIPTOR | CAP_ENTITY_CONTROL | CAP_ENTITY_EVENTS))) {
@@ -2586,6 +2634,12 @@ void MasterScheduler::startScanJob(bool with_auto_address, bool prune_missing, b
 void MasterScheduler::pollScanJob() {
   if (!scan_job_active_) return;
   if (scan_job_missing_only_ && firmwareUpdateActive()) return;
+  {
+    SchedulerBusLock bus_lock(bus_mutex_, 0);
+    if (!bus_lock.locked) return;
+    uid_discovery_.cancel();
+    uid_discovery_running_ = false;
+  }
   const uint32_t now = millis();
   if (last_scan_job_step_ms_ && (uint32_t)(now - last_scan_job_step_ms_) < 5UL) return;
 
@@ -2604,14 +2658,15 @@ void MasterScheduler::pollScanJob() {
     return;
   }
 
+  if (scan_job_prune_missing_) {
+    SchedulerBusLock bus_lock(bus_mutex_, 0);
+    if (!bus_lock.locked) return;
+    pruneScanModules();
+  }
   scan_job_active_ = false;
   scan_job_missing_only_ = false;
   scan_job_auto_address_ = false;
   scan_job_auto_done_ = true;
-  if (scan_job_prune_missing_) {
-    const uint8_t removed = registry_.removeScanUnseen();
-    if (removed) extractor_.markOutputDirty();
-  }
   scan_job_prune_missing_ = false;
   selectRoles();
   updateJbcAggregate();
@@ -2770,29 +2825,54 @@ bool MasterScheduler::setInputRule(uint8_t index, const InputActionRule& rule) {
 
 void MasterScheduler::pollHotplugDiscovery() {
   const uint32_t now = millis();
-  if ((uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_DISCOVERY_INTERVAL_MS) return;
-
+  if (!uid_discovery_running_ &&
+      (uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_DISCOVERY_INTERVAL_MS) return;
   SchedulerBusLock bus_lock(bus_mutex_, 0);
   if (!bus_lock.locked) return;
-  last_hotplug_discovery_ms_ = now;
-
+  if (!uid_discovery_running_) {
+    if ((uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_DISCOVERY_INTERVAL_MS) return;
+    last_hotplug_discovery_ms_ = now;
+    uid_discovery_.begin(esp_random());
+    uid_discovery_running_ = true;
+    uid_discovery_known_index_ = 0;
+    uid_discovery_next_ms_ = now;
+  }
+  if (uid_discovery_.waiting()) {
+    if (hotplug_discovery_window_until_ms_ &&
+        (int32_t)(now - hotplug_discovery_window_until_ms_) < 0) return;
+    uid_discovery_.completeWindow(discoveryErrorCount(link_.stats()) != uid_discovery_errors_);
+    // Let normal addressed control/polls run between search windows.
+    uid_discovery_next_ms_ = now + 50;
+  }
+  if ((int32_t)(now - uid_discovery_next_ms_) < 0) return;
   Frame req;
-  req.dst = ADDR_BROADCAST;
-  req.src = ADDR_MASTER;
-  req.seq = seq_++;
-  req.cmd = CMD_DISCOVER_MODULES;
-  req.len = 1;
-  // Modules derive their delayed discovery slot from this round byte. Do not
-  // keep it constant: a changing round prevents two UIDs that hash to the same
-  // slot once from colliding on every fallback discovery forever.
-  req.payload[0] = req.seq;
-  link_.send(req);
-  busDiagRecordTx(req);
-
-  // Discovery responses are intentionally delayed by the modules (currently up
-  // to about 383 ms). Reserve the OFE bus for that response window so normal
-  // polls cannot transmit into an unsolicited discovery response.
-  reserveDiscoveryWindow();
+  // Known modules already have individual live polling. Silence them by exact
+  // UID for this search only, not by address (a new module can share that address).
+  if (uid_discovery_known_index_ < registry_.count()) {
+    const ModuleRecord& rec = registry_.at(uid_discovery_known_index_++);
+    if (!rec.uid || (rec.type == MODULE_DISPLAY && master_display_wifi.active(rec.addr))) return;
+    uid_discovery_.makeAck(req, uid_discovery_.session(), rec.uid, seq_++);
+    link_.send(req); busDiagRecordTx(req);
+    return;
+  }
+  if (uid_discovery_.nextAck(req, seq_)) {
+    ++seq_;
+    link_.send(req); busDiagRecordTx(req);
+    return;
+  }
+  uint8_t query_seq = seq_++;
+  if (!query_seq) query_seq = seq_++;
+  if (uid_discovery_.nextQuery(req, query_seq)) {
+    uid_discovery_errors_ = discoveryErrorCount(link_.stats());
+    link_.send(req); busDiagRecordTx(req); reserveDiscoveryWindow();
+    return;
+  }
+  if (uid_discovery_.limited()) Serial.println("DISC UID search budget reached; retry on next cycle");
+  uid_discovery_running_ = false;
+  last_hotplug_discovery_ms_ = now;
+  // Old firmware ignores the new broadcast command. Addressed INFO probes keep
+  // it discoverable without reintroducing a periodic all-module reply collision.
+  if (!pending_hotplug_scan_) startScanJob(false, false, true);
 }
 
 void MasterScheduler::pollOfflineModules() {
@@ -4486,6 +4566,7 @@ void MasterScheduler::finishUniversalDescriptorRefresh(ModuleRecord& rec) {
     universal_descriptor_refresh_old_chunks_ != rec.universal_descriptor_chunks;
 
   if (!rec.universal_descriptor_valid || descriptor_changed) {
+    rec.universal_command_targets.reset();
     rec.universal_entities_valid = false;
     rec.universal_entity_count = 0;
     memset(rec.universal_entities, 0, sizeof(rec.universal_entities));
@@ -5694,7 +5775,8 @@ void MasterScheduler::invalidateModuleAfterFirmwareUpdate(uint8_t addr) {
     rec->online = false;
     rec->came_online = false;
     if (rec->caps & CAP_JBC_BUS) rec->jbc_settings_valid = false;
-    rec->consecutive_timeouts = 5;
+    // The restart is intentional, not five missed bus responses.
+    rec->consecutive_timeouts = 0;
     rec->telemetry_valid = false;
     rec->output_status_valid = false;
     rec->universal_descriptor_valid = false;
@@ -5855,11 +5937,11 @@ bool MasterScheduler::moduleFwEnd(uint8_t addr) {
     Frame reboot_response;
     request(addr, CMD_FW_REBOOT, nullptr, 0, reboot_response, 1000);
   }
+  // Arm recovery before releasing the OTA target to normal scheduler polling.
+  invalidateModuleAfterFirmwareUpdate(addr);
   master_display_wifi.endFirmware();
   module_fw_active_ = false;
   module_fw_target_ = ADDR_INVALID;
-
-  invalidateModuleAfterFirmwareUpdate(addr);
 
   notifyDisplayUpdate(false, addr, 100);
   return true;
@@ -8156,6 +8238,7 @@ bool MasterScheduler::setIoConfig(uint8_t addr, const uint8_t* data, uint8_t len
   rec->universal_descriptor_valid = false;
   rec->universal_entities_valid = false;
   rec->universal_descriptor_last_ms = 0;
+  rec->universal_command_targets.reset();
   rec->universal_entities_last_ms = 0;
 
   // Fan/IO capabilities depend on the configured main-output hardware. Refresh
@@ -8658,6 +8741,7 @@ bool MasterScheduler::refreshUniversalDescriptor(uint8_t addr, bool force) {
   const bool descriptor_changed = was_valid != rec->universal_descriptor_valid ||
                                   old_crc != rec->universal_descriptor_crc;
   if (!rec->universal_descriptor_valid || descriptor_changed) {
+    rec->universal_command_targets.reset();
     // Descriptor/profile changed: cached entity IDs may now point to different
     // definitions. Repopulate them from the next ENTITY_GET poll.
     rec->universal_entities_valid = false;
@@ -9071,6 +9155,58 @@ uint8_t MasterScheduler::autoAddressModules(bool preserve_remembered) {
   DiscoveredModule found[ModuleRegistry::MAX_MODULES];
   uint8_t found_count = 0;
 
+  // Full scans include updated modules even when legacy reply slots collide.
+  // Reuse the persistent search storage; never put the prefix stack on loopTask.
+  {
+    SchedulerBusLock bus_lock(bus_mutex_, pdMS_TO_TICKS(500));
+    if (!bus_lock.locked) return 0;
+    uid_discovery_.begin(esp_random());
+  }
+  while (true) {
+    SchedulerBusLock bus_lock(bus_mutex_, pdMS_TO_TICKS(500));
+    if (!bus_lock.locked) return 0;
+    if (!uid_discovery_.active()) break;
+    Frame req;
+    if (uid_discovery_.nextAck(req, seq_)) {
+      ++seq_;
+      link_.send(req); busDiagRecordTx(req);
+    } else {
+      uint8_t query_seq = seq_++;
+      if (!query_seq) query_seq = seq_++;
+      if (!uid_discovery_.nextQuery(req, query_seq)) break;
+      const uint32_t errors = discoveryErrorCount(link_.stats());
+      link_.send(req); busDiagRecordTx(req); reserveDiscoveryWindow();
+      while ((int32_t)(millis() - hotplug_discovery_window_until_ms_) < 0) {
+        Frame resp;
+        if (link_.poll(resp)) {
+          busDiagRecordRx(resp);
+          if (!link_.lastRxWasNetwork()) uid_discovery_.observe(resp);
+        }
+        serviceWhileWaiting(); delay(1);
+      }
+      uid_discovery_.completeWindow(discoveryErrorCount(link_.stats()) != errors);
+    }
+    serviceWhileWaiting(); delay(1);
+  }
+  {
+    SchedulerBusLock bus_lock(bus_mutex_, pdMS_TO_TICKS(500));
+    if (!bus_lock.locked) return 0;
+    if (uid_discovery_.limited()) Serial.println("DISC UID search budget reached; keeping partial results");
+    for (uint8_t i = 0; i < uid_discovery_.count(); ++i) {
+      const auto& item = uid_discovery_.item(i);
+      auto& entry = found[found_count++];
+      entry.uid = item.uid; entry.addr = item.addr; entry.type = item.type;
+      entry.caps = item.caps; entry.discovery_order = i;
+      for (uint8_t r = 0; r < registry_.count(); ++r) {
+        const ModuleRecord& remembered = registry_.at(r);
+        if (remembered.uid != item.uid) continue;
+        entry.known_before = true; entry.remembered_addr = remembered.addr; break;
+      }
+    }
+    uid_discovery_.cancel();
+  }
+
+  // Legacy initial discovery/duplicate-address recovery is intentionally kept.
   for (uint8_t round = 0; round < 8; ++round) {
     SchedulerBusLock bus_lock(bus_mutex_, pdMS_TO_TICKS(500));
     if (!bus_lock.locked) continue;
@@ -9079,8 +9215,10 @@ uint8_t MasterScheduler::autoAddressModules(bool preserve_remembered) {
     req.src = ADDR_MASTER;
     req.seq = seq_++;
     req.cmd = CMD_DISCOVER_MODULES;
-    req.len = 1;
+    req.len = 6;
     req.payload[0] = round;
+    req.payload[1] = UID_DISCOVERY_LEGACY_MARKER;
+    put_u32_le(req.payload + 2, uid_discovery_.session());
     link_.send(req);
     reserveDiscoveryWindow();
     busDiagRecordTx(req);
@@ -9667,7 +9805,7 @@ void MasterScheduler::tick() {
       { const uint32_t job_us = micros(); pollOfflineModules(); noteSchedulerJob(SCHED_JOB_OFFLINE, job_us); }
     }
 
-    if (pending_hotplug_scan_ && (uint32_t)(now - pending_hotplug_scan_ms_) >= 600UL) {
+    if (pending_hotplug_scan_ && !uid_discovery_running_ && (uint32_t)(now - pending_hotplug_scan_ms_) >= 600UL) {
       pending_hotplug_scan_ = false;
       const bool full_scan = pending_hotplug_full_scan_;
       const uint8_t hotplug_addr = pending_hotplug_addr_;

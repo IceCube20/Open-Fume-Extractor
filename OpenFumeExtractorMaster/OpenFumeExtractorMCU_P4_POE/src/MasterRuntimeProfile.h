@@ -3,7 +3,7 @@
 
 namespace ofe_runtime {
 enum Phase : uint8_t { Local, Command, Ota, Scheduler, Logic, Maintenance, PhaseCount };
-enum Task : uint8_t { LoopTask, HttpTask, MqttTask, HeapTask, MqttPublishTask, TaskCount };
+enum Task : uint8_t { LoopTask, HttpTask, MqttTask, HeapTask, MqttPublishTask, HttpsTask, TaskCount };
 struct Metric {
   uint64_t total_us = 0;
   uint32_t calls = 0, max_us = 0;

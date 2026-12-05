@@ -653,6 +653,7 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   }
   json += "{";
   json += "\"uptime_ms\":"; json += millis();
+  ofe_reset::appendJson(json);
   json += ",\"master_uid\":\""; json += uid_hex(master_factory_uid()); json += "\"";
   json += ",\"master_fw\":\""; json += MASTER_FW_VERSION; json += "\"";
   json += ",\"master_name\":\""; json += MASTER_DEVICE_NAME; json += "\"";
@@ -726,7 +727,7 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   json += ",\"master_ip\":\""; json.appendJsonEscaped(current_master_ip_string().c_str()); json += "\"";
   json += ",\"mqtt_enabled\":"; json += mqtt_enabled ? "true" : "false";
   json += ",\"mqtt_tls\":"; json += mqtt_tls_enabled ? "true" : "false";
-  json += ",\"mqtt_tls_verified\":"; json += mqtt_tls_verify_enabled ? "true" : "false";
+  json += ",\"mqtt_tls_verified\":"; json += mqtt_tls_verified_snapshot.load(std::memory_order_relaxed) ? "true" : "false";
   json += ",\"mqtt_tls_ca_set\":"; json += mqtt_ca_cert.length() ? "true" : "false";
   json += ",\"mqtt_state\":"; json += mqtt_last_state;
   json += ",\"mqtt_state_text\":\""; json += mqtt_state_text(mqtt_last_state); json += "\"";
@@ -1573,6 +1574,9 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
     json += ",\"module_heap_free\":"; json += m.module_heap_free;
     json += ",\"module_heap_min\":"; json += m.module_heap_min;
     json += ",\"module_uptime_s\":"; json += m.module_uptime_s;
+    json += ",\"universal_command_targets_supported\":"; json += m.universal_command_targets.supported ? "true" : "false";
+    json += ",\"universal_command_known_mask\":"; json += m.universal_command_targets.known;
+    json += ",\"universal_command_on_mask\":"; json += m.universal_command_targets.on;
     json += ",\"module_cpu_load_pct\":"; json += m.module_cpu_load_pct;
     json += ",\"module_loop_max_ms\":"; json += m.module_loop_max_ms;
     const bool module_ota_target = scheduler.moduleFirmwareUpdateActive() && scheduler.moduleFirmwareUpdateTarget() == m.addr;
@@ -1750,9 +1754,9 @@ static void apply_ap_hostname() {
 static void start_mdns_service() {
   MDNS.end();
   if (MDNS.begin(master_hostname)) {
-    MDNS.addService("http", "tcp", 80);
-    MDNS.addServiceTxt("http", "tcp", "ofe_uid", uid_hex(master_factory_uid()));
-    Serial.print("mDNS http://");
+    MDNS.addService(OFE_WEB_MDNS_SERVICE, "tcp", OFE_WEB_PUBLIC_PORT);
+    MDNS.addServiceTxt(OFE_WEB_MDNS_SERVICE, "tcp", "ofe_uid", uid_hex(master_factory_uid()));
+    Serial.print("mDNS " OFE_WEB_ORIGIN_PREFIX);
     Serial.print(master_hostname);
     Serial.println(".local/");
   } else {
@@ -2429,6 +2433,8 @@ body.mb-modal-open{overflow:hidden}
 @media(max-width:520px){.fanio-editor-modal{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}.fanio-editor-shell{height:100%;border:0}.fanio-field-grid,.fanio-channel,.fanio-channel.is-output{grid-template-columns:1fr}.fanio-channel-remove{grid-column:1}.fanio-editor-foot{align-items:stretch;flex-direction:column}.fanio-editor-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.fanio-editor-actions button{min-width:0;white-space:normal;overflow-wrap:anywhere}}
 
 @media(max-width:760px){.routing-rule{grid-template-columns:32px minmax(0,1fr)}.routing-rule select{width:100%}.routing-rule .rule-arrow{grid-column:1;grid-row:2}.routing-rule select:nth-of-type(2){grid-column:2;grid-row:2}.routing-rule>button{grid-column:2;justify-self:end;max-width:100%}}
+.fanio-editor-file-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}.fanio-editor-file-actions button{margin:0;min-height:40px}
+.universal-card .uni-switch.switch.unknown::after{content:"\2014";left:12px;display:grid;place-items:center;color:#343b45;font:700 14px/1 sans-serif}
 </style>)HTML" OFE_WEB_TYPOGRAPHY_STYLE R"HTML(</head><body><header><div class="brand"><img class="brand-logo" src="/logo.png" alt=""><div class="brand-text">Open Fume Extractor<span>by IceCube20</span></div><button class="secondary dev-toggle brand-dev" id="dev_btn" onclick="toggleDevMode()">Developer mode</button>)HTML" OFE_TRANSPORT_HEADER_HTML R"HTML(</div><nav class="nav"><select id="lang_sel" data-no-dirty="1" onchange="setLang(this.value)"><option value="de">Deutsch</option><option value="en">English</option></select><a class="btn active" href="/">Status</a><a class="btn secondary" href="/config" data-i18n="wifi">Network/System</a><a class="btn secondary" href="/update" data-i18n="updates">Updates</a><a class="btn secondary" href="/diagnostics" data-i18n="diagnostics">Bus Diagnose</a><a class="btn secondary" href="/logic">Logik Designer</a><button class="danger" onclick="restartMaster()" data-i18n="restart">Restart</button></nav></header><main>
 )HTML";
   static const char html2[] PROGMEM = R"HTML(
@@ -2441,7 +2447,7 @@ body.mb-modal-open{overflow:hidden}
 <div class="stat-cell"><div class="k" data-i18n="master_serial_number">Serial number</div><div id="master_serial_number" class="v mini" style="overflow-wrap:anywhere">-</div></div>
 <div class="stat-cell"><div class="k">IP</div><div id="master_ip" class="v mini">-</div></div>
 <div class="stat-cell wifi-cell"><div id="network_title" class="k" data-i18n="wifi_signal">WiFi Signal</div><div id="wifi_meter" class="wifi-meter"><div class="wifi-bar"><div id="wifi_fill" class="wifi-fill"></div></div><div id="wifi_db" class="wifi-db">-</div></div><div id="network_mode" class="ethernet-status" hidden><span id="lan_port" class="lan-port" role="img" aria-label="LAN"><svg viewBox="0 0 24 24" fill="currentColor" data-icon="mdi:ethernet" aria-hidden="true"><path transform="rotate(180 12 12)" d="M7,15H9V18H11V15H13V18H15V15H17V18H19V9H15V6H9V9H5V18H7V15M4.38,3H19.63C20.94,3 22,4.06 22,5.38V19.63A2.37,2.37 0 0,1 19.63,22H4.38C3.06,22 2,20.94 2,19.63V5.38C2,4.06 3.06,3 4.38,3Z"/></svg><span id="lan_link" class="lan-led lan-link"></span><span id="lan_activity" class="lan-led lan-activity"></span></span><div class="ethernet-label"><strong>Ethernet</strong><small id="ethernet_details"></small></div></div><div id="wifi_ssid" class="ssid">-</div></div>
-<div class="stat-cell"><div class="k" data-i18n="uptime">Uptime</div><div id="uptime" class="v mini">-</div></div>
+<div class="stat-cell"><div class="k" data-i18n="uptime">Uptime</div><div id="uptime" class="v mini">-</div><div class="mini dev-only"><span id="master_reset_title">Last reset</span>: <span id="master_reset">-</span></div></div>
 <div class="stat-cell"><div class="k" data-i18n="datetime">Date/Time</div><div id="datetime" class="v mini">-</div></div>
 <div class="stat-cell dev-only"><div class="k" data-i18n="heap_free">Free Heap</div><div id="heap" class="v mini">-</div></div>
 <div class="stat-cell dev-only"><div class="k">Heap Diagnose</div><div id="heap_diag" class="v mini">-</div><div id="heap_diag_low" class="mini">-</div><div id="heap_diag_block" class="mini">-</div></div>
@@ -2639,6 +2645,12 @@ function updateHttpPerf(p,dev){
   }
 }
 function up(ms){let s=Math.floor(Number(ms||0)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);let a=[];if(d)a.push(d+'d');if(h||a.length)a.push(h+'h');a.push(m+'m');return a.join(' ')}
+function resetReasonText(d,de){
+  if(!d||!Number.isInteger(d.reset_reason))return '-';
+  const labels={UNKNOWN:['Unbekannt','Unknown'],POWERON:['Einschalten','Power on'],EXTERNAL:['Externer Reset','External reset'],SOFTWARE:['Software-Neustart','Software restart'],PANIC:['Ausnahme / Panic','Exception / panic'],INT_WATCHDOG:['Interrupt-Watchdog','Interrupt watchdog'],TASK_WATCHDOG:['Task-Watchdog','Task watchdog'],WATCHDOG:['Watchdog','Watchdog'],DEEPSLEEP:['Aufwachen aus Tiefschlaf','Deep sleep wakeup'],BROWNOUT:['Unterspannung','Brownout'],SDIO:['SDIO-Reset','SDIO reset'],USB:['USB-Reset','USB reset'],JTAG:['JTAG-Reset','JTAG reset'],EFUSE:['eFuse-Fehler','eFuse error'],POWER_GLITCH:['Spannungsstoerung','Power glitch'],CPU_LOCKUP:['CPU-Blockierung','CPU lockup']};
+  const label=labels[d.reset_reason_name]||labels.UNKNOWN;
+  return label[de?0:1]+' ('+d.reset_reason+')';
+}
 function ups(sec){return up(Number(sec||0)*1000)}
 function cmdHex(v){return Number(v||0)?('0x'+Number(v||0).toString(16).toUpperCase().padStart(2,'0')):'-'}
 function agoMs(ms,now){if(!Number(ms||0))return t('never');let a=Math.max(0,Number(now||0)-Number(ms||0));return a<60000?Math.round(a/1000)+'s':ups(Math.round(a/1000))}
@@ -2815,7 +2827,24 @@ function logicSignalText(n){let s=String(n.signal||'');if(!s||s==='manual'||s===
 function logicCountText(count,label){return count+' '+label}
 function logicSummaryCard(g){let nodes=Array.isArray(g&&g.nodes)?g.nodes:[],links=Array.isArray(g&&g.links)?g.links:[];let counts={};nodes.forEach(n=>counts[n.type]=(counts[n.type]||0)+1);let inputs=nodes.filter(n=>n.type==='input'),outputs=nodes.filter(n=>n.type==='output'),logicNodes=nodes.filter(n=>n.type!=='input'&&n.type!=='output');let simInputs=inputs.filter(n=>!logicSignalText(n)).length,realInputs=inputs.length-simInputs;let realInNames=[...new Set(inputs.map(logicSignalText).filter(Boolean))].slice(0,4);let outNames=[...new Set(outputs.map(n=>logicSignalText(n)||n.name||logicTypeName(n.type)).filter(Boolean))].slice(0,4);let tags=Object.keys(counts).filter(k=>k!=='input'&&k!=='output').map(k=>`<span>${logicTypeName(k)} x${counts[k]}</span>`).join('')||`<span>${t('logic_none')}</span>`;let status=g.enabled?`<span class="pill on">${t('logic_enabled')}</span>`:`<span class="pill">${t('logic_disabled')}</span>`;let selected=g.selected?`<span class="pill">${t('logic_selected')}</span>`:'';let inText=[logicCountText(realInputs,t('logic_real_inputs')),logicCountText(simInputs,t('logic_sim_inputs'))].join(' / ');let outText=outputs.length?`${outputs.length}${outNames.length?' &middot; '+escHtml(outNames.join(', ')):''}`:t('logic_none');let title=escHtml(g.name||'Absaugung Logik');let slot=Number(g.slot||0)+1;return `<div class="logic-summary-card ${g.enabled?'':'is-disabled'}"><div class="logic-summary-head"><div><div class="k">${t('logic_definition')} &middot; ${t('logic_slot')} ${slot}</div><div class="logic-summary-title">${title}</div><div class="logic-summary-sub">${logicNodes.length} ${t('logic_types')} &middot; ${links.length} ${t('logic_links')}</div></div><div class="actions">${status}${selected}<a class="btn secondary" href="/logic?slot=${encodeURIComponent(g.slot||0)}">${t('logic_edit')}</a></div></div><div class="logic-summary-grid"><div class="logic-summary-chip"><small>${t('logic_blocks')}</small><strong>${nodes.length}</strong></div><div class="logic-summary-chip"><small>${t('logic_links')}</small><strong>${links.length}</strong></div><div class="logic-summary-chip is-wide"><small>${t('logic_inputs')}</small><strong>${escHtml(inText)}${realInNames.length?' &middot; '+escHtml(realInNames.join(', ')):''}</strong></div><div class="logic-summary-chip is-wide"><small>${t('logic_outputs')}</small><strong>${outText}</strong></div></div><div class="logic-block-tags">${tags}</div></div>`}
 function renderLogicSummary(defs){let box=document.getElementById('logic_summary');if(!box)return;let list=Array.isArray(defs)?defs:(defs?[defs]:[]);list=list.filter(Boolean);if(!list.length){box.innerHTML=`<div class="logic-summary-card"><div class="muted">${t('logic_empty')}</div><div style="margin-top:8px"><a class="btn secondary" href="/logic">${t('logic_edit')}</a></div></div>`}else{box.innerHTML=`<div class="logic-summary-list">${list.map(logicSummaryCard).join('')}</div>`}if(window.lastState&&document.getElementById('roles'))document.getElementById('roles').innerHTML=outputRoleText(window.lastState)}
-async function loadLogicSummary(force=false){let now=Date.now();if(!force&&now-logicSummaryLast<5000){if(logicSummaryCache)renderLogicSummary(logicSummaryCache);return}logicSummaryLast=now;try{let lr=await fetch('/logic/list',{cache:'no-store'});if(!lr.ok)return;let ld=await lr.json();let items=(ld.items||[]).filter(x=>x.used);let defs=await Promise.all(items.map(async it=>{try{let r=await fetch('/logic/json?slot='+encodeURIComponent(it.slot),{cache:'no-store'});if(!r.ok)return null;let g=await r.json();g.slot=Number(it.slot);g.selected=Number(it.slot)===Number(ld.active);if(!g.name)g.name=it.name;return g}catch(e){return null}}));logicSummaryCache=defs.filter(Boolean);renderLogicSummary(logicSummaryCache)}catch(e){}}function renderRules(d){let rules=visibleRules(d),html='';rules.forEach((x,n)=>{let r=x.r,i=x.i,s=enc(r.source_type,r.source_addr,r.source_bit),tt=enc(r.target_type,r.target_addr,r.target_bit);html+=`<div class="routing-rule"><span class="rule-number">${n+1}</span><select id="rule_s_${i}" onchange="ruleChanged(${i})">${sourceOptions(d,s)}</select><span class="rule-arrow">&rarr;</span><select id="rule_t_${i}" onchange="ruleChanged(${i})">${targetOptions(d,tt)}</select><button class="secondary" onclick="deleteRule(${i})">${t('remove')}</button></div>`});document.getElementById('rule_box').innerHTML=html||`<div class="muted">${t('no_modules')}</div>`}
+async function loadLogicSummary(force=false){
+  if(loadLogicSummary.busy)return;
+  let now=Date.now();
+  if(!force&&now-logicSummaryLast<5000){if(logicSummaryCache)renderLogicSummary(logicSummaryCache);return}
+  logicSummaryLast=now;loadLogicSummary.busy=true;
+  try{
+    let lr=await fetch('/logic/list',{cache:'no-store'});if(!lr.ok)return;
+    let ld=await lr.json(),items=(ld.items||[]).filter(x=>x.used);
+    async function read(it){
+      try{let r=await fetch('/logic/json?slot='+encodeURIComponent(it.slot),{cache:'no-store'});if(!r.ok)return null;let g=await r.json();g.slot=Number(it.slot);g.selected=Number(it.slot)===Number(ld.active);if(!g.name)g.name=it.name;return g}catch(e){return null}
+    }
+    let defs=[];
+    if(location.protocol==='https:'){for(const it of items)defs.push(await read(it));}
+    else defs=await Promise.all(items.map(read));
+    logicSummaryCache=defs.filter(Boolean);renderLogicSummary(logicSummaryCache);
+  }catch(e){}finally{loadLogicSummary.busy=false}
+}
+function renderRules(d){let rules=visibleRules(d),html='';rules.forEach((x,n)=>{let r=x.r,i=x.i,s=enc(r.source_type,r.source_addr,r.source_bit),tt=enc(r.target_type,r.target_addr,r.target_bit);html+=`<div class="routing-rule"><span class="rule-number">${n+1}</span><select id="rule_s_${i}" onchange="ruleChanged(${i})">${sourceOptions(d,s)}</select><span class="rule-arrow">&rarr;</span><select id="rule_t_${i}" onchange="ruleChanged(${i})">${targetOptions(d,tt)}</select><button class="secondary" onclick="deleteRule(${i})">${t('remove')}</button></div>`});document.getElementById('rule_box').innerHTML=html||`<div class="muted">${t('no_modules')}</div>`}
 function updateRules(d){if(routingRuleWrites.size)return;let sig=routeSig(d);if(sig!==routingSig&&canRender('rule_box')){routingSig=sig;renderRules(d);return}visibleRules(d).forEach(x=>{let r=x.r,i=x.i,se=document.getElementById('rule_s_'+i),te=document.getElementById('rule_t_'+i);val(se,enc(r.source_type,r.source_addr,r.source_bit));val(te,enc(r.target_type,r.target_addr,r.target_bit))})}
 
 function universalProtocolBuilderOutputOptions(addr,kind,current=''){
@@ -4078,28 +4107,29 @@ function fanIoHardwareEditor(m){let holder=document.createElement('div');holder.
 function fanIoLedState(m){
   if(Number(fanIoDescriptorHeader(m,'led_schema','0'))!==1)return null;
   const n=(key,def)=>Number(fanIoDescriptorHeader(m,key,String(def)));
-  return {pin:fanIoPin(n('led_pin',255)),model:n('led_model',0),count:n('led_count',8),brightness:n('led_brightness',25),
-    channels:Array.from({length:32},(_,i)=>{const a=fanIoDescriptorHeader(m,'led_ch'+i,'0|0|1|0|255|0|0|0|1000|LED'+(i+1)).split('|');return {enabled:Number(a[0])===1,first:Number(a[1]),count:Number(a[2]),r:Number(a[3]),g:Number(a[4]),b:Number(a[5]),w:Number(a[6]),effect:Number(a[7]),period_ms:Number(a[8]),name:a.slice(9).join('|')}})};
+  return {pin:fanIoPin(n('led_pin',255)),model:n('led_model',0),count:n('led_count',8),brightness:n('led_brightness',25),maxEffect:Math.max(2,Math.min(11,n('led_effect_max',2))),channelBrightness:n('led_channel_brightness',0)===1,
+    channels:Array.from({length:32},(_,i)=>{const a=fanIoDescriptorHeader(m,'led_ch'+i,'0|0|1|0|255|0|0|0|1000|LED'+(i+1)).split('|');return {enabled:Number(a[0])===1,first:Number(a[1]),count:Number(a[2]),r:Number(a[3]),g:Number(a[4]),b:Number(a[5]),w:Number(a[6]),effect:Number(a[7]),period_ms:Number(a[8]),name:a.slice(9).join('|'),brightness:n('led_ch_brightness'+i,100)}})};
 }
 function fanIoLedAdd(){const l=fanIoEditorDraft&&fanIoEditorDraft.leds;if(!l)return;const c=l.channels.find(c=>!c.enabled);if(!c)return;c.enabled=true;c.first=0;c.count=1;fanIoEditorRender()}
 function fanIoLedRemove(i){fanIoEditorDraft.leds.channels[i].enabled=false;fanIoEditorRender()}
-function fanIoLedColor(i,value){const c=fanIoEditorDraft.leds.channels[i];c.r=parseInt(value.slice(1,3),16);c.g=parseInt(value.slice(3,5),16);c.b=parseInt(value.slice(5,7),16)}
+function fanIoLedColor(i,value){const c=fanIoEditorDraft.leds.channels[i];c.r=parseInt(value.slice(1,3),16);c.g=parseInt(value.slice(3,5),16);c.b=parseInt(value.slice(5,7),16);c.w=0}
 function fanIoLedHtml(l){
   if(!l)return '';
   const tr=(de,en)=>uiLang==='de'?de:en;
   const field=(i,key,label,min,max,value)=>`<label>${label}<input type="number" min="${min}" max="${max}" value="${value}" onchange="fanIoEditorDraft.leds.channels[${i}].${key}=Number(this.value)${key==='first'?'-1':''}"></label>`;
-  const rows=l.channels.map((c,i)=>{if(!c.enabled)return '';const color='#'+[c.r,c.g,c.b].map(n=>n.toString(16).padStart(2,'0')).join('');
+  const effects=[tr('Dauerlicht','Solid'),tr('Blinken','Blink'),tr('Atmen','Breathe'),tr('Herzschlag','Heartbeat'),tr('Lauflicht','Chase'),tr('Scanner','Scanner'),tr('Regenbogen','Rainbow'),tr('Funkeln','Twinkle'),tr('Lauflicht r\u00fcckw\u00e4rts','Reverse chase'),tr('Doppelscanner','Dual scanner'),tr('Farbwischer','Color wipe'),tr('Helligkeitswelle','Brightness wave')];
+  const rows=l.channels.map((c,i)=>{if(!c.enabled)return '';const color='#'+[c.r,c.g,c.b].map(n=>Math.min(255,n+c.w).toString(16).padStart(2,'0')).join('');
     return `<div class="fanio-led-zone"><div class="fanio-field-grid"><label>LED ${i+1}<input maxlength="18" value="${escAttr(c.name)}" oninput="fanIoEditorDraft.leds.channels[${i}].name=this.value"></label>
       ${field(i,'first',tr('Erste LED','First LED'),1,l.count,c.first+1)}${field(i,'count',tr('Anzahl','Count'),1,l.count,c.count)}
       <label>${tr('Farbe','Color')}<input type="color" value="${color}" oninput="fanIoLedColor(${i},this.value)"></label>
-      ${l.model===1||l.model===3?field(i,'w',tr('Wei\u00df','White'),0,255,c.w):''}
-      <label>${tr('Effekt','Effect')}<select onchange="fanIoEditorDraft.leds.channels[${i}].effect=Number(this.value);fanIoEditorRender()">${[tr('Dauerlicht','Solid'),tr('Blinken','Blink'),tr('Atmen','Breathe')].map((name,n)=>`<option value="${n}"${n===c.effect?' selected':''}>${name}</option>`).join('')}</select></label>
+      ${l.channelBrightness?`<label>${tr('Kanalhelligkeit (%)','Channel brightness (%)')}<input type="range" min="0" max="100" value="${c.brightness}" oninput="fanIoEditorDraft.leds.channels[${i}].brightness=Number(this.value);this.nextElementSibling.value=this.value+' %'"><output>${c.brightness} %</output></label>`:''}
+      <label>${tr('Effekt','Effect')}<select onchange="fanIoEditorDraft.leds.channels[${i}].effect=Number(this.value);fanIoEditorRender()">${effects.slice(0,(l.maxEffect??2)+1).map((name,n)=>`<option value="${n}"${n===c.effect?' selected':''}>${name}</option>`).join('')}</select></label>
       ${c.effect?field(i,'period_ms',tr('Periode (ms)','Period (ms)'),100,10000,c.period_ms):''}
       <button type="button" class="secondary danger" title="${tr('LED-Kanal entfernen','Remove LED channel')}" onclick="fanIoLedRemove(${i})">&#215;</button></div></div>`;
   }).join('');
   return `<section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${tr('LED-Ausg\u00e4nge','LED outputs')}</h3><button type="button" class="secondary" onclick="fanIoLedAdd()" ${l.channels.every(c=>c.enabled)?'disabled':''}>+ LED</button></div><div class="fanio-field-grid">
     <label>GPIO<select onchange="fanIoEditorDraft.leds.pin=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(l.pin,true,'led_strip')}</select></label>
-    <label>${tr('LED-Typ','LED type')}<select onchange="fanIoEditorDraft.leds.model=Number(this.value);fanIoEditorRender()">${['WS2812 / WS2811 · GRB','SK6812 · GRBW','WS2812 / WS2811 · RGB','SK6812 · RGBW'].map((name,i)=>`<option value="${i}"${l.model===i?' selected':''}>${name}</option>`).join('')}</select></label>
+    <label>${tr('LED-Typ','LED type')}<select onchange="fanIoEditorDraft.leds.model=Number(this.value);fanIoEditorRender()">${['WS2812 / WS2812B · GRB','SK6812 · GRBW','WS2812 / WS2812B · RGB','SK6812 · RGBW'].map((name,i)=>`<option value="${i}"${l.model===i?' selected':''}>${name}</option>`).join('')}</select></label>
     <label>${tr('LED-Anzahl','LED count')}<input type="number" min="1" max="128" value="${l.count}" onchange="fanIoEditorDraft.leds.count=Number(this.value);fanIoEditorRender()"></label>
     <label>${tr('Helligkeit (%)','Brightness (%)')}<input type="range" min="0" max="100" value="${l.brightness}" oninput="fanIoEditorDraft.leds.brightness=Number(this.value);this.nextElementSibling.value=this.value"><output>${l.brightness}</output></label></div>${rows}</section>`;
 }
@@ -4166,9 +4196,9 @@ function fanIoEditorRender(){
   let filter=d.pro?`<section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Filterüberwachung':'Filter monitoring'}</h3></div><div class="fanio-field-grid"><label>${uiLang=='de'?'Auswertung':'Evaluation'}<select onchange="fanIoEditorDraft.filter.mode=Number(this.value);fanIoEditorRender()"><option value="0"${d.filter.mode==0?' selected':''}>${uiLang=='de'?'Aus':'Off'}</option><option value="1"${d.filter.mode==1?' selected':''}>${uiLang=='de'?'Nur Laufzeit':'Runtime only'}</option><option value="2"${d.filter.mode==2?' selected':''}>${uiLang=='de'?'Nur Drucksensor':'Pressure sensor only'}</option><option value="3"${d.filter.mode==3?' selected':''}>${uiLang=='de'?'Laufzeit + Drucksensor':'Runtime + pressure sensor'}</option></select></label><label>${uiLang=='de'?'Sensortyp':'Sensor type'}<select ${pressure?'':'disabled'} onchange="fanIoEditorDraft.filter.sensor=Number(this.value);fanIoEditorRender()"><option value="0"${d.filter.sensor==0?' selected':''}>${uiLang=='de'?'Keiner':'None'}</option><option value="1"${d.filter.sensor==1?' selected':''}>Analog</option><option value="2"${d.filter.sensor==2?' selected':''}>SDP3x I2C</option></select></label>${pressure&&d.filter.sensor?`<label>${d.filter.sensor==2?'SDA':'GPIO'}<select onchange="fanIoEditorDraft.filter.pinA=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(d.filter.pinA,d.filter.sensor==2,'filter_a')}</select></label>`:''}${pressure&&d.filter.sensor==2?`<label>SCL<select onchange="fanIoEditorDraft.filter.pinB=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(d.filter.pinB,true,'filter_b')}</select></label><label>I2C address<input type="number" min="8" max="119" value="${d.filter.i2c}" onchange="fanIoEditorDraft.filter.i2c=Number(this.value)"></label>`:''}${runtime?`<label>${uiLang=='de'?'Filter-Wechselintervall · Tage':'Filter replacement interval · days'}<input type="number" min="0" max="694" value="${lifeDays}" onchange="fanIoEditorLifetimeSet('days',this.value)"></label><label>${uiLang=='de'?'Stunden':'Hours'}<input type="number" min="0" max="23" value="${lifeHours}" onchange="fanIoEditorLifetimeSet('hours',this.value)"></label><label>${uiLang=='de'?'Minuten':'Minutes'}<input type="number" min="0" max="59" value="${lifeMinutes}" onchange="fanIoEditorLifetimeSet('minutes',this.value)"></label>`:''}</div></section>`:'';
   let relayFields=usesRelay?`<label>${uiLang=='de'?'Relais GPIO':'Relay GPIO'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.enablePin=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(d.fan.enablePin,true,'fan_enable')}</select></label><label>${uiLang=='de'?'Relais aktiver Pegel':'Relay active level'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.relayActiveLow=this.value=='1'"><option value="0"${d.fan.relayActiveLow?'':' selected'}>High</option><option value="1"${d.fan.relayActiveLow?' selected':''}>Low</option></select></label>`:'';
   let pwmFields=usesPwm?`<label>PWM GPIO<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.pwmPin=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(d.fan.pwmPin,true,'fan_pwm')}</select></label><label>${uiLang=='de'?'PWM aktiver Pegel':'PWM active level'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.pwmActiveLow=this.value=='1'"><option value="0"${d.fan.pwmActiveLow?'':' selected'}>High</option><option value="1"${d.fan.pwmActiveLow?' selected':''}>Low</option></select></label><label>${uiLang=='de'?'PWM Ausgang':'PWM output'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.pwmOpenDrain=this.value=='1'"><option value="0"${d.fan.pwmOpenDrain?'':' selected'}>Push-Pull</option><option value="1"${d.fan.pwmOpenDrain?' selected':''}>Open-Drain</option></select></label><label>${uiLang=='de'?'PWM-Frequenz':'PWM frequency'}<input type="number" min="${pwmMin}" max="${pwmMax}" step="${pwmStep}" value="${pwmValue}" ${fanOn?'':'disabled'} onchange="fanIoEditorPwmFrequencySet(this.value)"></label><label>${uiLang=='de'?'Frequenzeinheit':'Frequency unit'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorPwmUnitSet(this.value)"><option value="hz"${pwmUnit=='hz'?' selected':''}>Hz</option><option value="khz"${pwmUnit=='khz'?' selected':''}>kHz</option></select></label><label>${uiLang=='de'?'Mindestleistung':'Minimum power'} (%)<input type="number" min="1" max="100" step="1" value="${d.fan.minPower}" ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.minPower=Number(this.value)"></label><label>${uiLang=='de'?'Maximalleistung':'Maximum power'} (%)<input type="number" min="1" max="100" step="1" value="${d.fan.maxPower}" ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.maxPower=Number(this.value)"></label>`:'';
-  box.innerHTML=`<div class="fanio-editor-grid"><section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Absaugung / Lüfter':'Extraction / fan'}</h3></div><div class="fanio-field-grid"><label>${uiLang=='de'?'Alias':'Alias'}<input maxlength="18" value="${escAttr(d.fan.name)}" oninput="fanIoEditorDraft.fan.name=this.value"></label><label>${uiLang=='de'?'Hauptausgang':'Main output'}<select onchange="fanIoEditorDraft.fan.enabled=this.value=='1';fanIoEditorRender()"><option value="1"${fanOn?' selected':''}>${t('on')}</option><option value="0"${fanOn?'':' selected'}>${t('off')}</option></select></label><label>${uiLang=='de'?'Ausgangsart':'Output type'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.outputMode=Number(this.value);fanIoEditorRender()"><option value="0"${d.fan.outputMode==0?' selected':''}>${uiLang=='de'?'Relais':'Relay'}</option><option value="1"${d.fan.outputMode==1?' selected':''}>PWM</option><option value="2"${d.fan.outputMode==2?' selected':''}>${uiLang=='de'?'Relais + PWM':'Relay + PWM'}</option></select></label>${relayFields}${pwmFields}<label>Tacho GPIO<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.tachoPin=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(d.fan.tachoPin,false,'fan_tacho')}</select></label><label>${uiLang=='de'?'Impulse/Umdrehung':'Pulses/revolution'}<input type="number" min="1" max="16" value="${d.fan.ppr}" ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.ppr=Number(this.value)"></label></div><div class="fanio-pin-help">${uiLang=='de'?'Relais und PWM besitzen getrennte aktive Pegel. Open-Drain ist besonders für externe PWM-Eingänge bzw. 4-Pin-Lüfter geeignet. PWM: 10 Hz bis 30 kHz. Bei Relais-only ist der Hauptausgang rein Ein/Aus.':'Relay and PWM use separate active levels. Open-drain is useful for external PWM inputs and 4-pin fans. PWM: 10 Hz to 30 kHz. Relay-only is strictly on/off.'}</div></section><section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Eingänge':'Inputs'}</h3><button class="secondary" onclick="fanIoEditorAdd(0)">+ ${uiLang=='de'?'Eingang':'Input'}</button></div><div class="fanio-channel-list">${inputs||`<div class="fanio-empty">${uiLang=='de'?'Keine Eingänge angelegt':'No inputs configured'}</div>`}</div></section><section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Ausgänge':'Outputs'}</h3><button class="secondary" onclick="fanIoEditorAdd(1)">+ ${uiLang=='de'?'Ausgang':'Output'}</button></div><div class="fanio-channel-list">${outputs||`<div class="fanio-empty">${uiLang=='de'?'Keine Ausgänge angelegt':'No outputs configured'}</div>`}</div></section>${filter}${fanIoLedHtml(d.leds)}</div>`;
+  box.innerHTML=fanIoEditorFileToolbar()+`<div class="fanio-editor-grid"><section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Absaugung / Lüfter':'Extraction / fan'}</h3></div><div class="fanio-field-grid"><label>${uiLang=='de'?'Alias':'Alias'}<input maxlength="18" value="${escAttr(d.fan.name)}" oninput="fanIoEditorDraft.fan.name=this.value"></label><label>${uiLang=='de'?'Hauptausgang':'Main output'}<select onchange="fanIoEditorDraft.fan.enabled=this.value=='1';fanIoEditorRender()"><option value="1"${fanOn?' selected':''}>${t('on')}</option><option value="0"${fanOn?'':' selected'}>${t('off')}</option></select></label><label>${uiLang=='de'?'Ausgangsart':'Output type'}<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.outputMode=Number(this.value);fanIoEditorRender()"><option value="0"${d.fan.outputMode==0?' selected':''}>${uiLang=='de'?'Relais':'Relay'}</option><option value="1"${d.fan.outputMode==1?' selected':''}>PWM</option><option value="2"${d.fan.outputMode==2?' selected':''}>${uiLang=='de'?'Relais + PWM':'Relay + PWM'}</option></select></label>${relayFields}${pwmFields}<label>Tacho GPIO<select ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.tachoPin=Number(this.value);fanIoEditorRender()">${fanIoPinOptions(d.fan.tachoPin,false,'fan_tacho')}</select></label><label>${uiLang=='de'?'Impulse/Umdrehung':'Pulses/revolution'}<input type="number" min="1" max="16" value="${d.fan.ppr}" ${fanOn?'':'disabled'} onchange="fanIoEditorDraft.fan.ppr=Number(this.value)"></label></div><div class="fanio-pin-help">${uiLang=='de'?'Relais und PWM besitzen getrennte aktive Pegel. Open-Drain ist besonders für externe PWM-Eingänge bzw. 4-Pin-Lüfter geeignet. PWM: 10 Hz bis 30 kHz. Bei Relais-only ist der Hauptausgang rein Ein/Aus.':'Relay and PWM use separate active levels. Open-drain is useful for external PWM inputs and 4-pin fans. PWM: 10 Hz to 30 kHz. Relay-only is strictly on/off.'}</div></section><section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Eingänge':'Inputs'}</h3><button class="secondary" onclick="fanIoEditorAdd(0)">+ ${uiLang=='de'?'Eingang':'Input'}</button></div><div class="fanio-channel-list">${inputs||`<div class="fanio-empty">${uiLang=='de'?'Keine Eingänge angelegt':'No inputs configured'}</div>`}</div></section><section class="fanio-editor-panel is-wide"><div class="fanio-editor-panel-head"><h3>${uiLang=='de'?'Ausgänge':'Outputs'}</h3><button class="secondary" onclick="fanIoEditorAdd(1)">+ ${uiLang=='de'?'Ausgang':'Output'}</button></div><div class="fanio-channel-list">${outputs||`<div class="fanio-empty">${uiLang=='de'?'Keine Ausgänge angelegt':'No outputs configured'}</div>`}</div></section>${filter}${fanIoLedHtml(d.leds)}</div>`;
 }
-function fanIoEditorOpen(addr){let m=(window.lastState&&window.lastState.modules||[]).find(x=>Number(x.addr)==Number(addr));if(!m)return;fanIoEditorDraft=fanIoEditorState(m);let old=document.getElementById('fanio_editor_modal');if(old)old.remove();document.body.insertAdjacentHTML('beforeend',`<div id="fanio_editor_modal" class="fanio-editor-modal" onclick="if(event.target===this)fanIoEditorClose()"><div class="fanio-editor-shell"><div class="fanio-editor-head"><div><h2>${escHtml(fanIoEditorDraft.title)} · ${uiLang=='de'?'Hardware-Editor':'Hardware editor'}</h2><small>${hx(addr)} · ${uiLang=='de'?'GPIO, Aliase, Lüfter und Sensoren':'GPIO, aliases, fan and sensors'}</small></div><button class="secondary fanio-editor-close" title="${uiLang=='de'?'Schließen':'Close'}" onclick="fanIoEditorClose()">&#215;</button></div><div id="fanio_editor_scroll" class="fanio-editor-scroll"></div><div class="fanio-editor-foot"><div id="fanio_editor_message" class="fanio-editor-message"></div><div class="fanio-editor-actions"><button class="secondary danger" onclick="fanIoEditorReset()">${uiLang=='de'?'Werkseinstellungen':'Defaults'}</button><button id="fanio_editor_save" onclick="fanIoEditorSave()">${uiLang=='de'?'Ins Modul speichern':'Save to module'}</button></div></div></div></div>`);document.body.style.overflow='hidden';fanIoEditorRender()}
+function fanIoEditorOpen(addr){let m=(window.lastState&&window.lastState.modules||[]).find(x=>Number(x.addr)==Number(addr));if(!m)return;fanIoEditorDraft=fanIoEditorState(m);let old=document.getElementById('fanio_editor_modal');if(old)old.remove();document.body.insertAdjacentHTML('beforeend',`<div id="fanio_editor_modal" class="fanio-editor-modal" onclick="if(event.target===this)fanIoEditorClose()"><div class="fanio-editor-shell"><div class="fanio-editor-head"><div><h2>${escHtml(fanIoEditorDraft.title)} · ${uiLang=='de'?'Hardware-Editor':'Hardware editor'}</h2><small>${hx(addr)} · ${uiLang=='de'?'GPIO, Aliase, Lüfter, Sensoren und LEDs':'GPIO, aliases, fan, sensors and LEDs'}</small></div><button class="secondary fanio-editor-close" title="${uiLang=='de'?'Schließen':'Close'}" onclick="fanIoEditorClose()">&#215;</button></div><div id="fanio_editor_scroll" class="fanio-editor-scroll"></div><div class="fanio-editor-foot"><div id="fanio_editor_message" class="fanio-editor-message"></div><div class="fanio-editor-actions"><button class="secondary danger" onclick="fanIoEditorReset()">${uiLang=='de'?'Werkseinstellungen':'Defaults'}</button><button id="fanio_editor_save" onclick="fanIoEditorSave()">${uiLang=='de'?'Ins Modul speichern':'Save to module'}</button></div></div></div></div>`);document.body.style.overflow='hidden';fanIoEditorRender()}
 function fanIoEditorClose(){let e=document.getElementById('fanio_editor_modal');if(e)e.remove();document.body.style.overflow='';fanIoEditorDraft=null}
 function fanIoEditorCard(m){return `<div class="fanio-card-tools universal-card"><div class="universal-entities is-main"><div class="uni-section-title"><div class="k">${uiLang=='de'?'Konfigurierte Ein- / Ausgänge':'Configured inputs / outputs'}</div><small>GPIO</small></div><div id="uni_entities_${m.addr}" class="universal-entities-list"></div></div><button type="button" class="modbus-builder-launch fanio-gpio-builder-launch" onclick="fanIoEditorOpen(${m.addr})"><span class="modbus-builder-launch-copy"><strong>${uiLang=='de'?'GPIO Hardware-Editor':'GPIO Hardware Editor'}</strong><small>${uiLang=='de'?'Kanäle hinzufügen oder löschen, Aliase und GPIOs festlegen':'Add or remove channels, assign aliases and GPIOs'}</small></span><span class="modbus-builder-launch-open">${uiLang=='de'?'Editor öffnen':'Open editor'} ↗</span></button></div>`}
 function renderFanIoEntities(m){let box=document.getElementById('uni_entities_'+m.addr);if(!box)return;let cache=universalDescriptorCache[m.addr];if((!m.universal_descriptor||!m.universal_descriptor.length)&&cache&&Number(cache.crc)===Number(m.universal_descriptor_crc))m.universal_descriptor=cache.text;else if(m.universal_descriptor&&m.universal_descriptor.length)universalDescriptorCache[m.addr]={crc:Number(m.universal_descriptor_crc),text:m.universal_descriptor};let defs=universalDefsForModule(m).filter(d=>(Number(d.id)>=20&&Number(d.id)<48||Number(d.id)>=100&&Number(d.id)<132)),sig=[m.addr,uiLang,m.universal_descriptor_crc,defs.length,universalDefsSignature(defs)].join('|');if(box.dataset.sig!==sig){box.dataset.sig=sig;universalRenderList(m,defs,'uni_entities_'+m.addr,'GPIO',uiLang=='de'?'Keine Ein- oder Ausgänge konfiguriert.':'No inputs or outputs configured.')}defs.forEach(d=>{let st=universalEntityState(m,d.id);universalUpdateEntity(m,d,st);let id=Number(d.id);if(id>=20&&id<28&&d.type=='binary_sensor')fanIoInputState('uni_ent_val_'+m.addr+'_'+d.id,!!(st&&st.value_bool),!!(st&&typeof st.value_bool!=='undefined'))})}
@@ -4180,7 +4210,8 @@ function fanIoEditorValidate(){
     if(l.pin>=0)take(l.pin,true,'LED');
     if(!integer(l.count,1,128)||!integer(l.model,0,3)||!integer(l.brightness,0,100))throw new Error('LED: '+(uiLang=='de'?'Ung\u00fcltige Streifenkonfiguration':'Invalid strip settings'));
     for(const c of l.channels){if(!c.enabled)continue;c.name=c.name.trim();
-      if(!c.name||/[|\r\n]/.test(c.name)||new TextEncoder().encode(c.name).length>18||!integer(c.first,0,l.count-1)||!integer(c.count,1,l.count-c.first)||!integer(c.period_ms,100,10000)||!integer(c.effect,0,2)||!['r','g','b','w'].every(k=>integer(c[k],0,255)))throw new Error('LED: '+(uiLang=='de'?'Alias, Bereich oder Effekt ung\u00fcltig':'Invalid alias, range or effect'));
+      if(!c.name||/[|\r\n]/.test(c.name)||new TextEncoder().encode(c.name).length>18||!integer(c.first,0,l.count-1)||!integer(c.count,1,l.count-c.first)||!integer(c.period_ms,100,10000)||!integer(c.effect,0,l.maxEffect??2)||!['r','g','b','w'].every(k=>integer(c[k],0,255)))throw new Error('LED: '+(uiLang=='de'?'Alias, Bereich oder Effekt ung\u00fcltig':'Invalid alias, range or effect'));
+      if(!integer(c.brightness,0,100)||(!l.channelBrightness&&c.brightness!==100))throw new Error(uiLang==='de'?'Kanalhelligkeit ist ungueltig oder wird von der Modulfirmware nicht unterstuetzt.':'Channel brightness is invalid or unsupported by the module firmware.');
     }
   }
   d.inputs.forEach((c,i)=>{if(c.enabled){c.name=c.name.trim();if(!c.name)throw new Error((uiLang=='de'?'Eingang ':'Input ')+(i+1)+': Alias fehlt');take(c.pin,false,c.name)}});
@@ -4194,12 +4225,86 @@ function fanIoEditorValidate(){
   if(d.pro&&(d.filter.mode==2||d.filter.mode==3)){if(!d.filter.sensor)throw new Error(uiLang=='de'?'Für die Druckauswertung muss ein Sensortyp gewählt werden.':'Select a sensor type for pressure evaluation.');take(d.filter.pinA,d.filter.sensor==2,'Drucksensor GPIO/SDA');if(d.filter.sensor==2)take(d.filter.pinB,true,'Drucksensor SCL')}
   if(d.pro&&(d.filter.lifetime<1||d.filter.lifetime>1000000))throw new Error(uiLang=='de'?'Das Filter-Wechselintervall muss zwischen 1 und 1000000 Minuten liegen.':'Filter replacement interval must be between 1 and 1000000 minutes.');
 }
+function fanIoEditorFileBusy(){return !!document.getElementById('fanio_editor_save')?.disabled}
+function fanIoEditorFileControls(busy){for(const id of ['fanio_editor_export','fanio_editor_import_btn','fanio_editor_import']){const e=document.getElementById(id);if(e)e.disabled=busy}}
+function fanIoEditorFileToolbar(){return `<div class="fanio-editor-file-actions"><button type="button" class="secondary" id="fanio_editor_export" onclick="fanIoEditorExport()">${uiLang==='de'?'Exportieren':'Export'}</button><button type="button" class="secondary" id="fanio_editor_import_btn" onclick="document.getElementById('fanio_editor_import').click()">${uiLang==='de'?'Importieren':'Import'}</button><input hidden type="file" id="fanio_editor_import" accept=".json" onchange="fanIoEditorImportFile(this.files[0]);this.value=''"></div>`}
+function fanIoEditorProfile(d){
+  const pick=(o,keys)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
+  const channelKeys=['enabled','name','pin','activeLow','pull'];
+  const config={
+    inputs:d.inputs.map(c=>pick(c,channelKeys)),outputs:d.outputs.map(c=>pick(c,channelKeys)),
+    fan:pick(d.fan,['enabled','name','outputMode','enablePin','pwmPin','tachoPin','relayActiveLow','pwmActiveLow','pwmOpenDrain','minPower','maxPower','ppr','pwmFrequencyHz','pwmFrequencyUnit']),
+    filter:d.pro?pick(d.filter,['mode','sensor','pinA','pinB','i2c','lifetime']):null,
+    leds:d.leds?{...pick(d.leds,['pin','model','count','brightness']),channels:d.leds.channels.map(c=>pick(c,['enabled','first','count','r','g','b','w','effect','period_ms','name','brightness']))}:null
+  };
+  return {product:'Open Fume Extractor',kind:'fanio-hardware',schema:2,module_type:d.pro?'FAN_IO_PRO':'FAN_IO',configuration:config};
+}
+function fanIoEditorDecodeProfile(profile,target){
+  const invalid=()=>{throw new Error(uiLang==='de'?'Ungueltige Fan/IO-Hardwaredatei.':'Invalid Fan/IO hardware file.')};
+  const object=o=>{if(!o||typeof o!=='object'||Array.isArray(o))invalid();return o};
+  const integer=(o,k,min,max)=>{const v=o[k];if(!Number.isInteger(v)||v<min||v>max)invalid();return v};
+  const boolean=(o,k)=>{if(typeof o[k]!=='boolean')invalid();return o[k]};
+  const text=(o,k)=>{const s=o[k];if(typeof s!=='string'||/[\x00-\x1f\x7f|]/.test(s)||new TextEncoder().encode(s).length>18)invalid();return s};
+  const option=(o,k,values)=>{if(!values.includes(o[k]))invalid();return o[k]};
+  object(profile);
+  if(profile.product!=='Open Fume Extractor'||profile.kind!=='fanio-hardware'||![1,2].includes(profile.schema))invalid();
+  if(profile.module_type!==(target.pro?'FAN_IO_PRO':'FAN_IO'))throw new Error(uiLang==='de'?'Datei und Modultyp passen nicht zusammen.':'File and module type do not match.');
+  const c=object(profile.configuration),f=object(c.fan);
+  const channels=(list,existing)=>{
+    if(!Array.isArray(list)||list.length!==8)invalid();
+    return list.map((v,i)=>{object(v);return {enabled:boolean(v,'enabled'),name:text(v,'name'),pin:integer(v,'pin',-1,39),activeLow:boolean(v,'activeLow'),pull:option(v,'pull',['none','up','down']),wasEnabled:!!(existing[i].wasEnabled||existing[i].enabled)}});
+  };
+  const candidate={...target,inputs:channels(c.inputs,target.inputs),outputs:channels(c.outputs,target.outputs),
+    fan:{enabled:boolean(f,'enabled'),name:text(f,'name'),outputMode:integer(f,'outputMode',0,2),enablePin:integer(f,'enablePin',-1,39),pwmPin:integer(f,'pwmPin',-1,39),tachoPin:integer(f,'tachoPin',-1,39),
+      relayActiveLow:boolean(f,'relayActiveLow'),pwmActiveLow:boolean(f,'pwmActiveLow'),pwmOpenDrain:boolean(f,'pwmOpenDrain'),minPower:integer(f,'minPower',1,100),maxPower:integer(f,'maxPower',1,100),
+      ppr:integer(f,'ppr',1,16),pwmFrequencyHz:integer(f,'pwmFrequencyHz',10,30000),pwmFrequencyUnit:option(f,'pwmFrequencyUnit',['hz','khz'])},leds:null};
+  if(target.pro){const f=object(c.filter);candidate.filter={mode:integer(f,'mode',0,3),sensor:integer(f,'sensor',0,2),pinA:integer(f,'pinA',-1,39),pinB:integer(f,'pinB',-1,39),i2c:integer(f,'i2c',8,119),lifetime:integer(f,'lifetime',1,1000000)}}
+  else if(c.filter!==null)invalid();
+  if(c.leds!==null){
+    if(!target.leds)throw new Error(uiLang==='de'?'Die Modulfirmware unterstuetzt keine LED-Konfiguration.':'Module firmware does not support LED configuration.');
+    const l=object(c.leds);if(!Array.isArray(l.channels)||l.channels.length!==32)invalid();
+    candidate.leds={pin:integer(l,'pin',-1,33),model:integer(l,'model',0,3),count:integer(l,'count',1,128),brightness:integer(l,'brightness',0,100),maxEffect:target.leds.maxEffect??2,channelBrightness:!!target.leds.channelBrightness,
+      channels:l.channels.map(v=>{object(v);const brightness=profile.schema===1&&v.brightness===undefined?100:integer(v,'brightness',0,100);if(!target.leds.channelBrightness&&brightness!==100)throw new Error(uiLang==='de'?'Modulfirmware unterstuetzt keine Kanalhelligkeit.':'Module firmware does not support channel brightness.');return {enabled:boolean(v,'enabled'),first:integer(v,'first',0,127),count:integer(v,'count',0,128),r:integer(v,'r',0,255),g:integer(v,'g',0,255),b:integer(v,'b',0,255),w:integer(v,'w',0,255),effect:integer(v,'effect',0,target.leds.maxEffect??2),period_ms:integer(v,'period_ms',100,10000),name:text(v,'name'),brightness}})};
+  }else if(target.leds)throw new Error(uiLang==='de'?'Die Datei enthaelt keine LED-Konfiguration fuer dieses Modul.':'The file has no LED configuration for this module.');
+  return candidate;
+}
+async function fanIoEditorExport(usb=false){
+  if(!fanIoEditorDraft||fanIoEditorFileBusy())return;
+  try{
+    fanIoEditorValidate();
+    const d=fanIoEditorDraft,profile=fanIoEditorProfile(d);
+    fanIoEditorDecodeProfile(profile,d);
+    const blob=new Blob([JSON.stringify(profile,null,2)+'\n'],{type:'application/json'});
+    const name='open-fume-extractor-'+(d.pro?'fan-io-pro':'fan-io')+'-hardware.json';
+    if(usb){if(!window.ofeUsbSave)throw new Error('USB unavailable');await window.ofeUsbSave(blob,name);return}
+    const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},250);
+    fanIoEditorMessage(uiLang==='de'?'Editor-Einstellungen exportiert.':'Editor settings exported.',false,true);
+  }catch(e){fanIoEditorMessage(e.message||String(e),true)}
+}
+async function fanIoEditorImportFile(file){
+  const before=fanIoEditorDraft;if(!file||!before||fanIoEditorFileBusy())return;
+  try{
+    if(file.size>65536)throw new Error(uiLang==='de'?'Hardwaredatei ist zu gross (max. 64 KiB).':'Hardware file is too large (max. 64 KiB).');
+    const profile=JSON.parse(await file.text());
+    if(fanIoEditorDraft!==before||fanIoEditorFileBusy())return;
+    const candidate=fanIoEditorDecodeProfile(profile,before);
+    fanIoEditorDraft=candidate;
+    try{fanIoEditorValidate()}catch(e){fanIoEditorDraft=before;throw e}
+    fanIoEditorRender();
+    fanIoEditorMessage(uiLang==='de'?'Importiert. Pruefen und mit "Ins Modul speichern" uebernehmen.':'Imported. Review and use "Save to module" to apply.',false,true);
+  }catch(e){fanIoEditorMessage(e.message||String(e),true)}
+}
+async function fanIoEditorImportUsb(){
+  const before=fanIoEditorDraft;if(!before||fanIoEditorFileBusy())return;
+  try{if(!window.ofeUsbPick)throw new Error('USB unavailable');const file=await window.ofeUsbPick({accept:'.json',maxBytes:65536});if(file&&fanIoEditorDraft===before)await fanIoEditorImportFile(file)}
+  catch(e){fanIoEditorMessage(e.message||String(e),true)}
+}
 async function fanIoEditorSave(){
   let d=fanIoEditorDraft;if(!d)return;
   try{fanIoEditorValidate()}catch(e){fanIoEditorMessage(e.message,true);return}
-  let save=document.getElementById('fanio_editor_save');if(save)save.disabled=true;
+  let save=document.getElementById('fanio_editor_save');if(save)save.disabled=true;fanIoEditorFileControls(true);
   let channelCount=d.inputs.filter(c=>c.wasEnabled||c.enabled).length+d.outputs.filter(c=>c.wasEnabled||c.enabled).length;
-  let total=1+channelCount+1+(d.pro?1:0)+(d.leds?33:0)+1,done=0,transaction=false;
+  let total=1+channelCount+1+(d.pro?1:0)+(d.leds?(d.leds.channelBrightness?65:33):0)+1,done=0,transaction=false;
   let progress=()=>fanIoEditorMessage((uiLang=='de'?'Wird sicher gespeichert ':'Saving safely ')+(++done)+' / '+total+' ...');
   let fanFields=(enabled)=>{let usesRelay=d.fan.outputMode==0||d.fan.outputMode==2,usesPwm=d.fan.outputMode==1||d.fan.outputMode==2;return {enable_pin:enabled&&usesRelay?d.fan.enablePin:-1,pwm_pin:enabled&&usesPwm?d.fan.pwmPin:-1,tacho_pin:enabled?d.fan.tachoPin:-1,enabled:enabled?1:0,active_low:d.fan.relayActiveLow?1:0,relay_active_low:d.fan.relayActiveLow?1:0,pwm_active_low:d.fan.pwmActiveLow?1:0,pwm_open_drain:d.fan.pwmOpenDrain?1:0,output_mode:d.fan.outputMode,min_power:d.fan.minPower,max_power:d.fan.maxPower,ppr:d.fan.ppr,pwm_freq_hz:d.fan.pwmFrequencyHz}};
   try{
@@ -4212,7 +4317,7 @@ async function fanIoEditorSave(){
     if(d.pro){await fanIoEditorRequest(fanIoConfigBody('filter',{mode:d.filter.mode,sensor:d.filter.sensor,pin_a:d.filter.pinA,pin_b:d.filter.pinB,i2c_addr:d.filter.i2c,lifetime:d.filter.lifetime}));progress()}
     if(d.leds){
       const l=d.leds;await fanIoEditorRequest(fanIoConfigBody('led_strip',{pin:l.pin,model:l.model,count:l.count,brightness:l.brightness}));progress();
-      for(let i=0;i<32;++i){const c=l.channels[i];await fanIoEditorRequest(fanIoConfigBody('led_channel',{...c,index:i,enabled:c.enabled?1:0}));progress()}
+      for(let i=0;i<32;++i){const c=l.channels[i];await fanIoEditorRequest(fanIoConfigBody('led_channel',{...c,index:i,enabled:c.enabled?1:0}));progress();if(l.channelBrightness){await fanIoEditorRequest(fanIoConfigBody('led_brightness',{index:i,brightness:c.brightness}));progress()}}
     }
     await fanIoEditorRequest(fanIoConfigBody('commit'),true);transaction=false;progress();
     let alias=new URLSearchParams();alias.set('uid',d.uid);alias.set('addr',d.addr);alias.set('key','main');alias.set('alias',d.fan.name);
@@ -4220,7 +4325,7 @@ async function fanIoEditorSave(){
     fanIoEditorMessage(uiLang=='de'?'Konfiguration atomar im Modul gespeichert.':'Configuration saved atomically in module.',false,true);delete universalDescriptorCache[d.addr];detailsSig='';routingSig='';await load(true);setTimeout(fanIoEditorClose,500)
   }catch(e){
     if(transaction){try{await fanIoEditorRequest(fanIoConfigBody('abort'),true)}catch(_){}}
-    fanIoEditorMessage(e.message||String(e),true);if(save)save.disabled=false
+    fanIoEditorMessage(e.message||String(e),true);if(save)save.disabled=false;fanIoEditorFileControls(false)
   }
 }
 async function fanIoEditorReset(){let d=fanIoEditorDraft;if(!d||!confirm(uiLang=='de'?'Wirklich alle GPIOs und Kanäle auf Werkseinstellungen zurücksetzen?':'Reset all GPIOs and channels to defaults?'))return;let save=document.getElementById('fanio_editor_save');if(save)save.disabled=true;fanIoEditorMessage(uiLang=='de'?'Werkseinstellungen werden geladen ...':'Loading defaults ...');try{await fanIoEditorRequest(fanIoConfigBody('reset'),true);delete universalDescriptorCache[d.addr];detailsSig='';routingSig='';fanIoEditorClose();setTimeout(()=>load(true),300)}catch(e){fanIoEditorMessage(e.message||String(e),true);if(save)save.disabled=false}}
@@ -4277,6 +4382,7 @@ const updateDetailsFilterTextCore=updateDetails;
 updateDetails=function(d){updateDetailsFilterTextCore(d);(d.modules||[]).forEach(m=>{if(m.type==5)syncWellerFilterCard(m)})}
 let universalEntitySig={};
 let universalWoSwitchTarget={};
+let universalWoSwitchPending={},universalWoSwitchContext={};
 function fixText(s){return String(s||'').replaceAll('\u00c3\u00bc','\u00fc').replaceAll('\u00c3\u0153','\u00dc').replaceAll('\u00c3\u00a4','\u00e4').replaceAll('\u00c3\u201e','\u00c4').replaceAll('\u00c3\u00b6','\u00f6').replaceAll('\u00c3\u2013','\u00d6').replaceAll('\u00c3\u0178','\u00df').replaceAll('\u00c2\u00b7','\u00b7')}
 function universalBuiltinDebugDefs(){let lines=`11 text line_tx wo group=debug ui=debug en=Send line de=Zeile senden
 13 text last_rx ro group=debug ui=debug en=Last RX de=Letzter RX
@@ -4325,11 +4431,91 @@ function universalRawValue(def,st){if(!st)return '';if(def.type=='switch'||def.t
 function universalSelectLabel(def,value){let pairs=universalSelectPairs(def),sv=String(value??'');let p=pairs.find(x=>String(x.value)===sv)||pairs.find(x=>String(x.label)===sv);return p?p.label:sv}
 function universalEntityRef(d){let pi=d.meta.profile_index||d.meta.idx||d.meta.profile_entity;if(pi)return 'entity.'+pi+' / #'+d.id;return '#'+d.id}
 function universalEntityValue(def,st){if(!st)return '-';if(def.type=='binary_sensor'||def.type=='switch')return st.value_bool?t('on'):t('off');let raw=typeof st.display_text==='string'?st.display_text:universalRawValue(def,st);if(def.type=='select'&&typeof st.display_text!=='string')raw=universalSelectLabel(def,raw);if(!raw)return st.hex||'-';let numeric=/^[-+]?\d+(?:[.,]\d+)?$/.test(raw),unit=def.meta.unit&&def.meta.unit!='-'?' '+def.meta.unit:'';return raw+((def.type=='number'||def.type=='sensor')&&numeric?unit:'')}
+function universalWoContext(m){
+  let addr=Number(m.addr),identity=String(m.uid||addr)+':'+String(m.universal_descriptor_crc||0);
+  let uptime=Number(m.module_uptime_s),previous=universalWoSwitchContext[addr];
+  if(!previous||previous.identity!==identity||(Number.isFinite(uptime)&&uptime<previous.uptime)){
+    for(let store of [universalWoSwitchTarget,universalWoSwitchPending])for(let key of Object.keys(store))if(key.startsWith(addr+':'))delete store[key];
+    universalWoSwitchContext[addr]={identity,uptime:Number.isFinite(uptime)?uptime:0};
+  }else if(Number.isFinite(uptime))previous.uptime=uptime;
+}
+function universalWoReported(m,d){
+  if(!m.online)return null;
+  let index=Number(d.id)-20;
+  let version=String(m.fw||m.module_fw||'').match(/^(\d+)\.(\d+)\.(\d+)/),minimum=Number(m.type)===7?79:66;
+  let bankExpected=[7,8].includes(Number(m.type))&&version&&(Number(version[1])>1||(Number(version[1])===1&&(Number(version[2])>0||Number(version[3])>=minimum)));
+  if(bankExpected&&m.universal_command_targets_supported!==true)return null;
+  if(m.universal_command_targets_supported===true){
+    if(index<0||index>=32)return null;
+    let bit=2**index,known=Number(m.universal_command_known_mask)>>>0;
+    return (known&bit)!==0?((Number(m.universal_command_on_mask)>>>0)&bit)!==0:null;
+  }
+  // Older bridges only expose the aggregate main-output command target.
+  if([7,8].includes(Number(m.type))&&d.meta.role==='main_output_enable'&&m.output_status_valid){
+    let enables=universalDefsForModule(m).filter(e=>e.meta.role==='main_output_enable');
+    if(enables.length===1)return !!m.module_output_enabled;
+  }
+  return null;
+}
+function universalWoState(m,d){
+  universalWoContext(m);
+  let key=m.addr+':'+d.id,reported=universalWoReported(m,d),pending=universalWoSwitchPending[key];
+  if(!m.online){delete universalWoSwitchTarget[key];delete universalWoSwitchPending[key];return null;}
+  if(pending){
+    if(pending.sending||Date.now()<pending.until){
+      if(pending.sending||reported!==pending.target)return pending.target;
+    }
+    delete universalWoSwitchPending[key];
+  }
+  if(reported!==null){universalWoSwitchTarget[key]=reported;return reported;}
+  if(m.universal_command_targets_supported===true){delete universalWoSwitchTarget[key];return null;}
+  return Object.prototype.hasOwnProperty.call(universalWoSwitchTarget,key)?universalWoSwitchTarget[key]:null;
+}
+function universalWoSwitchVisual(addr,id,on){
+  let b=document.getElementById('uni_ent_sw_'+addr+'_'+id);if(!b)return;
+  let unknown=on===null,pending=universalWoSwitchPending[addr+':'+id];
+  b.className='switch uni-switch '+(unknown?'unknown':on?'on':'off');
+  b.dataset.woState=unknown?'':on?'1':'0';
+  b.setAttribute('aria-pressed',unknown?'mixed':String(on));
+  b.textContent=unknown?'\u2014':on?(uiLang=='de'?'Ein':'On'):(uiLang=='de'?'Aus':'Off');
+  b.title=unknown?(uiLang=='de'?'Befehlszustand unbekannt; Ausschalten senden':'Command target unknown; send Off'):(uiLang=='de'?'Letzter Befehlszustand; keine Ger\u00e4ter\u00fcckmeldung':'Last command target; no device feedback');
+  let live=((window.lastState&&window.lastState.modules)||[]).find(x=>Number(x.addr)===Number(addr));
+  b.disabled=!!(pending&&pending.sending)||!!(live&&!live.online);
+}
+async function universalWoSwitchToggle(addr,id,el){
+  let m=((window.lastState&&window.lastState.modules)||[]).find(x=>Number(x.addr)===Number(addr));
+  if(!m||!m.online)return;
+  let d=universalDefsForModule(m).find(x=>Number(x.id)===Number(id));
+  if(!d||d.type!=='switch'||universalAccessMode(d)!=='wo')return;
+  let key=addr+':'+id;if(universalWoSwitchPending[key]?.sending)return;
+  let prev=universalWoState(m,d),next=prev===null?false:!prev;
+  let identity=universalWoSwitchContext[addr].identity;
+  let pending={target:next,sending:true,until:0};universalWoSwitchPending[key]=pending;
+  universalWoSwitchVisual(addr,id,next);
+  let body=new URLSearchParams();body.set('addr',addr);body.set('id',id);body.set('value',next?'1':'0');
+  try{
+    let r=await fetch('/universal/entity',{method:'POST',body,cache:'no-store'}),txt=await r.text();
+    if(!r.ok)throw new Error(txt||'Entity set failed');
+    if(universalWoSwitchPending[key]!==pending)return;
+    universalWoSwitchTarget[key]=next;pending.sending=false;pending.until=Date.now()+1500;
+    universalSetMsg(addr,'Entity #'+id+(uiLang=='de'?' gesendet':' sent'),'is-ok');
+  }catch(e){
+    if(universalWoSwitchPending[key]!==pending)return;
+    delete universalWoSwitchPending[key];
+    if(prev===null)delete universalWoSwitchTarget[key];else universalWoSwitchTarget[key]=prev;
+    alert(e&&e.message?e.message:'Entity set failed');
+  }finally{
+    if(universalWoSwitchPending[key]===pending)pending.sending=false;
+    let live=((window.lastState&&window.lastState.modules)||[]).find(x=>Number(x.addr)===Number(addr));
+    if(live&&String(live.uid||live.addr)+':'+String(live.universal_descriptor_crc||0)===identity)
+      universalWoSwitchVisual(addr,id,universalWoState(live,d));
+  }
+}
 function universalEntityControls(m,d){
   let writable=universalWritable(d),addr=m.addr,id=d.id;if(!writable)return '';let type=d.type;
   if(type=='number'){let nm=universalNumberMeta(d);return `<div class="universal-slider"><input id="uni_ent_in_${addr}_${id}" type="range" min="${nm.min}" max="${nm.max}" step="${nm.step}" value="${nm.min}" oninput="universalNumberPreview(${addr},${id},this.value)" onchange="universalEntitySendValue(${addr},${id},this.value)"></div>`}
   if(type=='switch'){
-    if(universalAccessMode(d)==='wo'){let k=addr+':'+id,on=!!universalWoSwitchTarget[k];return `<button id="uni_ent_sw_${addr}_${id}" class="switch uni-switch ${on?'on':'off'}" aria-label="${uiLang=='de'?'Soll-Schalter':'Target switch'}" data-wo-state="${on?'1':'0'}" onclick="universalWoSwitchToggle(${addr},${id},this)">${on?(uiLang=='de'?'Ein':'On'):(uiLang=='de'?'Aus':'Off')}</button>`;}
+    if(universalAccessMode(d)==='wo'){let on=universalWoState(m,d),unknown=on===null,pending=universalWoSwitchPending[addr+':'+id];return `<button id="uni_ent_sw_${addr}_${id}" class="switch uni-switch ${unknown?'unknown':on?'on':'off'}" aria-label="${uiLang=='de'?'Soll-Schalter':'Target switch'}" aria-pressed="${unknown?'mixed':String(on)}" data-wo-state="${unknown?'':on?'1':'0'}" ${!m.online||pending?.sending?'disabled':''} onclick="universalWoSwitchToggle(${addr},${id},this)">${unknown?'\u2014':on?(uiLang=='de'?'Ein':'On'):(uiLang=='de'?'Aus':'Off')}</button>`;}
     return `<button id="uni_ent_sw_${addr}_${id}" class="switch uni-switch off" aria-label="toggle" onclick="universalEntitySendValue(${addr},${id},this.dataset.next||'1')">-</button>`;
   }
   if(type=='select'){let opts=universalSelectPairs(d).map(p=>`<option value="${escHtml(p.value)}">${escHtml(p.label)}</option>`).join('');return `<select id="uni_ent_sel_${addr}_${id}" class="universal-select" onchange="universalEntitySendValue(${addr},${id},this.value)">${opts}</select>`}
@@ -4338,10 +4524,8 @@ function universalEntityControls(m,d){
 }
 function universalRenderList(m,defs,targetId,title,emptyText){let html=title?'<div class="k">'+title+'</div>':'',showMeta=String(targetId||'').indexOf('debug')>=0;if(!defs.length)html+='<div class="uni-empty">'+emptyText+'</div>';defs.forEach(d=>{let cls='universal-entity is-'+String(d.type||'entity').replace(/[^a-z0-9_-]/g,'_'),ctrl=universalEntityControls(m,d),ref=universalEntityRef(d),noFeedback=universalAccessMode(d)==='wo',meta=showMeta?'<small>'+escHtml(ref)+' / '+escHtml(d.type)+' / '+escHtml(d.mode)+(d.meta.role?' / role='+escHtml(d.meta.role):'')+(d.meta.access?' / access='+escHtml(d.meta.access):'')+(d.meta.group?' / '+escHtml(d.meta.group):'')+'</small>':(noFeedback?'<small>'+(uiLang=='de'?'Nur schreiben · keine Rückmeldung':'Write only · no feedback')+'</small>':'');html+='<div class="'+cls+'"><div class="uni-entity-main"><strong>'+escHtml(d.label)+'</strong>'+meta+'</div><div id="uni_ent_val_'+m.addr+'_'+d.id+'" class="v">'+(noFeedback?'—':'-')+'</div>'+(ctrl?'<div class="uni-entity-control">'+ctrl+'</div>':'')+'</div>'});let box=document.getElementById(targetId);if(box)box.innerHTML=html}
 function universalNumberPreview(addr,id,value){set('uni_ent_val_'+addr+'_'+id,value);let r=document.getElementById('uni_ent_in_'+addr+'_'+id);if(r&&document.activeElement!==r)r.value=value}
-function universalUpdateEntity(m,d,st){let readable=universalReadable(d);if(!readable){set('uni_ent_val_'+m.addr+'_'+d.id,'—');if(d.type=='switch'&&universalAccessMode(d)==='wo'){let k=m.addr+':'+d.id;if(st&&typeof st.value_bool!=='undefined')universalWoSwitchVisual(m.addr,d.id,!!st.value_bool);else if(Object.prototype.hasOwnProperty.call(universalWoSwitchTarget,k))universalWoSwitchVisual(m.addr,d.id,!!universalWoSwitchTarget[k]);}return}let raw=universalRawValue(d,st),txt=universalEntityValue(d,st);set('uni_ent_val_'+m.addr+'_'+d.id,txt);if(d.type=='number'){let nm=universalNumberMeta(d),shown=raw!==''?raw:String(nm.min);let r=document.getElementById('uni_ent_in_'+m.addr+'_'+d.id);if(!fieldBusy(r))val(r,shown);if(raw==='')set('uni_ent_val_'+m.addr+'_'+d.id,'-')}else if(d.type=='switch'){let b=document.getElementById('uni_ent_sw_'+m.addr+'_'+d.id),on=!!(st&&st.value_bool);if(b){b.textContent=on?t('on'):t('off');b.className='switch uni-switch '+(on?'on':'off');b.dataset.next=on?'0':'1'}}else if(d.type=='select'){let sel=document.getElementById('uni_ent_sel_'+m.addr+'_'+d.id);if(sel&&raw!==''&&!fieldBusy(sel))val(sel,raw)}}
+function universalUpdateEntity(m,d,st){let readable=universalReadable(d);if(!readable){set('uni_ent_val_'+m.addr+'_'+d.id,'—');if(d.type=='switch'&&universalAccessMode(d)==='wo'){universalWoSwitchVisual(m.addr,d.id,universalWoState(m,d));let b=document.getElementById('uni_ent_sw_'+m.addr+'_'+d.id);if(b&&!m.online)b.disabled=true;}return}let raw=universalRawValue(d,st),txt=universalEntityValue(d,st);set('uni_ent_val_'+m.addr+'_'+d.id,txt);if(d.type=='number'){let nm=universalNumberMeta(d),shown=raw!==''?raw:String(nm.min);let r=document.getElementById('uni_ent_in_'+m.addr+'_'+d.id);if(!fieldBusy(r))val(r,shown);if(raw==='')set('uni_ent_val_'+m.addr+'_'+d.id,'-')}else if(d.type=='switch'){let b=document.getElementById('uni_ent_sw_'+m.addr+'_'+d.id),on=!!(st&&st.value_bool);if(b){b.textContent=on?t('on'):t('off');b.className='switch uni-switch '+(on?'on':'off');b.dataset.next=on?'0':'1'}}else if(d.type=='select'){let sel=document.getElementById('uni_ent_sel_'+m.addr+'_'+d.id);if(sel&&raw!==''&&!fieldBusy(sel))val(sel,raw)}}
 function renderUniversalEntities(m){let box=document.getElementById('uni_entities_'+m.addr);if(!box)return;let cache=universalDescriptorCache[m.addr];if((!m.universal_descriptor||!m.universal_descriptor.length)&&cache&&Number(cache.crc)===Number(m.universal_descriptor_crc))m.universal_descriptor=cache.text;else if(m.universal_descriptor&&m.universal_descriptor.length)universalDescriptorCache[m.addr]={crc:Number(m.universal_descriptor_crc),text:m.universal_descriptor};let debug=document.getElementById('uni_debug_entities_'+m.addr),desc=document.getElementById('uni_descriptor_'+m.addr),defs=universalDefsForModule(m);let sig=[m.addr,uiLang,m.universal_descriptor_crc,m.universal_descriptor_valid,defs.length,universalDefsSignature(defs)].join('|');if(box.dataset.sig!==sig){box.dataset.sig=sig;if(desc)desc.textContent=fixText(universalNormalizeDescriptorText(m.universal_descriptor||''));if(!m.universal_descriptor_valid&&!defs.length){box.innerHTML='<div class="muted">Kein Descriptor vom Modul empfangen.</div>';if(debug)debug.innerHTML='';return}if(!defs.length){box.innerHTML='<div class="muted">Descriptor wird geladen...</div>';if(debug)debug.innerHTML='';return}let mainDefs=defs.filter(d=>((d.meta.source||'').toLowerCase()=='profile'||Number(d.id)>=20||(d.meta.ui||d.meta.group||'control')=='control')).sort((a,b)=>(a.type=='number'?-1:b.type=='number'?1:0)||Number(a.meta.profile_index||a.id)-Number(b.meta.profile_index||b.id)),debugDefs=defs.filter(d=>(d.meta.ui||d.meta.group||'')=='debug');universalRenderList(m,mainDefs,'uni_entities_'+m.addr,'Community',uiLang=='de'?'Keine Bedien-Entities im Descriptor.':'No control entities in descriptor.');universalRenderList(m,debugDefs,'uni_debug_entities_'+m.addr,'Debug',uiLang=='de'?'Keine Debug-Entities.':'No debug entities.')}defs.forEach(d=>universalUpdateEntity(m,d,universalEntityState(m,d.id)))}
-function universalWoSwitchVisual(addr,id,on){let k=addr+':'+id;universalWoSwitchTarget[k]=!!on;let b=document.getElementById('uni_ent_sw_'+addr+'_'+id);if(!b)return;b.className='switch uni-switch '+(on?'on':'off');b.dataset.woState=on?'1':'0';b.textContent=on?(uiLang=='de'?'Ein':'On'):(uiLang=='de'?'Aus':'Off')}
-async function universalWoSwitchToggle(addr,id,el){let k=addr+':'+id,prev=Object.prototype.hasOwnProperty.call(universalWoSwitchTarget,k)?!!universalWoSwitchTarget[k]:!!(el&&el.dataset.woState==='1'),next=!prev;universalWoSwitchVisual(addr,id,next);let body=new URLSearchParams();body.set('addr',addr);body.set('id',id);body.set('value',next?'1':'0');try{let r=await fetch('/universal/entity',{method:'POST',body,cache:'no-store'}),txt=await r.text();if(!r.ok){universalWoSwitchVisual(addr,id,prev);alert(txt||'Entity set failed');return}universalSetMsg(addr,'Entity #'+id+(uiLang=='de'?' gesendet':' sent'),'is-ok')}catch(e){universalWoSwitchVisual(addr,id,prev);alert('Entity set failed')}}
 async function universalEntitySendValue(addr,id,value){let body=new URLSearchParams();body.set('addr',addr);body.set('id',id);body.set('value',value??'');let r=await fetch('/universal/entity',{method:'POST',body,cache:'no-store'});let txt=await r.text();if(!r.ok){alert(txt||'Entity set failed');return}universalSetMsg(addr,'Entity #'+id+(uiLang=='de'?' gesendet':' sent'),'is-ok');['uni_ent_in_','uni_ent_sel_'].forEach(p=>clearFieldDirty(document.getElementById(p+addr+'_'+id)));setTimeout(load,250)}
 async function universalEntitySend(addr,id){let inp=document.getElementById('uni_ent_in_'+addr+'_'+id),value=inp?inp.value:'';let body=new URLSearchParams();body.set('addr',addr);body.set('id',id);if(value.trim().toLowerCase().startsWith('hex:'))body.set('hex',value.trim().slice(4));else body.set('value',value);let r=await fetch('/universal/entity',{method:'POST',body,cache:'no-store'});let txt=await r.text();if(!r.ok){alert(txt||'Entity set failed');return}universalSetMsg(addr,'Entity #'+id+' gesendet','is-ok');if(inp){inp.value='';clearFieldDirty(inp)}setTimeout(load,250)}
 function universalSetMsg(addr,msg,kind=''){let e=document.getElementById('uni_msg_'+addr);if(e){e.textContent=msg||'';e.className='uni-save-state '+(kind||'')}}
@@ -5006,6 +5190,7 @@ if(d.ui_lang&&d.ui_lang!==uiLang){uiLang=d.ui_lang=='en'?'en':'de';applyLang();r
 set('master_fw',d.master_fw||'-');set('footer_fw',d.master_fw||'-');set('master_serial_number',d.master_uid||'-');set('master_ip',d.master_ip||'-');
 wifiSet(d);
 set('uptime',up(d.uptime_ms));set('datetime',d.datetime||'-');
+set('master_reset_title',uiLang==='de'?'Letzter Reset':'Last reset');set('master_reset',resetReasonText(d,uiLang==='de'));
 set('heap',kb(d.heap_free)+' / min '+kb(d.heap_min));
 set('cpu_load','CPU '+Number(d.cpu_load_pct||0)+'%');set('loop_max_dev','max '+Number(d.loop_max_ms||0)+' ms · sched '+Number(d.loop_phase_scheduler_ms||0)+' ['+String(d.scheduler_job||'-')+' '+Number(d.scheduler_job_ms||0)+'] · cmd '+Number(d.loop_phase_command_ms||0)+' · ota '+Number(d.loop_phase_ota_ms||0)+' · logic '+Number(d.loop_phase_logic_ms||0));updateMqttPerf(d.mqtt_perf,devMode);if(devMode&&d.heap_diag){let h=d.heap_diag;let lm=String(h.low_label||'-')+' ['+String(h.low_task||'-')+'/C'+Number(h.low_core===undefined?-1:h.low_core)+'] '+String(h.low_context||'');let bm=String(h.block_label||'-')+' ['+String(h.block_task||'-')+'/C'+Number(h.block_core===undefined?-1:h.block_core)+'] '+String(h.block_context||'');set('heap_diag','Block '+kb(h.largest_now)+' · intern '+kb(h.internal_now)+' · PSRAM '+kb(h.psram_now)+' · State '+kb(h.state_buffer_bytes||0)+'/'+kb(h.state_buffer_capacity||0)+' '+(h.state_buffer_psram?'PSRAM':'DRAM'));set('heap_diag_low','Heap-Low '+kb(h.low_free)+' / Block '+kb(h.low_largest)+' · PSRAM '+kb(h.low_psram)+' @ '+lm);set('heap_diag_block','Block-Low '+kb(h.block_largest)+' / Heap '+kb(h.block_free)+' · PSRAM '+kb(h.block_psram)+' @ '+bm);}else{set('heap_diag','-');set('heap_diag_low','-');set('heap_diag_block','-');}
 updateHttpPerf(d.http_perf,devMode);

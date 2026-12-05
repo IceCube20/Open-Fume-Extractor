@@ -59,6 +59,7 @@ inline bool ofe_addr_is_modbus(uint8_t addr) { return ofe_addr_in_range(addr, AD
 inline bool ofe_addr_is_module(uint8_t addr) { return ofe_addr_in_range(addr, ADDR_JBC_MIN, ADDR_MODBUS_MAX); }
 
 static const uint8_t MAX_PAYLOAD = 192;
+static const uint8_t UID_DISCOVERY_LEGACY_MARKER = 0xD6;
 
 // ModuleType numeric values are part of the RS485 wire protocol.
 // Keep the values stable. Names mirror the actual OFE module projects.
@@ -96,6 +97,7 @@ enum Command : uint8_t {
   CMD_DISCOVER_MODULES = 0x23,
   CMD_SET_ADDRESS_UID = 0x24,
   CMD_SET_LABEL = 0x25,
+  CMD_DISCOVER_UID = 0x26,
   CMD_SET_ENABLE = 0x30,
   CMD_SET_POWER = 0x31,
   CMD_SET_TARGET_RPM = 0x32,
@@ -313,6 +315,10 @@ uint64_t get_u64_le(const uint8_t* p);
 
 class Parser {
 public:
+  using LengthErrorCallback = void (*)(void*, const LengthErrorSnapshot&, const uint8_t*, size_t);
+  void setLengthErrorCallback(void* context, LengthErrorCallback callback) {
+    length_error_context_ = context; length_error_callback_ = callback;
+  }
   void reset();
   void resetStats();
   const BusStats& stats() const { return stats_; }
@@ -332,12 +338,17 @@ private:
   BusStats stats_;
   LengthErrorSnapshot last_length_error_;
   VersionErrorSnapshot last_version_error_;
+  void* length_error_context_ = nullptr;
+  LengthErrorCallback length_error_callback_ = nullptr;
 };
 
 class Link {
 public:
   using ActivityCallback = void (*)();
   explicit Link(Stream& stream) : stream_(stream) {}
+  // Physical peripherals opt in after their persistent identity is ready.
+  void enableUidDiscovery(uint64_t uid) { discovery_uid_ = uid; }
+  bool uidDiscoveryAcknowledged() const { return discovery_seen_session_ != 0; }
 
   void send(const Frame& frame);
   void sendPhysical(const Frame& frame);
@@ -359,11 +370,24 @@ public:
   const LengthErrorSnapshot& lastLengthError() const { return parser_.lastLengthError(); }
   const VersionErrorSnapshot& lastVersionError() const { return parser_.lastVersionError(); }
   const PhysicalFrameSnapshot& lastPhysicalFrame() const { return last_physical_frame_; }
+  void setLengthErrorCallback(void* context, Parser::LengthErrorCallback callback) {
+    parser_.setLengthErrorCallback(context, callback);
+  }
   void resetStats() { parser_.resetStats(); last_physical_frame_ = PhysicalFrameSnapshot(); }
 
   void setActivityCallback(ActivityCallback cb) { activity_cb_ = cb; }
 
 private:
+  bool handleUidDiscovery(Frame& frame);
+  bool uidDiscoveryResponse(const Frame& frame) const {
+    return discovery_pending_ && frame.dst == ADDR_MASTER &&
+      frame.seq == discovery_seq_ && frame.cmd == (CMD_DISCOVER_MODULES | 0x80);
+  }
+  uint64_t discovery_uid_ = 0;
+  uint32_t discovery_seen_session_ = 0, discovery_pending_session_ = 0;
+  uint32_t discovery_pending_at_ = 0;
+  uint8_t discovery_seq_ = 0;
+  bool discovery_pending_ = false;
 
   Stream& stream_;
   Parser parser_;

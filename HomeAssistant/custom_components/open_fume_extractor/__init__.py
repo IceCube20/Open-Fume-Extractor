@@ -21,7 +21,7 @@ async def async_setup_entry(hass, entry):
             ])
             domain_data["frontend_registered"] = True
         await async_register_card_resource(hass)
-    api = OfeApi(async_get_clientsession(hass), entry.data["host"], entry.data["username"], entry.data["password"])
+    api = OfeApi(async_get_clientsession(hass), entry.data["host"], entry.data["username"], entry.data["password"], entry.data.get("tls_fingerprint", ""))
     coordinator = OfeCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
     master = dr.async_get(hass).async_get_or_create(

@@ -90,7 +90,7 @@ static void mqtt_apply_command(const String& leaf, const String& value);
 static void mqtt_callback(char* topic, uint8_t* payload, unsigned int length);
 static bool mqtt_config_ready();
 static bool mqtt_ca_looks_valid();
-static void mqtt_configure_client();
+static bool mqtt_configure_client();
 static bool mqtt_connect_if_needed();
 static bool mqtt_mask_bit(uint16_t mask, uint8_t bit);
 static const char * mqtt_display_language_text(uint8_t language);

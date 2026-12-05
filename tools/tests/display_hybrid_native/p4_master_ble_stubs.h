@@ -1,6 +1,8 @@
 #pragma once
 #include "p4_ble_stubs.h"
 #include <cstdio>
+// Task registration is outside this deterministic BLE protocol test.
+namespace ofe_task_health { inline void registerCurrent() {} }
 #define BLE_GAP_EVENT_DISC 4
 #define BLE_GAP_EVENT_DISC_COMPLETE 5
 #define BLE_HS_EDONE 14

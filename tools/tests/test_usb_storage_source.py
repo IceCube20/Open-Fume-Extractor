@@ -9,6 +9,42 @@ SRC = ROOT/'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src'
 
 
 class UsbStorageSourceTests(unittest.TestCase):
+    def test_upload_batches_parser_fragments_without_full_request_allocation(self):
+        policy = (SRC/'UsbStoragePolicy.h').read_text()
+        routes = (SRC/'WebUsbStorage.inc.h').read_text()
+        helper = (SRC/'UsbUploadBatch.h').read_text()
+        self.assertIn('HTTP_UPLOAD_CHUNK_BYTES = 65536', policy)
+        self.assertIn('heap_caps_malloc(ofe_usb::TRANSFER_CHUNK_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)', routes)
+        self.assertIn('if (!web_usb_scratch)', routes)
+        self.assertIn('web_usb_batch.append(upload.buf, upload.currentSize, web_usb_write_batch)', routes)
+        self.assertIn('web_usb_batch.finish(web_usb_write_batch)', routes)
+        self.assertIn('web_usb_batch.complete()', routes)
+        self.assertIn('web_usb_parts == 1', routes)
+        self.assertNotIn('heap_caps_malloc', helper)
+        self.assertNotIn('std::vector', helper)
+        self.assertIn('MAX_FILE_BYTES - offset_ - accepted_', helper)
+        self.assertIn('HTTP_UPLOAD_CHUNK_BYTES - accepted_', helper)
+        self.assertIn('upload_chunk_limit', (SRC/'MasterUsbStorage.cpp').read_text())
+
+    def test_sd_is_an_additional_drive_with_isolated_root_and_idle_probes(self):
+        policy = (SRC/'UsbStoragePolicy.h').read_text()
+        code = (SRC/'MasterUsbStorage.cpp').read_text()
+        routes = (SRC/'WebUsbStorage.inc.h').read_text()
+        self.assertIn('MAX_DRIVES = 4', policy)
+        self.assertIn('SD_DRIVE = MAX_DRIVES', policy)
+        self.assertIn('STORAGE_DRIVES = MAX_DRIVES + 1', policy)
+        self.assertIn('selectedDrive.load() == SD_DRIVE ? "/sd" : "/usb"', code)
+        self.assertIn('ofe_usb::STORAGE_DRIVES - 1', routes)
+        poll = code[code.index('void processSdCard()'):code.index('void disconnectDrive(')]
+        self.assertLess(poll.index('if (busy()) return'), poll.index('ofe_sd::healthy()'))
+        self.assertIn('if (sdEjected) return', poll)
+        self.assertIn('? 1000 : 10000', poll)
+        self.assertIn('drives[SD_DRIVE].instance = 0', poll)
+        self.assertIn('autoSelectDrive = false', poll)
+        self.assertNotIn('vTaskDelete', code[code.index('bool initializeUsbHost()'):code.index('void quoted(')])
+        tls = (SRC/'WebTlsConfig.h').read_text()
+        self.assertIn('#define OFE_WEB_HTTPS_ENABLE 0', tls)
+
     def test_upstream_is_pinned_and_staged_without_unreviewed_edits(self):
         manifest = json.loads((SRC/'usb_msc/UPSTREAM.json').read_text())
         self.assertEqual(manifest['version'], '1.3.0')
@@ -104,7 +140,7 @@ class UsbStorageSourceTests(unittest.TestCase):
         policy = (SRC/'UsbStoragePolicy.h').read_text()
         self.assertIn('MAX_DRIVES = 4', policy)
         self.assertIn('NO_DRIVE = UINT32_MAX', policy)
-        self.assertIn('Drive drives[MAX_DRIVES]', code)
+        self.assertIn('Drive drives[STORAGE_DRIVES]', code)
         self.assertIn('std::atomic<unsigned> selectedDrive{NO_DRIVE}', code)
         self.assertIn('std::atomic<uint32_t> pendingAddresses[4]', code)
         self.assertIn('installDisconnects[MAX_DRIVES + 1]', code)
@@ -145,7 +181,8 @@ class UsbStorageSourceTests(unittest.TestCase):
         self.assertIn('strlcpy(drives[index].volumeName, label, sizeof(drives[index].volumeName))', cache)
         activate = code[code.index('void activateDrive('):code.index('void disconnectDrive(')]
         self.assertIn('cacheVolumeLabel(index, device, vfs)', activate)
-        self.assertLess(activate.index('cacheVolumeLabel('), activate.index('ready.store(true)'))
+        usb_activate = activate[activate.index('msc_host_vfs_register(device,'):]
+        self.assertLess(usb_activate.index('cacheVolumeLabel('), usb_activate.index('ready.store(true)'))
         mount = code[code.index('void mount('):code.index('void processDevices()')]
         self.assertLess(mount.index('probeVolumeLabel(slot)'), mount.index('activateDrive(slot, instance)'))
         self.assertIn('drives[index].volumeName[0]', disconnect)
@@ -242,7 +279,7 @@ class UsbStorageSourceTests(unittest.TestCase):
     def test_http_file_actions_require_explicit_drive_identity(self):
         code = (SRC/'WebUsbStorage.inc.h').read_text()
         self.assertIn('ofe_usb::matchesDrive(drive, instance)', code)
-        self.assertIn('ofe_usb::selectDrive(generation, index, instance)', code)
+        self.assertIn('ofe_usb::selectDrive(generation, index, instance, &error)', code)
         for start, end in (
             ('static void web_usb_command()', 'static void web_usb_begin()'),
             ('static void web_usb_begin()', 'static void web_usb_manage()'),
@@ -255,7 +292,7 @@ class UsbStorageSourceTests(unittest.TestCase):
 
     def test_clients_are_ready_before_first_enumeration(self):
         code = (SRC/'MasterUsbStorage.cpp').read_text()
-        worker = code[code.index('void worker(void*)'):code.index('void quoted(')]
+        worker = code[code.index('bool initializeUsbHost()'):code.index('void quoted(')]
         self.assertLess(worker.index('msc_host_install(&config)'), worker.index('xTaskCreatePinnedToCore(hostTask'))
         self.assertLess(worker.index('monitor::begin()'), worker.index('xTaskCreatePinnedToCore(hostTask'))
         self.assertIn('host.peripheral_map = 1U;', worker)
@@ -286,7 +323,7 @@ class UsbStorageSourceTests(unittest.TestCase):
 
     def test_sdk_enumeration_filter_is_explicitly_registered(self):
         code = (SRC/'MasterUsbStorage.cpp').read_text()
-        worker = code[code.index('void worker(void*)'):code.index('void quoted(')]
+        worker = code[code.index('bool initializeUsbHost()'):code.index('void quoted(')]
         self.assertIn('#if CONFIG_USB_HOST_ENABLE_ENUM_FILTER_CALLBACK', worker)
         self.assertIn('host.enum_filter_cb = allowEnumeration;', worker)
         self.assertLess(worker.index('host.enum_filter_cb ='), worker.index('usb_host_install(&host)'))

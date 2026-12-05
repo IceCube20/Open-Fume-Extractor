@@ -95,12 +95,12 @@ const out=path.join(__dirname,'build-checks/usb-storage-ui');fs.mkdirSync(out,{r
   }else if(purpose==='config'){
    await page.getByRole('button',{name:selectLabel,exact:true}).click();await page.waitForFunction(()=>window.loadedBackup===1);
    assert(!calls.includes('/config/import'));
-   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:lang==='de'?'Backup auf USB':'Backup to USB',exact:true}).click();
+   page.once('dialog',d=>d.accept());await page.getByRole('button',{name:lang==='de'?'Backup auf USB / SD':'Backup to USB / SD',exact:true}).click();
    await page.getByRole('dialog').getByRole('button',{name:lang==='de'?'Speichern':'Save',exact:true}).click();
    await page.waitForFunction(()=>!document.querySelector('.usb-tools button').disabled);
    assert(calls.includes('/usb/write/commit'));
   }else{
-   await page.getByRole('button',{name:'CSV > USB',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:lang==='de'?'Speichern':'Save',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.usb-tools button').disabled);
+   await page.getByRole('button',{name:'CSV > USB / SD',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:lang==='de'?'Speichern':'Save',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.usb-tools button').disabled);
    assert(calls.includes('/usb/write/commit'));
   }
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${lang}/${width}/${purpose} overflow`);
@@ -151,7 +151,7 @@ const out=path.join(__dirname,'build-checks/usb-storage-ui');fs.mkdirSync(out,{r
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForFunction(()=>document.querySelectorAll('#usb-host-devices li').length===1);
   assert((await page.locator('#usb-host-devices li').textContent()).includes('Hub'));
-  assert((await page.locator('#usb-status').textContent()).includes(lang==='de'&&width===390?'USB-Stick kann entfernt werden':lang==='de'?'Kein USB-Stick':'No USB stick'));
+  assert((await page.locator('#usb-status').textContent()).includes(lang==='de'&&width===390?'Laufwerk kann entfernt werden':lang==='de'?'Kein Speichermedium':'No storage medium'));
   state.diagnostics.devices=[];state.diagnostics.enumerated=1;state.diagnostics.allocated=1;state.diagnostics.configured=0;
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForFunction(()=>document.querySelectorAll('#usb-host-devices li').length===0);

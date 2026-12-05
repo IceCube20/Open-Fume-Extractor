@@ -18,10 +18,22 @@ const css=fs.readFileSync(path.join(root,'OpenFumeExtractorMaster/OpenFumeExtrac
   assert(await page.locator('#rq_export').isEnabled());
   const [download]=await Promise.all([page.waitForEvent('download'),page.click('#rq_export')]);
   const report=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(report.result,'ok');assert.equal(report.modules[0].requests,30);assert.equal(report.mode,'passive');
+  d.ofe_length_capture={sequence:5,requested:false};
+  await page.evaluate(d=>window.ofeBusQuality.feed(d),d);await page.click('#rq_start');
+  assert.equal(await page.evaluate(()=>window.ofeBusQuality.captureQuery()),'&length_after=5');
+  d.sample_ms+=500;d.modules[0].requests++;d.modules[0].responses++;d.ofe_bad_length=1;
+  d.ofe_length_capture={sequence:6,requested:true,cursor_valid:true,records:[{sequence:6,observed_ms:d.sample_ms,actual_length:8,expected_length:17,header_verified:false,header:{version:1,dst:1,src:80,seq:126,cmd:67,len:9},actual_crc_valid:false,prefix_crc_checked:false,prefix_crc_valid:false,remaining_length:0,raw_length:8,raw_truncated:false,raw_hex:'0101507E43090000'}]};
+  await page.evaluate(d=>window.ofeBusQuality.feed(d),d);await page.click('#rq_stop');
+  const [detailDownload]=await Promise.all([page.waitForEvent('download'),page.click('#rq_export')]);
+  const detail=JSON.parse(fs.readFileSync(await detailDownload.path(),'utf8'));
+  assert.equal(detail.length_errors.captured,1);assert.equal(detail.length_errors.missing,0);
+  assert.equal(detail.length_errors.records[0].raw_hex,'0101507E43090000');
+  assert.equal(detail.length_errors.records[0].header_verified,false);
+  assert.equal(await page.evaluate(()=>window.ofeBusQuality.captureQuery()),'');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`${lang}/${width} overflow`);
   await page.screenshot({path:path.join(out,`quality-${lang}-${width}.png`),fullPage:true});
   await page.click('#rq_start');await page.click('#rq_stop');assert((await page.locator('#rq_state').textContent()).includes(lang==='de'?'nicht vollständig':'inconclusive'));
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('PASS: actual C++ RS485 quality panel, DE/EN, 320/390/1051/1440, passive completion/cancel, JSON export, transport filtering and escaped names');
+ console.log('PASS: actual C++ RS485 quality panel, DE/EN, 320/390/1051/1440, passive completion/cancel, bounded LEN detail download/cursor, transport filtering and escaped names');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

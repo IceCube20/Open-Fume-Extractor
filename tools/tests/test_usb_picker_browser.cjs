@@ -75,6 +75,28 @@ const out=path.join(__dirname,'build-checks/usb-picker');fs.mkdirSync(out,{recur
   await page.waitForSelector('#uni_file_80 + .ofe-usb-action');
   await open('uni_file_80');await picker.locator('.usb-row').filter({hasText:'device.ofeprofile'}).click();await confirm.click();await picker.waitFor({state:'hidden'});assert(await page.evaluate(()=>window.changed.profile));
   await page.locator('button[onclick="universalExport(80)"] + .ofe-usb-action').click();assert.deepEqual(await page.evaluate(()=>window.exported),[80,true]);
+  // Fan/IO hardware profiles use the same protected picker, including dynamic editor toolbars.
+  await page.evaluate(()=>{
+    document.getElementById('modules').innerHTML='<div class="fanio-editor-file-actions"><button id="fanio_editor_export">Export</button><button id="fanio_editor_import_btn">Import</button></div>';
+    window.fanIoEditorExport=usb=>usb&&window.ofeUsbSave(new Blob(['hardware']),'fanio-hardware.json');
+    window.fanIoEditorImportUsb=async()=>{const f=await window.ofeUsbPick({accept:'.json',maxBytes:65536});if(f)window.fanioImported={name:f.name,text:await f.text()}};
+  });
+  await page.waitForSelector('#fanio_editor_export + .ofe-usb-action');
+  await page.locator('#fanio_editor_export + .ofe-usb-action').click();await picker.waitFor({state:'visible'});
+  await picker.locator('.usb-directory[data-directory="Backups"]').click();await confirm.click();await picker.waitFor({state:'hidden'});
+  assert.equal(write.name,'fanio-hardware.json');assert.equal(write.directory,'1');
+  await page.locator('#fanio_editor_import_btn + .ofe-usb-action').click();await picker.waitFor({state:'visible'});
+  await picker.locator('.usb-row').filter({hasText:'backup.json'}).click();await confirm.click();await picker.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>window.fanioImported);
+  assert.deepEqual(await page.evaluate(()=>window.fanioImported),{name:'backup.json',text:'test'});
+  assert.equal(await page.locator('#modules .ofe-usb-action').count(),2,'exactly one USB action per file command');
+  state.files.push({index:3,name:'oversized-hardware.json',path:'oversized-hardware.json',size:65537});
+  const readsBefore=posts.filter(p=>p.path==='/usb/command').length;
+  await page.locator('#fanio_editor_import_btn + .ofe-usb-action').click();await picker.waitFor({state:'visible'});
+  await picker.locator('.usb-row').filter({hasText:'oversized-hardware.json'}).click();
+  assert(await confirm.isDisabled(),'hardware import must reject oversized files before reading from USB');
+  assert.equal(posts.filter(p=>p.path==='/usb/command').length,readsBefore);
+  await cancel.click();await picker.waitFor({state:'hidden'});state.files.pop();
   // Cancelling is inert, restores focus, and resolves the caller.
   const before=posts.length;
   await page.evaluate(()=>{window.cancelResult='pending';void window.ofeUsbPick({accept:'.bin'}).then(f=>window.cancelResult=f);});

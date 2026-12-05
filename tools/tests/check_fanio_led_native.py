@@ -21,6 +21,19 @@ def main():
                         "/I"+str(ROOT/"tools/tests/settings_store_native/stubs"), "/I"+str(ROOT/"Module"/module/"src"),
                         str(ROOT/"tools/tests/fanio_led_native/test_config.cpp"), "/Fo"+str(out)+"/", "/Fe"+str(exe)], env=env, check=True)
         subprocess.run([str(exe)], check=True)
+        render_exe = out / (module+"-render.exe")
+        subprocess.run([str(vc/"bin/Hostx64/x64/cl.exe"), "/nologo", "/EHsc", "/std:c++17", "/utf-8", "/O2",
+                        "/I"+str(ROOT/"Module"/module/"src"),
+                        str(ROOT/"tools/tests/fanio_led_native/test_render.cpp"), "/Fo"+str(out)+"/", "/Fe"+str(render_exe)],
+                       env=env, check=True)
+        subprocess.run([str(render_exe)], check=True)
+        transport_exe = out / (module+"-transport.exe")
+        subprocess.run([str(vc/"bin/Hostx64/x64/cl.exe"), "/nologo", "/EHsc", "/std:c++17", "/utf-8", "/O2",
+                        "/I"+str(ROOT/"tools/tests/fanio_led_native/transport_stubs"),
+                        "/I"+str(ROOT/"Module"/module/"src"),
+                        str(ROOT/"tools/tests/fanio_led_native/test_transport.cpp"), "/Fo"+str(out)+"/", "/Fe"+str(transport_exe)],
+                       env=env, check=True)
+        subprocess.run([str(transport_exe)], check=True)
     scheduler = (ROOT / "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterScheduler.cpp").read_text(encoding="utf-8")
     bank = scheduler[scheduler.index("static bool universal_merge_entity_response("):scheduler.index("static int16_t universal_entity_numeric_value(")]
     (out / "generated_bank.inc.h").write_text(bank, encoding="utf-8")

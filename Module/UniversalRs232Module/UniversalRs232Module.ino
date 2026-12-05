@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "src/LocalBusDiagnostics.h"
+#include "src/ProfileCommandTargets.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <Preferences.h>
@@ -66,7 +67,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 78
+#define OFE_MODULE_FW_PATCH 83
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -90,6 +91,8 @@ static ofe_local_diag::State local_diagnostics;
 
 static HardwareSerial RS485(1);
 static HardwareSerial LOCAL(2);
+#include "src/OfeLocalUartTx.h"
+static OfeLocalUartTx<33> local_tx(UART_NUM_2);
 static Link bus(RS485);
 static OfeRs485Task rs485_worker;
 static Preferences prefs;
@@ -116,6 +119,7 @@ static uint8_t binary_start_len = 0;
 static uint32_t local_baud = LOCAL_BAUD;
 static uint32_t local_serial_config = LOCAL_SERIAL_CONFIG;
 static bool fw_update_active = false;
+static uint32_t fw_update_size = 0;
 static uint32_t fw_update_offset = 0;
 #ifndef FW_UPDATE_WRITE_BUFFER_SIZE
 #define FW_UPDATE_WRITE_BUFFER_SIZE 1024
@@ -469,6 +473,7 @@ static bool parse_hex_sequence(const char* text, uint8_t* out, uint8_t max_len, 
       continue;
     }
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+    if (!p[0] || !p[1]) return false;
     const int hi = hex_nibble((uint8_t)p[0]);
     const int lo = hex_nibble((uint8_t)p[1]);
     if (hi < 0 || lo < 0) return false;
@@ -532,6 +537,7 @@ static bool binary_build_template(const char* text, int32_t value, uint8_t* out,
       continue;
     }
     if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
+    if (!p[0] || !p[1]) return false;
     const int hi = hex_nibble((uint8_t)p[0]);
     const int lo = hex_nibble((uint8_t)p[1]);
     if (hi < 0 || lo < 0 || out_len >= max_len) return false;
@@ -1064,7 +1070,9 @@ static void restart_local_uart() {
   for (uint8_t i = 0; i < profile_entity_count; ++i) profile_entities[i].response_pending = false;
   LOCAL.end();
   delay(10);
+  LOCAL.setTxBufferSize(512);
   LOCAL.begin(local_baud, local_serial_config, LOCAL_RX_PIN, LOCAL_TX_PIN);
+  local_tx.reset();
 }
 
 static uint64_t module_uid() {
@@ -1121,7 +1129,7 @@ static void record_loop_time(uint32_t busy_us) {
 }
 
 static void fw_update_abort_local() {
-  if (fw_update_active) Update.abort();
+  if (fw_update_active || Update.isRunning()) Update.abort();
   fw_update_active = false;
 }
 
@@ -1130,9 +1138,8 @@ static void fw_update_touch() {
 }
 
 static void fw_update_check_timeout() {
-  if (fw_update_active && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
-    Update.abort();
-    fw_update_active = false;
+  if ((fw_update_active || Update.isRunning()) && (uint32_t)(millis() - fw_update_last_ms) > FW_UPDATE_TIMEOUT_MS) {
+    fw_update_abort_local();
   }
 }
 
@@ -1168,35 +1175,39 @@ static void trace_log(uint8_t dir, uint8_t meta1, uint8_t meta2, const uint8_t* 
   else ++trace_dropped;
 }
 
-static void local_send_raw(const uint8_t* data, uint8_t len) {
-  if (!data || !len) return;
-  LOCAL.write(data, len);
-  LOCAL.flush();
+static bool local_send_raw(const uint8_t* data, uint8_t len) {
+  if (!local_tx.submit(data, len)) return false;
   ++local_tx_count;
   last_local_tx_ms = millis();
   bytes_preview(data, len, last_local_tx_text, sizeof(last_local_tx_text));
   trace_log(2, 0x52, 0, data, len);
+  return true;
 }
 
-static void local_send_line(const uint8_t* data, uint8_t len) {
+static bool local_send_line(const uint8_t* data, uint8_t len) {
   uint8_t end_len = 0;
   const char* end = line_end_bytes(end_len);
-  uint8_t tx_buf[96];
-  uint8_t n = 0;
-  for (uint8_t i = 0; data && i < len && n < sizeof(tx_buf); ++i) tx_buf[n++] = data[i];
-  if (!append_active_checksum(tx_buf, n, (uint8_t)(sizeof(tx_buf) - end_len))) return;
-  if (!n && !end_len) return;
-  if (n) LOCAL.write(tx_buf, n);
-  if (end_len) LOCAL.write((const uint8_t*)end, end_len);
-  LOCAL.flush();
+  uint8_t tx_buf[98];
+  if ((!data && len) || len > 96U || len > sizeof(tx_buf) - end_len) return false;
+  uint8_t n = len;
+  if (len) memcpy(tx_buf, data, len);
+  if (!append_active_checksum(tx_buf, n, (uint8_t)(sizeof(tx_buf) - end_len))) return false;
+  if (!n && !end_len) return false;
+  if (end_len) memcpy(tx_buf + n, end, end_len);
+  n += end_len;
+  if (!local_tx.submit(tx_buf, n)) return false;
   ++local_tx_count;
   uint8_t trace_buf[32];
   uint8_t tn = 0;
   for (uint8_t i = 0; i < n && tn < sizeof(trace_buf); ++i) trace_buf[tn++] = tx_buf[i];
-  for (uint8_t i = 0; i < end_len && tn < sizeof(trace_buf); ++i) trace_buf[tn++] = (uint8_t)end[i];
   last_local_tx_ms = millis();
   bytes_preview(trace_buf, tn, last_local_tx_text, sizeof(last_local_tx_text));
   trace_log(2, 0x4C, (uint8_t)active_checksum_type(), trace_buf, tn);
+  return true;
+}
+
+static void local_tx_service() {
+  if (local_tx.poll(millis(), local_baud)) last_local_tx_ms = millis();
 }
 
 static uint16_t local_rx_idle_gap_ms() {
@@ -1348,16 +1359,27 @@ static void handle_fw_begin(const Frame& req) {
     return;
   }
   const uint32_t size = get_u32_le(req.payload);
-  if (fw_update_active && fw_update_offset == 0) {
+  if (fw_update_active && fw_update_offset == 0 && fw_update_size == size) {
     fw_update_touch();
     send_status_response(req, STATUS_OK);
     return;
   }
-  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
-    fw_update_active = false;
+  // A restart after data requires an explicit abort; retain the owned session.
+  if (fw_update_active || Update.isRunning()) {
     send_status_response(req, STATUS_BUSY);
     return;
   }
+  const uint32_t drain_started_ms = millis();
+  while (local_tx.busy() && uint32_t(millis() - drain_started_ms) < 2000UL) {
+    local_tx_service();
+    delay(1);
+  }
+  if (local_tx.busy() || !local_tx.healthy()) { send_status_response(req, STATUS_BUSY); return; }
+  if (!Update.begin(size ? size : UPDATE_SIZE_UNKNOWN)) {
+    send_status_response(req, STATUS_BUSY);
+    return;
+  }
+  fw_update_size = size;
   fw_update_active = true;
   fw_update_offset = 0;
   fw_update_buffer_reset();
@@ -1654,6 +1676,25 @@ static bool append_profile_entity_value(uint8_t* p, uint8_t& o, const ProfileEnt
   return append_entity_u32_safe(p, o, e.id, (uint32_t)e.value, age);
 }
 
+static bool append_profile_command_targets(uint8_t* p, uint8_t& o) {
+  if (!can_append_entity(o, 8)) return false;
+  uint32_t known = 0, on = 0;
+  for (uint8_t i = 0; i < profile_entity_count; ++i) {
+    const ProfileEntity& e = profile_entities[i];
+    if (!e.used || profile_entity_readable(e) || !profile_entity_writable(e) ||
+        !str_eq_ci(e.type, "switch") || !e.command_shadow_valid) continue;
+    const uint32_t bit = ofe_profile_targets::entityMask(e.id);
+    known |= bit;
+    if (e.bool_value) on |= bit;
+  }
+  p[o++] = ofe_profile_targets::BANK_ENTITY;
+  p[o++] = 8;
+  put_u16_le(p + o, 0); o += 2;
+  put_u32_le(p + o, known); o += 4;
+  put_u32_le(p + o, on); o += 4;
+  return true;
+}
+
 static void handle_entity_get(const Frame& req) {
   const uint8_t wanted = req.len ? req.payload[0] : 0;
   Frame resp;
@@ -1665,6 +1706,10 @@ static void handle_entity_get(const Frame& req) {
   resp.payload[o++] = STATUS_OK;
   const uint8_t count_pos = o++;
   uint8_t count = 0;
+
+  // Send command targets first so a full readback frame cannot starve them.
+  if ((!wanted || wanted == ofe_profile_targets::BANK_ENTITY) &&
+      append_profile_command_targets(resp.payload, o)) ++count;
 
   for (uint8_t i = 0; i < profile_entity_count; ++i) {
     ProfileEntity& e = profile_entities[i];
@@ -1708,6 +1753,7 @@ static void handle_entity_set(const Frame& req) {
   }
   ProfileEntity* pe = profile_find_entity(id);
   if (pe) {
+    if (!local_tx.canSubmit()) { send_status_response(req, STATUS_BUSY); return; }
     if (!profile_send_entity(*pe, req.payload + 2, n)) {
       send_status_response(req, STATUS_NOT_SUPPORTED);
       return;
@@ -1716,13 +1762,11 @@ static void handle_entity_set(const Frame& req) {
     return;
   }
   if (id == 10) {
-    local_send_raw(req.payload + 2, n);
-    send_status_response(req, STATUS_OK);
+    send_status_response(req, local_send_raw(req.payload + 2, n) ? STATUS_OK : STATUS_BUSY);
     return;
   }
   if (id == 11) {
-    local_send_line(req.payload + 2, n);
-    send_status_response(req, STATUS_OK);
+    send_status_response(req, local_send_line(req.payload + 2, n) ? STATUS_OK : STATUS_BUSY);
     return;
   }
   if (id == 12) {
@@ -1795,6 +1839,7 @@ static void send_join_announce() {
 }
 
 static void poll_join_announce() {
+  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
   if (!join_announce_left) return;
   if ((int32_t)(millis() - next_join_announce_ms) < 0) return;
   send_join_announce();
@@ -2560,13 +2605,24 @@ static void normalize_weller_command(String& cmd, const ProfileEntity& e, int32_
 }
 
 static bool profile_send_entity(ProfileEntity& e, const uint8_t* data, uint8_t len) {
-  if (!profile_entity_writable(e)) return false;
+  if (!profile_entity_writable(e) || !local_tx.canSubmit()) return false;
   const bool preserve_actual = profile_entity_readable(e);  // RW: command is not readback
   const bool old_bool_value = e.bool_value;
   const int32_t old_value = e.value;
   const uint32_t old_update_ms = e.last_update_ms;
   char old_text_value[sizeof(e.text_value)];
   memcpy(old_text_value, e.text_value, sizeof(old_text_value));
+  const uint32_t old_repeat_ms = e.last_repeat_ms;
+  const uint32_t old_pause_ms = profile_poll_pause_until_ms;
+  const uint32_t old_poll_ms = e.last_poll_ms;
+  const uint8_t old_readback = profile_readback_entity_id;
+  auto reject = [&]() {
+    e.bool_value = old_bool_value; e.value = old_value; e.last_update_ms = old_update_ms;
+    memcpy(e.text_value, old_text_value, sizeof(old_text_value));
+    e.last_repeat_ms = old_repeat_ms; e.last_poll_ms = old_poll_ms;
+    profile_poll_pause_until_ms = old_pause_ms; profile_readback_entity_id = old_readback;
+    return false;
+  };
   char input[34];
   uint8_t n = len;
   if (n >= sizeof(input)) n = sizeof(input) - 1;
@@ -2613,7 +2669,7 @@ static bool profile_send_entity(ProfileEntity& e, const uint8_t* data, uint8_t l
   } else {
     return false;
   }
-  if (!cmd.length()) return false;
+  if (!cmd.length()) return reject();
   const uint32_t write_ms = millis();
   e.last_update_ms = write_ms;
   e.last_repeat_ms = write_ms;
@@ -2632,10 +2688,10 @@ static bool profile_send_entity(ProfileEntity& e, const uint8_t* data, uint8_t l
   }
   if (is_binary_protocol()) {
     uint8_t binary_cmd[96]; uint8_t binary_len = 0;
-    if (!binary_build_template(cmd.c_str(), command_value_num, binary_cmd, sizeof(binary_cmd), binary_len)) return false;
-    local_send_line(binary_cmd, binary_len);
+    if (!binary_build_template(cmd.c_str(), command_value_num, binary_cmd, sizeof(binary_cmd), binary_len)) return reject();
+    if (!local_send_line(binary_cmd, binary_len)) return reject();
   } else {
-    local_send_line((const uint8_t*)cmd.c_str(), (uint8_t)cmd.length());
+    if (!local_send_line((const uint8_t*)cmd.c_str(), (uint8_t)cmd.length())) return reject();
   }
   if (!preserve_actual && !str_eq_ci(e.type, "button")) {
     // WO: the local device has no readback path, so the last successfully
@@ -2737,6 +2793,7 @@ static uint16_t profile_output_power_permille(bool enabled) {
 }
 
 static bool local_device_online_now(uint32_t now) {
+  if (!local_tx.healthy()) return false;
   return last_local_rx_ms && (uint32_t)(now - last_local_rx_ms) <= 15000UL;
 }
 
@@ -2750,6 +2807,7 @@ static void update_local_fault_state(uint32_t now) {
 }
 
 static void output_off() {
+  local_tx.dropWaiting();
   static const uint8_t off_payload[] = {'0'};
   for (uint8_t i = 0; i < profile_entity_count; ++i) {
     ProfileEntity& e = profile_entities[i];
@@ -2768,6 +2826,7 @@ static void check_output_failsafe() {
   if (!output_failsafe_active) output_off();
 }
 static void profile_repeat_tick() {
+  if (local_tx.busy()) return;
   if (!profile_entity_count) return;
   const uint32_t now = millis();
   if (profile_poll_pause_until_ms && (int32_t)(now - profile_poll_pause_until_ms) < 0) return;
@@ -2791,9 +2850,9 @@ static void profile_repeat_tick() {
       uint8_t binary_cmd[96]; uint8_t binary_len = 0;
       const int32_t repeat_value = repeat_on ? e.value_on : e.value_off;
       if (!binary_build_template(cmd.c_str(), repeat_value, binary_cmd, sizeof(binary_cmd), binary_len)) continue;
-      local_send_line(binary_cmd, binary_len);
+      if (!local_send_line(binary_cmd, binary_len)) continue;
     } else {
-      local_send_line((const uint8_t*)cmd.c_str(), (uint8_t)cmd.length());
+      if (!local_send_line((const uint8_t*)cmd.c_str(), (uint8_t)cmd.length())) continue;
     }
     profile_poll_pause_until_ms = now + 80UL;
     break;
@@ -2806,11 +2865,12 @@ static uint32_t local_response_timeout_ms() {
 }
 
 static void profile_send_poll(ProfileEntity& e, uint32_t now) {
+  if (local_tx.busy()) return;
   if (is_binary_protocol()) {
     uint8_t binary_poll[96]; uint8_t binary_len = 0;
     if (!binary_build_template(e.poll, 0, binary_poll, sizeof(binary_poll), binary_len)) return;
-    local_send_line(binary_poll, binary_len);
-  } else local_send_line((const uint8_t*)e.poll, (uint8_t)strlen(e.poll));
+    if (!local_send_line(binary_poll, binary_len)) return;
+  } else if (!local_send_line((const uint8_t*)e.poll, (uint8_t)strlen(e.poll))) return;
   // Repeated polls must not postpone a response deadline indefinitely.
   if (e.match[0] && !e.response_pending) {e.response_started_ms = now; e.response_pending = true;}
 }
@@ -2825,6 +2885,7 @@ static void profile_poll_tick() {
       local_diagnostics.timeout.fail(now);
     }
   }
+  if (local_tx.busy()) return;
   if (profile_poll_pause_until_ms && (int32_t)(now - profile_poll_pause_until_ms) < 0) return;
   if ((uint32_t)(now - last_profile_poll_ms) < 80UL) return;
   last_profile_poll_ms = now;
@@ -3014,6 +3075,16 @@ static void handle_frame(const Frame& req) {
   if (req.dst == ADDR_FACTORY && req.cmd != CMD_SET_ADDRESS_UID) return;
   last_master_ms = millis();
 
+  if (local_tx.busy() && (req.cmd == CMD_SAVE_CONFIG || req.cmd == CMD_PROFILE_BEGIN ||
+      req.cmd == CMD_PROFILE_CHUNK || req.cmd == CMD_PROFILE_END)) {
+    send_status_response(req, STATUS_BUSY);
+    return;
+  }
+  if ((fw_update_active || Update.isRunning()) && (req.cmd == CMD_ENTITY_SET || req.cmd == CMD_SAVE_CONFIG ||
+      req.cmd == CMD_PROFILE_BEGIN || req.cmd == CMD_PROFILE_CHUNK || req.cmd == CMD_PROFILE_END)) {
+    send_status_response(req, STATUS_BUSY); return;
+  }
+
   if (ofe_handle_power_save_command(req, bus, module_addr, ofe_status_leds, false,
                                     module_eco_mode, module_light_sleep_armed)) return;
 
@@ -3134,6 +3205,7 @@ static void rs485_housekeeping() {
 }
 
 void setup() {
+  bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([]() { ofe_status_leds.pulseBusActivity(); });
@@ -3152,7 +3224,9 @@ void setup() {
     String pt = prefs.getString("profile_text", "");
     if (pt.length()) apply_profile_text(pt, false);
   }
+  LOCAL.setTxBufferSize(512);
   LOCAL.begin(local_baud, local_serial_config, LOCAL_RX_PIN, LOCAL_TX_PIN);
+  local_tx.reset();
   next_join_announce_ms = millis() + join_delay_ms(0);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
   // Failed task creation automatically falls back to the original Arduino loop.
@@ -3177,6 +3251,7 @@ void loop() {
   if (!rs485_worker.active()) { poll_rs485(); rs485_housekeeping(); }
   {
     OfeRs485Task::StateGuard guard(rs485_worker);
+    local_tx_service();
     if (!fw_update_active) {
       localBusPoll();
       profile_poll_tick();

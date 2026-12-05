@@ -1,11 +1,28 @@
 # Dokumentation
 
-Benutzerhandbuch fuer MCU 2.1.52RC und die zugehoerigen Modul-Firmwares.
+Benutzerhandbuch fuer MCU 2.1.76RC und die zugehoerigen Modul-Firmwares.
 Die deutschen Einstiegsanleitungen enthalten Einrichtung, Bedienung und Updates;
 die vertiefenden Funktionsreferenzen sind teilweise auf Englisch.
 
 | Dokument | Inhalt |
 |---|---|
+| [Release 2.1.76RC / Release Notes](RELEASE-2.1.76RC.md) | Aktueller Stand, Migration und bekannte Grenzen auf Deutsch und Englisch |
+| [UID-Erkennung / UID Discovery](UID-Discovery-2.1.74RC.md) | Seriennummernsuche, begrenzte Kollisionsaufloesung und Kompatibilitaet mit alten Modulen |
+| [Diagnose und Energiesparen / Diagnostics and Eco](MCU-Diagnostics-Eco-2.1.76RC.md) | Lebensdauer der Modulzaehler, OTA-Wiederanlauf und Hintergrundscans ohne Eco-Aufwecken |
+| [MQTT-TLS-Speicherzugriff (English)](MCU-MQTT-TLS-Ownership-2.1.72RC.md) | MQTT-Task besitzt den TLS-Client; Webabfragen lesen nur den zwischengespeicherten Status |
+| [LEN-Aufzeichnung (English)](MCU-RS485-Length-Capture-2.1.73RC.md) | Begrenzter Mitschnitt fehlerhafter Frame-Laengen ohne Aufweichen der Parserpruefung |
+| [MCU-Absturzdiagnose (English)](MCU-Crash-Diagnostics-2.1.69RC.md) | Separater Testbuild fuer Task-Stackreserven, sichere Kennungen und Heap-Integritaet; normal ausgeschaltet |
+| [MQTT-Stackkorrektur (English)](MCU-MQTT-Stack-2.1.70RC.md) | MQTT-Stackfehler im Hardwarelog; JSON-Scratch in wiederverwendbarem PSRAM statt auf dem Taskstack |
+| [USB-/SD-Geschwindigkeit (English)](USB-SD-Rate-2.1.68RC.md) | Gemessene Uebertragungsrate und vergleichbare Hardware-Messungen |
+| [USB-/SD-Transfers (English)](USB-SD-Transfers-2.1.67RC.md) | Gebuendelte Uploads, groessere HTTP-Bloecke und sichere Rueckmeldungen beim Laufwerkswechsel |
+| [USB / SD auf P4 (English)](SD-Storage-2.1.66RC.md) | SD-Karte als eigenes Laufwerk, Boardpins, sichere Auswahl und Hardware-Abnahme; HTTPS bleibt standardmaessig aus |
+| [HTTPS-Transferreparatur (English)](MCU-HTTPS-2.1.65RC.md) | HTTP-Buildschalter, TLS-Speicherpolitik, parallele Browserabfragen und Transfer-Abnahmetests |
+| [HTTPS-Statusabfragen vervollstaendigt (English)](MCU-HTTPS-2.1.64RC.md) | Logikuebersicht mit mehreren Definitionen, Deskriptoren und paralleler HA-Client im Regressionstest |
+| [HTTPS-Browserabfragen (English)](MCU-HTTPS-2.1.63RC.md) | Koordinierte JSON-Abfragen, Browser-Verbindungswiederverwendung und noch ausstehender P4-CPU-Vergleich |
+| [HTTPS-Startkorrektur (English)](MCU-HTTPS-2.1.62RC.md) | Korrigierte SDK-Abfrage fuer Session-Tickets, verschluesselter Start und USB-Wiederherstellung |
+| [Persistentes HTTPS (English, Test zurueckgezogen)](MCU-HTTPS-2.1.61RC.md) | ESP-IDF-Server, wiederverwendete Verbindungen, HTTPS-CPU-Diagnose und Vergleichstest |
+| [Optionales HTTPS und MQTT TLS (English)](MCU-HTTPS-2.1.60RC.md) | Buildschalter, private IPs, Zertifikatsvertrauen, HA-Pinning und Testgrenzen |
+| [Security, Heap und Bus (English)](Security-Heap-Bus-2.1.59RC.md) | 2.1.59RC: Speichergrenzen, weniger Allokationen, CSRF, Bustests und HTTPS-Abwaegung |
 | [Inbetriebnahme](Inbetriebnahme.md) | Aufbau, Erstflash, Einlernen und Abnahmetest |
 | [Bedienung und Diagnose](Bedienung-Diagnose.md) | Statusseite, Alarme, LEDs, MQTT und Busdiagnose |
 | [Hardware und Pinbelegung](Hardware-Pinbelegung.md) | GPIOs, Bus, Displays und Mechanik |
@@ -19,6 +36,7 @@ die vertiefenden Funktionsreferenzen sind teilweise auf Englisch.
 | [MCU-P4-PoE V3 (English)](MCU-P4-PoE-V3.md) | Hardwareprofil, Revisionen und Build |
 | [Release 2.1.52RC (English)](RELEASE-2.1.52RC.md) | Aenderungen, Migration und Freigabehinweise |
 | [Universal-/Modbus-Builder](Universal-Modbus-Builder.md) | Profilformat, Entities, Rollen und Testablauf |
+| [WO-Befehlszustaende (English)](Write-Only-Command-Targets.md) | Sollzustand statt falschem Aus nach Neuladen; MCU 2.1.54 und Modulanforderungen |
 | [Display Hybrid](Display-Hybrid.md) | RS485/WLAN/Bluetooth-Kopplung und Displayupdates |
 | [Bluetooth Display Setup (English)](Display-Bluetooth-Pairing.md) | Direct Master/display setup and forgetting a pairing |
 

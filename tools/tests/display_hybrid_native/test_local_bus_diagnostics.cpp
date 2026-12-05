@@ -19,7 +19,8 @@ static unsigned sends=0;
 static uint32_t millis() {return now_ms;}
 static bool is_binary_protocol() {return binary;}
 static bool binary_build_template(const char*,int,uint8_t*,unsigned,uint8_t& len) {len=3;return build_ok;}
-static void local_send_line(const uint8_t*,uint8_t) {++sends;}
+static bool local_send_line(const uint8_t*,uint8_t) {++sends;return true;}
+struct IdleTx {bool busy()const{return false;}} local_tx;
 static bool profile_entity_readable(const ProfileEntity& e) {return e.readable;}
 static ProfileEntity* profile_find_entity(uint8_t id) {return id==20?profile_entities:nullptr;}
 #include "universal_poll.inc.h"

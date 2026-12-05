@@ -1,9 +1,13 @@
 #pragma once
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 #include "UsbStoragePolicy.h"
+#include "UsbUploadBatch.h"
 #include "WebUsbStorageUi.h"
-static bool web_usb_chunk_ok = false;
-static size_t web_usb_chunk_bytes = 0;
+#include <esp_heap_caps.h>
+static ofe_usb::UploadBatch web_usb_batch;
+static uint8_t* web_usb_scratch = nullptr;
+static unsigned web_usb_parts = 0;
+static uint32_t web_usb_upload_token = 0;
 static bool web_usb_available() {
   return !master_update_active && !module_update_addr && !scheduler.firmwareUpdateActive() &&
          !master_update_restart_due_ms.load() && !hosted_c6().busy();
@@ -13,14 +17,19 @@ static void web_usb_reply(bool ok) {
 }
 static bool web_usb_drive_matches() {
   uint32_t drive = 0, instance = 0;
-  return web_c6_number("drive", ofe_usb::MAX_DRIVES - 1, drive) &&
+  return web_c6_number("drive", ofe_usb::STORAGE_DRIVES - 1, drive) &&
     web_c6_number("drive_instance", UINT32_MAX, instance) && ofe_usb::matchesDrive(drive, instance);
 }
 static void web_usb_select_drive() {
   uint32_t generation = 0, index = 0, instance = 0;
   const bool valid = web_c6_number("generation", UINT32_MAX, generation) &&
-    web_c6_number("index", ofe_usb::MAX_DRIVES - 1, index) && web_c6_number("instance", UINT32_MAX, instance);
-  web_usb_reply(web_usb_available() && valid && ofe_usb::selectDrive(generation, index, instance));
+    web_c6_number("index", ofe_usb::STORAGE_DRIVES - 1, index) && web_c6_number("instance", UINT32_MAX, instance);
+  const char* error = nullptr;
+  if (!web_usb_available()) error = "UPDATE_BUSY";
+  else if (!valid) error = "INVALID_SELECTION";
+  else ofe_usb::selectDrive(generation, index, instance, &error);
+  if (!error) web_usb_reply(true);
+  else web.send(409, "application/json", String("{\"ok\":false,\"code\":\"") + error + "\",\"error\":\"Drive selection rejected\"}");
 }
 static void web_usb_command() {
   uint32_t generation = 0, index = 0;
@@ -47,26 +56,43 @@ static void web_usb_manage() {
   if (!operation) { web_usb_reply(false); return; }
   web.send(200, "application/json", String("{\"ok\":true,\"operation\":") + operation + '}');
 }
+static bool web_usb_write_batch(uint32_t token, size_t offset, const uint8_t* data, size_t bytes) {
+  return web_usb_available() && ofe_usb::receiveChunk(token, offset, data, bytes);
+}
 static void web_usb_upload() {
   HTTPUpload& upload = web.upload();
   uint32_t token = 0, offset = 0;
   if (upload.status == UPLOAD_FILE_START) {
-    web_usb_chunk_bytes = 0;
-    web_usb_chunk_ok = web_usb_available() && web_c6_number("token", UINT32_MAX, token) &&
-      web_c6_number("offset", ofe_usb::MAX_FILE_BYTES, offset);
-  } else if (upload.status == UPLOAD_FILE_WRITE && web_usb_chunk_ok) {
-    web_usb_chunk_ok = web_usb_available() && web_c6_number("token", UINT32_MAX, token) &&
-      web_c6_number("offset", ofe_usb::MAX_FILE_BYTES, offset) &&
-      upload.currentSize <= 8192 - web_usb_chunk_bytes &&
-      ofe_usb::receiveChunk(token, size_t(offset) + web_usb_chunk_bytes, upload.buf, upload.currentSize);
-    web_usb_chunk_bytes += upload.currentSize;
-  } else if (upload.status == UPLOAD_FILE_ABORTED) web_usb_chunk_ok = false;
+    // One lifetime PSRAM allocation, shared only by the serialized HTTP task.
+    if (!web_usb_scratch)
+      web_usb_scratch = static_cast<uint8_t*>(heap_caps_malloc(ofe_usb::TRANSFER_CHUNK_BYTES, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (web_usb_parts) { web_usb_parts = 2; web_usb_batch.abort(); return; }
+    web_usb_parts = 1;
+    web_usb_upload_token = 0;
+    if (!web_usb_available() || !web_c6_number("token", UINT32_MAX, token) ||
+        !web_c6_number("offset", ofe_usb::MAX_FILE_BYTES, offset)) web_usb_batch.abort();
+    else if (web_usb_batch.begin(web_usb_scratch, ofe_usb::TRANSFER_CHUNK_BYTES, token, offset)) web_usb_upload_token = token;
+  } else if (upload.status == UPLOAD_FILE_WRITE) {
+    web_usb_batch.append(upload.buf, upload.currentSize, web_usb_write_batch);
+  } else if (upload.status == UPLOAD_FILE_END) {
+    web_usb_batch.finish(web_usb_write_batch);
+  } else if (upload.status == UPLOAD_FILE_ABORTED) {
+    // A disconnected browser cannot send its normal finally/release request.
+    if (web_usb_upload_token) ofe_usb::release(web_usb_upload_token);
+    web_usb_upload_token = 0;
+    web_usb_batch.abort(); web_usb_parts = 0;
+  }
+}
+static void web_usb_finish_upload() {
+  const bool ok = web_usb_parts == 1 && web_usb_batch.complete();
+  web_usb_parts = 0; web_usb_upload_token = 0; web_usb_batch.abort();
+  web_usb_reply(ok);
 }
 static void web_usb_routes() {
   web.on("/usb", HTTP_GET, [](){
     if (web_require_auth()) {
     String html;
-    web_shell_begin(html, "USB", web_text("Dateiverwaltung", "File management"), "usb");
+    web_shell_begin(html, "USB / SD", web_text("Dateiverwaltung", "File management"), "usb");
     html += F("<section class='panel' id='usb-storage' data-usb-purpose='browser'></section>");
     web_shell_end(html);
     web.send(200, "text/html; charset=utf-8", html);
@@ -78,7 +104,7 @@ static void web_usb_routes() {
   web.on("/usb/drive", HTTP_POST, [](){ if (web_require_auth()) web_usb_select_drive(); });
   web.on("/usb/manage", HTTP_POST, [](){ if (web_require_auth()) web_usb_manage(); });
   web.on("/usb/write/begin", HTTP_POST, [](){ if (web_require_auth()) web_usb_begin(); });
-  web.on("/usb/write/chunk", HTTP_POST, [](){ if (web_require_auth()) { const bool ok = web_usb_chunk_ok && web_usb_chunk_bytes; web_usb_chunk_ok = false; web_usb_reply(ok); } },
+  web.on("/usb/write/chunk", HTTP_POST, [](){ if (web_require_auth()) web_usb_finish_upload(); },
     [](){ if (web_require_auth()) web_usb_upload(); });
   web.on("/usb/write/commit", HTTP_POST, [](){ if (web_require_auth()) { uint32_t t = 0; web_usb_reply(web_usb_available() && web_c6_number("token", UINT32_MAX, t) && ofe_usb::receiveCommit(t)); } });
   web.on("/usb/release", HTTP_POST, [](){ if (web_require_auth()) { uint32_t t = 0; web_usb_reply(web_c6_number("token", UINT32_MAX, t) && ofe_usb::release(t)); } });

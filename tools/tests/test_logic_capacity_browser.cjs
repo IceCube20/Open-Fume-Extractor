@@ -28,6 +28,14 @@ const out=path.join(__dirname,'build-checks/logic-capacity');fs.mkdirSync(out,{r
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
    });
    await page.goto('http://ofe.test/');await page.waitForFunction(()=>logicLimits.nodes===64&&['Geladen','Loaded'].includes(document.getElementById('logic_msg').textContent));
+   await page.evaluate(()=>{
+    for(const type of ['toggle','sr']){
+     graph.nodes=[{...nodeDefaults('input'),id:'i',value:true},{...nodeDefaults(type),id:'s'}, {...nodeDefaults('ton'),id:'t',delay:1000},{...nodeDefaults('pulse'),id:'r'}];
+     graph.links=[{from:'i',to:'t',port:0},{from:'t',to:'r',port:0},{from:'r',to:'s',port:0}];
+     for(let i=0;i<6;++i){lastTick=performance.now()-500;evalGraph()}
+     if(!graph.nodes[1].mem)throw Error('TON -> late R_TRIG did not set '+type);
+    }
+   });
    await page.evaluate(lang=>{document.getElementById('lang_sel').value=lang;applyLogicLang();graph.nodes=Array.from({length:63},(_,i)=>({...nodeDefaults('and'),id:'n'+i,x:80+(i%8)*220,y:80+Math.floor(i/8)*170}));graph.links=[];renderLogicCapacity()},lang);
    if(width<=1200)await page.click('[data-logic-tab=blocks]');
    await page.locator(".logic-palette button[onclick=\"addNode('and')\"]").click();

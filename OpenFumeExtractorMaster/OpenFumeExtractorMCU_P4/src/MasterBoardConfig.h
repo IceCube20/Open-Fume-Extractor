@@ -28,6 +28,8 @@
 #define OFE_STATUS_LED_PIN 4
 #endif
 constexpr bool master_p4_reserved_pin(int pin) {
+  // SD socket data/clock/command and its active-low power switch on both carriers.
+  if (pin >= 39 && pin <= 45) return true;
 #if defined(OFE_MASTER_P4_WAVESHARE_POE)
   // C6 IO2, codec and SD socket are also wired on the PoE carrier.
   if (pin == 6 || (pin >= 7 && pin <= 13) || (pin >= 39 && pin <= 45)) return true;

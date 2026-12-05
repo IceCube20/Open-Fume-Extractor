@@ -12,6 +12,8 @@ struct DisplayUniversalControlPending;
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "src/OfeDisplayGuiTask.h"
+#include "src/OfeDisplayEventMailbox.h"
+#include "src/OfeDisplayDetailExchange.h"
 #include "src/OfeDisplayUpdateExit.h"
 #include "src/OfeSmallDisplayProfile.h"
 #include <Preferences.h>
@@ -67,6 +69,11 @@ LV_FONT_DECLARE(openfume_montserrat_28_de);
 #define UI_FONT_28 (&openfume_montserrat_28_de)
 #define UI_FONT_DEFAULT UI_FONT_14
 using namespace jbc_rs485;
+
+// Explicit early prototypes: included handlers cannot use Arduino's auto-prototypes.
+// Keep packet buffers out of the dispatcher's cumulative inlined stack frame.
+static void send_status_response(const Frame& req, Status s) __attribute__((noinline));
+static void send_display_settings_response(const Frame& req, Status s) __attribute__((noinline));
 
 static String module_summary_addr_name(uint8_t addr);
 static const char* fan_io_alias_for(uint8_t addr, uint8_t slot, const char* fallback);
@@ -253,7 +260,7 @@ static constexpr uint32_t DISPLAY_NATIVE_CAP = (1UL << 22);
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 42
+#define OFE_MODULE_FW_PATCH 47
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -629,8 +636,7 @@ static constexpr uint32_t SCREENSAVER_REFRESH_MIN_MS = 750UL;
 static constexpr uint32_t SCREENSAVER_REFRESH_MAX_MS = 5000UL;
 static lv_obj_t* screensaver_return_screen = nullptr;
 static bool backlight_pwm_ready = false;
-static uint8_t pending_display_event = 0;
-static int16_t pending_display_event_value = 0;
+static OfeDisplayEventMailbox display_events;
 static uint8_t active_alarm_count = 0;
 
 struct DisplayModuleSummary;
@@ -855,7 +861,8 @@ static bool master_session_reset_pending = false;
 static bool master_uptime_valid = false;
 static uint32_t last_master_uptime_s = 0;
 static DisplayModuleDetail* selected_module_psram = nullptr;
-#define selected_module (*selected_module_psram)
+static OfeDisplayDetailExchange<DisplayModuleDetail> detail_exchange;
+#define selected_module (*detail_exchange.selected())
 static DisplayModuleDetail* detail_parse_scratch_psram = nullptr;
 #define detail_parse_scratch (*detail_parse_scratch_psram)
 static DisplayUniversalModuleCache* universal_module_cache = nullptr;
@@ -899,14 +906,18 @@ static void* alloc_cache(size_t item_size, size_t count, const char* label, bool
   return ptr;
 }
 
-static void init_psram_caches() {
+static bool display_caches_ready = false;
+
+static bool init_psram_caches() {
   if (!selected_module_psram)
-    selected_module_psram = (DisplayModuleDetail*)alloc_cache(sizeof(DisplayModuleDetail), 1, "selected_module COLD", false);
+    selected_module_psram = (DisplayModuleDetail*)alloc_cache(sizeof(DisplayModuleDetail), 2, "selected_module COLD", false);
   if (!detail_parse_scratch_psram)
     detail_parse_scratch_psram = (DisplayModuleDetail*)alloc_cache(sizeof(DisplayModuleDetail), 1, "detail_parse_scratch COLD", false);
   if (!universal_module_cache)
     universal_module_cache = (DisplayUniversalModuleCache*)alloc_cache(
       sizeof(DisplayUniversalModuleCache), DISPLAY_UNIVERSAL_MODULE_CACHE_MAX, "universal_module_cache COLD", false);
+  return selected_module_psram && detail_parse_scratch_psram && universal_module_cache &&
+    detail_exchange.begin(selected_module_psram);
 }
 
 // OFE v30k: optional direct ESP-IDF QSPI data path.  Arduino_GFX still owns
@@ -3064,8 +3075,7 @@ enum DisplayEventType : uint8_t {
 };
 
 static void queue_display_event(uint8_t type, int16_t value = 0) {
-  pending_display_event = type;
-  pending_display_event_value = value;
+  display_events.publish(type, value);
 }
 
 static bool active_output_is_weller();
@@ -3073,10 +3083,11 @@ static bool active_output_is_fan_io();
 static uint8_t extractor_power_min_percent();
 
 static void lv_numeric_hide() {
-  if (ui_numeric_overlay) lv_obj_delete(ui_numeric_overlay);
+  lv_obj_t* overlay = ui_numeric_overlay;
   ui_numeric_overlay = ui_numeric_editor = ui_numeric_keyboard = nullptr;
   ui_numeric_source = nullptr;
   ui_numeric_field = NUMERIC_FIELD_NONE;
+  if (overlay) lv_obj_delete(overlay);
 }
 
 static void lv_numeric_keyboard_event(lv_event_t* e) {
@@ -4466,6 +4477,7 @@ static void lv_open_module_summary(uint8_t index) {
   selected_module.type = module_summaries[index].type;
   selected_module.caps = module_summaries[index].caps;
   strncpy(selected_module.name, module_summaries[index].name, sizeof(selected_module.name) - 1);
+  detail_exchange.request(selected_module.addr);
   display_view_mode = DISPLAY_VIEW_MODULE_DETAIL;
   display_view_arg = selected_module.addr;
   detail_requested_addr = selected_module.addr;
@@ -8156,8 +8168,9 @@ static void send_display_status_response(const Frame& req) {
   resp.cmd = CMD_DISPLAY_STATUS | 0x80;
   resp.len = 6;
   resp.payload[0] = STATUS_OK;
-  resp.payload[1] = pending_display_event;
-  put_u16_le(resp.payload + 2, (uint16_t)pending_display_event_value);
+  const auto event = display_events.take();
+  resp.payload[1] = event.type;
+  put_u16_le(resp.payload + 2, (uint16_t)event.value);
   // Report the real UI view only. Background cache requests are appended as
   // markers below so the Master does not mistake them for a visible page change.
   resp.payload[4] = display_view_mode;
@@ -8284,8 +8297,6 @@ static void send_display_status_response(const Frame& req) {
     resp.payload[resp.len++] = ofe_display_values::CAP_VERSION;
   }
   bus.send(resp);
-  pending_display_event = DISPLAY_EVENT_NONE;
-  pending_display_event_value = 0;
 }
 
 enum DisplayLiveIoChange : uint8_t {
@@ -8646,6 +8657,7 @@ static void parse_display_extension(const Frame& req) {
   } else if (mode == DISPLAY_VIEW_MODULE_DETAIL) {
     if (p >= req.len || !req.payload[p++]) return;
     if (p + 63 > req.len) return;
+    if (!detail_parse_scratch_psram || !selected_module_psram) return;
     DisplayModuleDetail& m = detail_parse_scratch;
     memset(&m, 0, sizeof(m));
     m.weller_uart_age = 0xFFFF;
@@ -8824,6 +8836,7 @@ static void parse_display_extension(const Frame& req) {
         else lv_update_app_values();
       }
     }
+    if (!detail_exchange.accepts(m.addr)) return;
     const bool detail_changed = memcmp(&selected_module, &m, sizeof(m)) != 0;
     selected_module = m;
     sync_selected_module_detail_to_home_cache();
@@ -8989,6 +9002,7 @@ static void poll_pending_discover_response() {
 }
 
 static void announce_join() {
+  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
   if (fw_update_active || status.update_active) return;
   if (!join_announce_left || (int32_t)(millis() - next_join_announce_ms) < 0) return;
   send_discover_response(ADDR_MASTER, 0);
@@ -9544,11 +9558,10 @@ static void handle_display_event(const Frame& req) {
   resp.cmd = CMD_DISPLAY_EVENT | 0x80;
   resp.len = 4;
   resp.payload[0] = STATUS_OK;
-  resp.payload[1] = pending_display_event;
-  put_u16_le(resp.payload + 2, (uint16_t)pending_display_event_value);
+  const auto event = display_events.take();
+  resp.payload[1] = event.type;
+  put_u16_le(resp.payload + 2, (uint16_t)event.value);
   bus.send(resp);
-  pending_display_event = DISPLAY_EVENT_NONE;
-  pending_display_event_value = 0;
 }
 
 
@@ -9908,6 +9921,7 @@ static bool parse_display_module_detail_record(const Frame& req, uint16_t p, Dis
 }
 
 static void apply_display_module_detail(DisplayModuleDetail& m) {
+  if (!detail_exchange.accepts(m.addr)) return;
   if (detail_fields_is_fan_io(m.type, m.caps) && !m.io_aliases_valid) {
     const DisplayModuleDetail* previous = (selected_module.valid && selected_module.addr == m.addr) ? &selected_module : nullptr;
     if (previous && previous->io_aliases_valid) {
@@ -9979,6 +9993,10 @@ static void handle_display_module_detail(const Frame& req) {
   }
   if (req.len >= 2 && req.payload[1] == 0) {
     send_status_response(req, STATUS_OK);
+    return;
+  }
+  if (!detail_parse_scratch_psram || !selected_module_psram) {
+    send_status_response(req, STATUS_BUSY);
     return;
   }
   DisplayModuleDetail& m = detail_parse_scratch;
@@ -10329,6 +10347,9 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 static void handle_frame(const Frame& req) {
+  OfeDisplayDetailExchange<DisplayModuleDetail>::TransportGuard detail_guard(detail_exchange,
+    req.cmd == CMD_DISPLAY_STATUS || req.cmd == CMD_DISPLAY_UPDATE ||
+    req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE);
   if (display_wifi.handleConfig(req)) return;
   if (req.src == ADDR_MASTER) {
     last_master_ms = millis();
@@ -10686,6 +10707,8 @@ static void serial_cli_tick() {
 }
 
 static void process_display_ui_once() {
+  detail_exchange.requestIfChanged(display_view_mode == DISPLAY_VIEW_MODULE_DETAIL ? display_view_arg : 0);
+  if (detail_exchange.tryPull()) ui_defer_flags(UI_DEFER_MODULE_DETAIL | UI_DEFER_APP_VALUES);
   small_profile_tick();
   bus_update_check_ui_timeout();
   if (language_rebuild_pending && lvgl_ready && !fw_update_active) {
@@ -10744,6 +10767,7 @@ static void process_display_ui_once() {
 }
 
 void setup() {
+  bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([]() { ofe_status_leds.pulseBusActivity(); });
@@ -10762,12 +10786,25 @@ void setup() {
   debug_println("[CLI] ready. Type 'help' for commands.");
   serial_cli_prompt();
   log_memory_setup();
-  init_psram_caches();
+  display_caches_ready = init_psram_caches();
   RS485.begin(RS485_BAUD, SERIAL_8N1, RS485_RX_PIN, RS485_TX_PIN);
   backlight_off();
 
   debug_printf("Display mode: AXS15231B safe full-frame QSPI, %u Hz\n", (unsigned)DISPLAY_QSPI_FREQ);
   const bool display_ok = gfx->begin(DISPLAY_QSPI_FREQ);
+  if (!display_caches_ready) {
+    debug_println("BOOT ERROR: required display cache allocation failed; UI/bus disabled");
+    if (display_ok) {
+      gfx->fillScreen(RGB565(120, 0, 0));
+      gfx->setTextColor(RGB565(255, 255, 255));
+      gfx->setTextSize(2);
+      gfx->setCursor(8, 8);
+      gfx->print("BOOT ERROR: display cache");
+      gfx->flush(true);
+      backlight_on();
+    }
+    return;
+  }
   if (display_ok && ofe_qspi_bus->fastReady()) {
     debug_printf("QSPI raw DMA device: SPI2 shared, %u-byte chunks, queue=%u, %u Hz\n",
       (unsigned)OfeESP32QSPI::FAST_CHUNK_BYTES,
@@ -10881,8 +10918,7 @@ void setup() {
   join_announce_left = 8;
   next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
   display_wifi.begin(bus, module_uid(), module_addr, []() {
-    pending_display_event = DISPLAY_EVENT_NONE;
-    pending_display_event_value = 0;
+    display_events.clear();
     ui_defer_flags(UI_DEFER_MASTER_LINK | UI_DEFER_APP_VALUES);
   }, handle_wifi_fw_bulk);
   display_ble.configure(module_uid(),0,nullptr,[](const ofe_wifi::Config& config) {
@@ -10909,6 +10945,8 @@ void setup() {
 }
 
 void loop() {
+  // setup() may have stopped before starting any cache consumers.
+  if (!display_caches_ready) { delay(100); return; }
   serial_cli_tick();
   const bool bus_online = last_master_ms && (uint32_t)(millis() - last_master_ms) <= OFE_STATUS_LED_MASTER_TIMEOUT_MS;
   ofe_status_leds.setBusOnline(bus_online);

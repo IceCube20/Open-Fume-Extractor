@@ -17,6 +17,7 @@
 
 using namespace ofe_usb;
 #include "msc_types.h"
+bool selectDrive(uint32_t, unsigned, uint32_t, const char** = nullptr);
 #include "manager_state.h"
 State fixture;
 State* state = &fixture;
@@ -78,7 +79,7 @@ void disconnectCurrent();
 void fsContext() { assert(workerContext && !guardDepth); }
 void pathCheck(const char* path) {
   fsContext(); const std::string text(path);
-  assert(text == "/usb" || text.rfind("/usb/", 0) == 0);
+  assert(text == "/usb" || text.rfind("/usb/", 0) == 0 || text == "/sd" || text.rfind("/sd/", 0) == 0);
   assert(text.find("/../") == std::string::npos && text.find('\\') == std::string::npos);
 }
 struct SimStat { int st_mode = 0; int64_t st_size = 0; };
@@ -205,6 +206,34 @@ struct WebServer {
 void refresh(bool finish = true) { fsContext(); ++refreshCalls; ++state->generation; if (finish) state->phase = Phase::Idle; }
 void manageSelected(const char*) { assert(false); }
 struct SerialStub { template<class... T> void printf(const char*, T...) {} } Serial;
+namespace ofe_sd {
+bool testAvailable = false, testMounted = false;
+bool testUnmountFails = false;
+esp_err_t testError = ESP_OK;
+std::string testSerial = "sd-12345678";
+std::function<void()> duringCheck;
+unsigned testMounts = 0, testChecks = 0;
+bool mount() {
+  fsContext(); ++testMounts;
+  testMounted = testAvailable;
+  if (testMounted) disk["/sd"].directory = true;
+  return testMounted;
+}
+void unmount() {
+  fsContext(); testError = testUnmountFails ? ESP_FAIL : ESP_OK;
+  if (!testUnmountFails) testMounted = false;
+}
+esp_err_t lastError() { return testError; }
+bool healthy() {
+  fsContext(); ++testChecks;
+  if (duringCheck) { auto callback = std::move(duringCheck); duringCheck = {}; callback(); }
+  return testMounted && testAvailable;
+}
+bool mounted() { fsContext(); return testMounted; }
+uint64_t capacity() { return 32ULL * 1024 * 1024 * 1024; }
+const char* label() { return "SD TEST"; }
+const char* serial() { return testSerial.c_str(); }
+}
 #include "device_event.h"
 #include "msc_fixture.h"
 #include "transfer_unmount.h"
@@ -248,7 +277,7 @@ void select(const char* name, size_t bytes) {
   strlcpy(state->files[0].name, name, MAX_NAME);
 }
 uint32_t openRead(const char* name) {
-  select(name, disk.at(std::string("/usb/") + name).bytes.size());
+  select(name, disk.at(std::string(filesystemRoot()) + "/" + name).bytes.size());
   assert(command("read", state->generation, 0)); assert(descriptors.empty()); pump();
   assert(state->phase == Phase::Ready && state->token); return state->token;
 }

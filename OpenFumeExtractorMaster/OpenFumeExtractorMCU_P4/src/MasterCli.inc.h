@@ -32,6 +32,10 @@ static void serial_cli_print_help() {
   Serial.println(F("scan                 Scan known module addresses"));
   Serial.println(F("monitor on|off       Toggle 10s live status output"));
   Serial.println(F("webauth reset        Reset web login to compiled defaults"));
+#if OFE_WEB_HTTPS_ENABLE
+  Serial.println(F("webcert              HTTPS status and certificate SHA-256"));
+  Serial.println(F("webcert reset confirm  Replace HTTPS identity on next boot (new browser trust)"));
+#endif
   Serial.println(F("network reset        Clear WiFi/Web/MQTT settings and reboot"));
   Serial.println(F("restart              Reboot MCU"));
   Serial.println();
@@ -195,7 +199,9 @@ static void serial_cli_print_mqtt() {
   Serial.println(F("[MQTT]"));
   Serial.print(F("Enabled   : ")); Serial.println(mqtt_enabled ? F("yes") : F("no"));
   Serial.print(F("State     : ")); Serial.println(mqtt_last_state);
-  Serial.print(F("TLS       : ")); Serial.println(mqtt_tls_enabled ? (mqtt_ca_cert.length() ? F("verified") : F("insecure")) : F("off"));
+  String ca_snapshot;
+  const bool ca_ready = mqtt_copy_ca(ca_snapshot) && ofe_mqtt_tls::validPem(ca_snapshot);
+  Serial.print(F("TLS       : ")); Serial.println(mqtt_tls_enabled ? (ca_ready ? F("CA verification required") : F("blocked: CA required")) : F("off"));
   Serial.print(F("Host      : ")); Serial.print(strlen(mqtt_host) ? mqtt_host : "-"); Serial.print(':'); Serial.println(mqtt_port);
   Serial.print(F("Base topic: ")); Serial.println(strlen(mqtt_base_topic) ? mqtt_base_topic : "-");
   Serial.print(F("Discovery : ")); Serial.println(mqtt_ha_discovery ? F("on") : F("off"));
@@ -212,7 +218,7 @@ static void serial_cli_print_network() {
   Serial.print(F("WiFi      : ")); Serial.println(WiFi.status() == WL_CONNECTED ? F("connected") : (captive_active ? F("setup AP") : F("offline")));
   Serial.print(F("IP        : ")); Serial.println(master_network_ip());
   Serial.print(F("Transport : ")); Serial.println(master_network_transport());
-  Serial.print(F("mDNS      : http://")); Serial.print(master_hostname); Serial.println(F(".local/"));
+  Serial.print(F("mDNS      : " OFE_WEB_ORIGIN_PREFIX)); Serial.print(master_hostname); Serial.println(F(".local/"));
   if (wifi_static_enabled) {
     Serial.print(F("Gateway   : ")); Serial.println(wifi_static_gateway);
     Serial.print(F("Subnet    : ")); Serial.println(wifi_static_subnet);
@@ -291,6 +297,17 @@ static void serial_cli_execute(String command) {
     // Network reset must not publish through a potentially stalled MQTT socket.
     delay(100);
     ESP.restart();
+#if OFE_WEB_HTTPS_ENABLE
+  } else if (lower == "webcert") {
+    Serial.printf("HTTPS: %s\nSHA-256: %s\n", web_tls.status(), web_tls.fingerprint());
+  } else if (lower == "webcert reset confirm") {
+    if (master_update_active || module_update_addr || scheduler.firmwareUpdateActive() || hosted_c6_busy()) {
+      Serial.println(F("Update active; certificate reset blocked.")); return;
+    }
+    if (!OfeWebTls::eraseIdentity()) { Serial.println(F("Certificate reset failed.")); return; }
+    Serial.println(F("HTTPS identity removed; new browser trust required after reboot."));
+    Serial.flush(); prepare_controlled_restart(); delay(100); ESP.restart();
+#endif
   } else if (lower == "webauth reset" || lower == "web auth reset" || lower == "auth reset" || lower == "webauth clear" || lower == "web auth clear" || lower == "auth clear") {
     Serial.println(F("Clearing custom web login. Falling back to compiled defaults."));
     webauth_reset();
@@ -354,6 +371,7 @@ static void serial_cli_task(void* parameter) {
 
 static void web_service_task(void* parameter) {
   (void)parameter;
+  ofe_task_health::registerCurrent();
   UBaseType_t applied_priority = uxTaskPriorityGet(nullptr);
   for (;;) {
     // HTTP and loopTask share core 1.  Running HTTP one priority above loopTask
@@ -369,9 +387,18 @@ static void web_service_task(void* parameter) {
       applied_priority = wanted_priority;
     }
 
+    #if OFE_CRASH_DIAGNOSTICS_ENABLE
+    heap_diag_set_context(HEAP_DIAG_CTX_WEB, "network_service");
+    #endif
     wifi_service_tick();
     if (captive_active) dns.processNextRequest();
+    #if OFE_CRASH_DIAGNOSTICS_ENABLE
+    heap_diag_set_context(HEAP_DIAG_CTX_WEB, "http_service");
+    #endif
     web.handleClient();
+    #if OFE_CRASH_DIAGNOSTICS_ENABLE
+    heap_diag_clear_context(HEAP_DIAG_CTX_WEB);
+    #endif
     // Keep the HTTP server independent from MQTT. PubSubClient::connect(),
     // TLS handshakes, and retained Home-Assistant discovery publishes are
     // synchronous and can otherwise make the web UI feel frozen.

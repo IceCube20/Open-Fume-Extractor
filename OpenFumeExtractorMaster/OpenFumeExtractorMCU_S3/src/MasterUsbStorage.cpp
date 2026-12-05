@@ -1,8 +1,10 @@
 #include "MasterUsbStorage.h"
+#include "TaskHealthDiagnostics.h"
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
 #include "UsbStoragePolicy.h"
 #include "UsbVolumeLabel.h"
 #include "MasterUsbMonitor.h"
+#include "MasterSdStorage.h"
 #include "JsonTextEscape.h"
 #include "usb/usb_host.h"
 #include "usb/msc_host.h"
@@ -59,7 +61,7 @@ struct Drive {
 State* state = nullptr;
 SemaphoreHandle_t mutex = nullptr;
 std::atomic<bool> present{false}, ready{false}, gone{false}, started{false};
-Drive drives[MAX_DRIVES];
+Drive drives[STORAGE_DRIVES];
 std::atomic<unsigned> selectedDrive{NO_DRIVE};
 std::atomic<uint32_t> pendingAddresses[4]{};
 uint32_t nextDriveInstance = 0;
@@ -70,6 +72,9 @@ msc_host_device_handle_t installDisconnects[MAX_DRIVES + 1]{};
 msc_host_device_handle_t device = nullptr;
 std::atomic<msc_host_device_handle_t> activeDevice{nullptr};
 msc_host_vfs_handle_t vfs = nullptr;
+uint32_t sdProbeAt = 0;
+bool sdProbeStarted = false, sdEjected = false;
+const char* filesystemRoot() { return selectedDrive.load() == SD_DRIVE ? "/sd" : "/usb"; }
 
 struct Guard {
   Guard() { xSemaphoreTake(mutex, portMAX_DELAY); }
@@ -102,6 +107,9 @@ bool busy() {
          state->phase == Phase::Writing || state->phase == Phase::Receiving || state->buffer;
 }
 void event(const msc_host_event_t* evt, void*) {
+#if OFE_CRASH_DIAGNOSTICS_ENABLE
+  ofe_task_health::registerCurrent();
+#endif
   if (evt->event == msc_host_event_t::MSC_DEVICE_CONNECTED) {
     Serial.printf("[USB] MSC accepted addr=%u\n", evt->device.address);
     const unsigned address = evt->device.address;
@@ -122,6 +130,9 @@ void event(const msc_host_event_t* evt, void*) {
   }
 }
 void hostTask(void*) {
+#if OFE_CRASH_DIAGNOSTICS_ENABLE
+  ofe_task_health::registerCurrent();
+#endif
   for (;;) {
     uint32_t flags = 0;
     const esp_err_t error = usb_host_lib_handle_events(pdMS_TO_TICKS(100), &flags);
@@ -144,7 +155,7 @@ void unmount() {
 }
 void listDirectory(unsigned directory, size_t& visited, uint32_t began) {
   char path[MAX_PATH + 6];
-  snprintf(path, sizeof(path), "/usb%s%s", *state->directories[directory].path ? "/" : "", state->directories[directory].path);
+  snprintf(path, sizeof(path), "%s%s%s", filesystemRoot(), *state->directories[directory].path ? "/" : "", state->directories[directory].path);
   DIR* dir = opendir(path);
   if (!dir) return;
   while (present.load()) {
@@ -154,7 +165,7 @@ void listDirectory(unsigned directory, size_t& visited, uint32_t began) {
     if (!safeName(item->d_name) || !strcmp(item->d_name, "System Volume Information") || !strcmp(item->d_name, "$RECYCLE.BIN")) continue;
     char relative[MAX_PATH], full[MAX_PATH + 6];
     if (!joinPath(relative, sizeof(relative), state->directories[directory].path, item->d_name)) { Guard guard; state->truncated = true; continue; }
-    snprintf(full, sizeof(full), "/usb/%s", relative);
+    snprintf(full, sizeof(full), "%s/%s", filesystemRoot(), relative);
     struct stat st{};
     if (stat(full, &st)) continue;
     { Guard guard;
@@ -205,12 +216,54 @@ void probeVolumeLabel(unsigned index) {
 }
 void activateDrive(unsigned index, uint32_t instance) {
   { Guard guard;
-    if (index >= MAX_DRIVES || !drives[index].connected.load() ||
-        !drives[index].handle.load() || drives[index].instance != instance) {
+    // An auto-detected medium must not replace an already accepted user selection.
+    if (state->phase == Phase::Queued && !strcmp(state->operation, "drive") && state->requestedDrive != index) return;
+    if (index >= STORAGE_DRIVES || !drives[index].connected.load() ||
+        (index != SD_DRIVE && !drives[index].handle.load()) || drives[index].instance != instance) {
       strlcpy(state->message, "USB drive changed or disconnected", sizeof(state->message)); state->phase = Phase::Error; return;
     }
   }
   unmount();
+  if (index == SD_DRIVE) {
+    sdEjected = false;
+    bool invalidSession = false;
+    if (ofe_sd::mounted() && !ofe_sd::healthy()) {
+      invalidSession = true;
+      ofe_sd::unmount();
+      if (ofe_sd::mounted() || ofe_sd::lastError() != ESP_OK) {
+        message("SD unmount failed; do not remove card", Phase::Error); return;
+      }
+    }
+    const bool remounting = !ofe_sd::mounted();
+    if (!ofe_sd::mount()) {
+      Guard guard;
+      drives[SD_DRIVE].connected.store(false);
+      present.store(false); selectedDrive.store(NO_DRIVE);
+      strlcpy(state->message, "SD mount failed; card was NOT formatted", sizeof(state->message));
+      state->phase = Phase::Error;
+      return;
+    }
+    { Guard guard;
+      if (invalidSession || (remounting && strcmp(drives[SD_DRIVE].serial, ofe_sd::serial()))) {
+        if (!++nextDriveInstance) ++nextDriveInstance;
+        drives[SD_DRIVE].instance = nextDriveInstance;
+        invalidSession = true;
+      }
+      selectedDrive.store(SD_DRIVE); autoSelectDrive = false;
+      present.store(true); ready.store(true);
+      drives[SD_DRIVE].capacity = ofe_sd::capacity();
+      strlcpy(drives[SD_DRIVE].volumeName, ofe_sd::label(), sizeof(drives[SD_DRIVE].volumeName));
+      strlcpy(drives[SD_DRIVE].serial, ofe_sd::serial(), sizeof(drives[SD_DRIVE].serial));
+      if (invalidSession) {
+        selectedDrive.store(NO_DRIVE); present.store(false); ready.store(false);
+        strlcpy(state->message, "SD card changed; select drive again", sizeof(state->message));
+        state->phase = Phase::Error;
+      }
+    }
+    if (invalidSession) return;
+    refresh();
+    return;
+  }
   { Guard guard;
     selectedDrive.store(index); autoSelectDrive = false;
     device = drives[index].handle.load(); activeDevice.store(device);
@@ -233,6 +286,47 @@ void activateDrive(unsigned index, uint32_t instance) {
   }
   if (!connected) { unmount(); message("USB drive disconnected", Phase::Error); return; }
   refresh();
+}
+void processSdCard() {
+  { Guard guard; if (busy()) return; }
+  if (sdEjected) return;
+  const uint32_t now = millis();
+  const uint32_t interval = drives[SD_DRIVE].connected.load() ? 1000 : 10000;
+  if (sdProbeStarted && uint32_t(now - sdProbeAt) < interval) return;
+  sdProbeStarted = true; sdProbeAt = now;
+  if (ofe_sd::mounted() && !drives[SD_DRIVE].connected.load()) {
+    ofe_sd::unmount();
+    if (ofe_sd::mounted() || ofe_sd::lastError() != ESP_OK) return;
+  }
+  if (ofe_sd::mounted()) {
+    if (ofe_sd::healthy()) return;
+    const bool selected = selectedDrive.load() == SD_DRIVE;
+    if (selected) {
+      bool keepSelection;
+      { Guard guard;
+        keepSelection = state->phase == Phase::Queued && !strcmp(state->operation, "drive") && state->requestedDrive != SD_DRIVE;
+        if (!keepSelection) state->phase = Phase::Writing;
+      }
+      present.store(false); unmount();
+      selectedDrive.store(NO_DRIVE); autoSelectDrive = false;
+      if (!keepSelection) message("SD card disconnected; select a drive", Phase::Error);
+    }
+    ofe_sd::unmount();
+    { Guard guard; drives[SD_DRIVE].connected.store(false); drives[SD_DRIVE].instance = 0; }
+    return;
+  }
+  if (!ofe_sd::mount()) return;
+  uint32_t instance;
+  { Guard guard;
+    Drive& drive = drives[SD_DRIVE];
+    if (!++nextDriveInstance) ++nextDriveInstance;
+    instance = drive.instance = nextDriveInstance;
+    drive.connected.store(true); drive.capacity = ofe_sd::capacity();
+    strlcpy(drive.label, "SD", sizeof(drive.label));
+    strlcpy(drive.volumeName, ofe_sd::label(), sizeof(drive.volumeName));
+    strlcpy(drive.serial, ofe_sd::serial(), sizeof(drive.serial));
+  }
+  if (autoSelectDrive && selectedDrive.load() == NO_DRIVE) activateDrive(SD_DRIVE, instance);
 }
 void disconnectDrive(unsigned index) {
   if (selectedDrive.load() == index) {
@@ -320,6 +414,7 @@ void processDevices() {
       mount(word * 32 + bit); return;
     }
   }
+  processSdCard();
 }
 void readSelected() {
   Entry entry{};
@@ -328,7 +423,7 @@ void readSelected() {
   if (entry.size > MAX_FILE_BYTES || !joinPath(relative, sizeof(relative), state->directories[entry.directory].path, entry.name)) {
     message("USB file exceeds transfer limit", Phase::Error); return;
   }
-  snprintf(path, sizeof(path), "/usb/%s", relative);
+  snprintf(path, sizeof(path), "%s/%s", filesystemRoot(), relative);
   const int file = open(path, O_RDONLY);
   struct stat st{};
   uint8_t* data = nullptr;
@@ -347,9 +442,11 @@ void readSelected() {
 void openWrite() {
   char relative[MAX_PATH], path[MAX_PATH + 6], temporary[MAX_PATH + 24];
   if (!joinPath(relative, sizeof(relative), state->writeDirectory, state->filename)) { { Guard guard; freeBuffer(); } message("USB path too long", Phase::Error); return; }
-  snprintf(path, sizeof(path), "/usb/%s", relative);
+  snprintf(path, sizeof(path), "%s/%s", filesystemRoot(), relative);
   snprintf(temporary, sizeof(temporary), "%s.tmp", path);
-  bool ok = !state->createDefaultDirectory || mkdir("/usb/OFE", 0755) == 0 || errno == EEXIST;
+  char defaultDirectory[12];
+  snprintf(defaultDirectory, sizeof(defaultDirectory), "%s/OFE", filesystemRoot());
+  bool ok = !state->createDefaultDirectory || mkdir(defaultDirectory, 0755) == 0 || errno == EEXIST;
   struct stat existing{};
   if (stat(path, &existing) == 0) ok = false;
   int fd = ok ? open(temporary, O_RDWR | O_CREAT | O_EXCL, 0600) : -1;
@@ -422,7 +519,7 @@ void manageSelected(const char* action) {
   else if (!strcmp(action, "mkdir")) {
     if (!joinPath(relative, sizeof(relative), state->directories[state->destination].path, state->filename) || pathDepth(relative) > MAX_DEPTH) result = "PATH";
     else {
-      snprintf(target, sizeof(target), "/usb/%s", relative);
+      snprintf(target, sizeof(target), "%s/%s", filesystemRoot(), relative);
       if (mkdir(target, 0755)) result = errno == EEXIST ? "EXISTS" : "IO";
     }
   } else if (!strcmp(action, "move_dir")) {
@@ -449,8 +546,8 @@ void manageSelected(const char* action) {
         if ((!strcmp(directory, oldPath) || (!strncmp(directory, oldPath, oldLength) && directory[oldLength] == '/')) &&
             newLength + strlen(directory + oldLength) + 1 + strlen(child.name) >= MAX_PATH) result = "PATH";
       }
-      snprintf(source, sizeof(source), "/usb/%s", oldPath);
-      snprintf(target, sizeof(target), "/usb/%s", relative);
+      snprintf(source, sizeof(source), "%s/%s", filesystemRoot(), oldPath);
+      snprintf(target, sizeof(target), "%s/%s", filesystemRoot(), relative);
       if (!strcmp(result, "OK")) {
         if (!strcmp(source, target)) result = "SAME_PATH";
         else if (stat(source, &st) || !S_ISDIR(st.st_mode)) result = "STALE";
@@ -459,7 +556,7 @@ void manageSelected(const char* action) {
       }
     }
   } else if (!strcmp(action, "rmdir")) {
-    snprintf(source, sizeof(source), "/usb/%s", state->directories[state->selected].path);
+    snprintf(source, sizeof(source), "%s/%s", filesystemRoot(), state->directories[state->selected].path);
     DIR* directory = opendir(source);
     if (!directory) result = "IO";
     else {
@@ -474,14 +571,14 @@ void manageSelected(const char* action) {
     entry = state->files[state->selected];
     if (!joinPath(relative, sizeof(relative), state->directories[entry.directory].path, entry.name)) result = "PATH";
     else {
-      snprintf(source, sizeof(source), "/usb/%s", relative);
+      snprintf(source, sizeof(source), "%s/%s", filesystemRoot(), relative);
       if (stat(source, &st) || !S_ISREG(st.st_mode) || uint64_t(st.st_size) != entry.size) result = "STALE";
       else if (!strcmp(action, "delete")) {
         if (unlink(source)) result = "IO";
       } else if (!strcmp(action, "move")) {
         if (!joinPath(relative, sizeof(relative), state->directories[state->destination].path, *state->filename ? state->filename : entry.name)) result = "PATH";
         else {
-          snprintf(target, sizeof(target), "/usb/%s", relative);
+          snprintf(target, sizeof(target), "%s/%s", filesystemRoot(), relative);
           if (!strcmp(source, target)) result = "SAME_PATH";
           else if (!stat(target, &st) || errno != ENOENT) result = "EXISTS";
           else if (!present.load() || rename(source, target)) result = "IO";
@@ -505,7 +602,7 @@ bool allowEnumeration(const usb_device_desc_t* descriptor, uint8_t* configuratio
   return true;
 }
 #endif
-void worker(void*) {
+bool initializeUsbHost() {
   usb_host_config_t host{};
   host.intr_flags = ESP_INTR_FLAG_LEVEL1;
   host.peripheral_map = 1U;  // P4 USB-DWC HS / UTMI, not the separate FS peripheral.
@@ -514,20 +611,27 @@ void worker(void*) {
 #endif
   esp_err_t err = usb_host_install(&host);
   monitor::hostResult(err);
-  if (err != ESP_OK) { message("USB host unavailable (USB-A jumper must be HOST)", Phase::Error); vTaskDelete(nullptr); return; }
+  if (err != ESP_OK) { Serial.println("[USB] Host unavailable; SD remains available"); return false; }
   msc_host_driver_config_t config{};
   config.create_backround_task = true; config.task_priority = 2; config.stack_size = 4096;
   config.core_id = 0; config.callback = event;
   err = msc_host_install(&config);
   monitor::mscResult(err);
-  if (err != ESP_OK) { message("USB MSC driver unavailable", Phase::Error); vTaskDelete(nullptr); return; }
+  if (err != ESP_OK) { Serial.println("[USB] MSC unavailable; SD remains available"); return false; }
   monitor::begin();
   // Register both clients before pumping enumeration; a boot-time attachment must not be missed.
   if (xTaskCreatePinnedToCore(hostTask, "usb_events", 4096, nullptr, 2, nullptr, 0) != pdPASS) {
     monitor::eventError(ESP_ERR_NO_MEM);
-    message("USB event task allocation failed", Phase::Error); vTaskDelete(nullptr); return;
+    Serial.println("[USB] Event task allocation failed; SD remains available"); return false;
   }
-  message("No USB stick", Phase::Idle);
+  return true;
+}
+void worker(void*) {
+#if OFE_CRASH_DIAGNOSTICS_ENABLE
+  ofe_task_health::registerCurrent();
+#endif
+  initializeUsbHost();
+  message("No storage medium", Phase::Idle);
   for (;;) {
     processDevices();
     char action[12]{};
@@ -552,7 +656,13 @@ void worker(void*) {
       else if (!strcmp(action, "write")) writeStaged();
       else if (!strcmp(action, "move") || !strcmp(action, "move_dir") || !strcmp(action, "delete") || !strcmp(action, "mkdir") || !strcmp(action, "rmdir")) manageSelected(action);
       else if (!strcmp(action, "refresh")) refresh();
-      else if (!strcmp(action, "eject")) { unmount(); message("Ejected; safe to remove or select drive to remount", Phase::Idle); }
+      else if (!strcmp(action, "eject")) {
+        const bool sd = selectedDrive.load() == SD_DRIVE;
+        unmount();
+        if (sd) { ofe_sd::unmount(); sdEjected = !ofe_sd::mounted() && ofe_sd::lastError() == ESP_OK; }
+        if (sd && !sdEjected) message("SD unmount failed; do not remove card", Phase::Error);
+        else message("Ejected; safe to remove or select drive to remount", Phase::Idle);
+      }
     }
     bool transferActive;
     { Guard guard; transferActive = state->buffer != nullptr; }
@@ -582,15 +692,19 @@ bool detected() {
 }
 bool mounted() { return ready.load(); }
 bool matchesDrive(unsigned index, uint32_t instance) {
-  if (!state || !mutex || index >= MAX_DRIVES || !instance) return false;
+  if (!state || !mutex || index >= STORAGE_DRIVES || !instance) return false;
   Guard guard;
   return selectedDrive.load() == index && drives[index].connected.load() && drives[index].instance == instance;
 }
-bool selectDrive(uint32_t generation, unsigned index, uint32_t instance) {
-  if (!state || !mutex || index >= MAX_DRIVES || !instance) return false;
+bool selectDrive(uint32_t generation, unsigned index, uint32_t instance, const char** error) {
+  if (error) *error = nullptr;
+  const auto reject = [&](const char* reason) { if (error) *error = reason; return false; };
+  if (!state || !mutex || index >= STORAGE_DRIVES || !instance) return reject("INVALID_SELECTION");
   Guard guard;
-  if (busy() || generation != state->generation || !drives[index].connected.load() ||
-      !drives[index].handle.load() || drives[index].instance != instance) return false;
+  if (busy()) return reject("BUSY");
+  if (generation != state->generation) return reject("STALE");
+  if (!drives[index].connected.load() || (index != SD_DRIVE && !drives[index].handle.load())) return reject("DISCONNECTED");
+  if (drives[index].instance != instance) return reject("CHANGED");
   state->requestedDrive = index; state->requestedInstance = instance;
   strlcpy(state->operation, "drive", sizeof(state->operation)); state->phase = Phase::Queued;
   return true;
@@ -607,6 +721,11 @@ String statusJson(bool developerMode) {
   json += ",\"message\":"; quoted(json, state->message);
   json += ",\"generation\":"; json += state->generation;
   json += ",\"token\":"; json += state->token;
+  const bool uploadActive = state->buffer && state->upload;
+  const bool committing = !strcmp(state->operation, "write") && (state->phase == Phase::Queued || state->phase == Phase::Writing);
+  json += ",\"upload_active\":"; json += uploadActive ? "true" : "false";
+  json += ",\"cancellable\":"; json += uploadActive && !state->sending && !committing ? "true" : "false";
+  json += ",\"transfer_name\":"; quoted(json, uploadActive ? state->filename : "");
   json += ",\"size\":"; json += unsigned(state->size);
   json += ",\"received\":"; json += unsigned(state->received);
   json += ",\"truncated\":"; json += state->truncated ? "true" : "false";
@@ -614,20 +733,22 @@ String statusJson(bool developerMode) {
   json += ",\"directory_limit\":"; json += unsigned(MAX_DIRECTORIES);
   json += ",\"transfer_limit\":"; json += unsigned(MAX_FILE_BYTES);
   json += ",\"buffered_read\":false,\"chunk_limit\":"; json += unsigned(TRANSFER_CHUNK_BYTES);
+  json += ",\"upload_chunk_limit\":"; json += unsigned(HTTP_UPLOAD_CHUNK_BYTES);
   const unsigned selected = selectedDrive.load();
   json += ",\"drive_limit\":"; json += MAX_DRIVES;
   json += ",\"drive_limit_reached\":"; json += driveLimitReached.load() ? "true" : "false";
   json += ",\"drive\":"; json += selected;
-  json += ",\"drive_instance\":"; json += selected < MAX_DRIVES ? drives[selected].instance : 0;
+  json += ",\"drive_instance\":"; json += selected < STORAGE_DRIVES ? drives[selected].instance : 0;
   json += ",\"drives\":[";
   bool first = true;
-  for (unsigned i = 0; i < MAX_DRIVES; ++i) {
+  for (unsigned i = 0; i < STORAGE_DRIVES; ++i) {
     const Drive& drive = drives[i];
-    if (!drive.handle.load()) continue;
+    if (i == SD_DRIVE ? !drive.connected.load() : !drive.handle.load()) continue;
     if (!first) json += ',';
     first = false;
     json += "{\"index\":"; json += i;
     json += ",\"instance\":"; json += drive.instance;
+    json += ",\"kind\":"; quoted(json, i == SD_DRIVE ? "sd" : "usb");
     json += ",\"label\":"; quoted(json, drive.label);
     json += ",\"volume_name\":"; quoted(json, drive.volumeName);
     json += ",\"serial\":"; quoted(json, drive.serial);

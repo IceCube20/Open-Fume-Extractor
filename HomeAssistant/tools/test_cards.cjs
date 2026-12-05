@@ -278,6 +278,7 @@ async function testDashboard(page) {
     assert.equal(await laptop.locator('ofe-overview-card').evaluate(el=>getComputedStyle(el.shadowRoot.querySelector('.cards')).gridTemplateColumns.split(' ').length),4,'Laptop with HA sidebar still shows four columns');
     await laptop.locator('ofe-overview-card').evaluate(el=>{window.laptopPanel=el._panels[0].root;});
     await laptop.setViewportSize({width:646,height:1000});
+    await laptop.waitForFunction(()=>getComputedStyle(document.querySelector('ofe-overview-card').shadowRoot.querySelector('.cards')).gridTemplateColumns.split(' ').length===1);
     assert.equal(await laptop.locator('ofe-overview-card').evaluate(el=>getComputedStyle(el.shadowRoot.querySelector('.cards')).gridTemplateColumns.split(' ').length),1,'Resize uses actual card width');
     assert(await laptop.locator('ofe-overview-card').evaluate(el=>el._panels[0].root===window.laptopPanel&&el._panels.length===8),'Resizing never rebuilds live cards');
     await laptop.setViewportSize({width:1366,height:1000});

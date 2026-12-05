@@ -2,6 +2,7 @@
 #include "MqttPerformance.h"
 #include "MasterRuntimeProfile.h"
 #include "HttpPerformance.h"
+#include "TaskHealthDiagnostics.h"
 
 // CPU load and developer heap diagnostics helpers.
 static uint32_t loop_window_ms = 0;
@@ -203,6 +204,9 @@ static char heap_diag_block_context[112] = "-";
 static char heap_diag_context_loop[36] = "";
 static char heap_diag_context_web[36] = "";
 static char heap_diag_context_mqtt[36] = "";
+#if OFE_CRASH_DIAGNOSTICS_ENABLE
+static char crash_diag_last_context[3][36]{};
+#endif
 static TaskHandle_t heap_diag_task_handle = nullptr;
 static HeapDiagSnapshot heap_diag_current_snapshot;
 
@@ -231,8 +235,11 @@ static void heap_diag_copy(char* dst, size_t dst_len, const char* src) {
 }
 
 static void heap_diag_set_context(uint8_t slot, const char* value) {
-  if (!heap_diag_active()) return;
+  if (!heap_diag_active() && !OFE_CRASH_DIAGNOSTICS_ENABLE) return;
   portENTER_CRITICAL(&heap_diag_mux);
+#if OFE_CRASH_DIAGNOSTICS_ENABLE
+  if (slot < 3 && value && value[0]) heap_diag_copy(crash_diag_last_context[slot], 36, value);
+#endif
   char* dst = nullptr;
   size_t dst_len = 0;
   if (slot == HEAP_DIAG_CTX_LOOP) {
@@ -273,6 +280,7 @@ static void heap_diag_context_string(char* out, size_t out_len) {
 
 static void heap_diag_probe_task(void* parameter) {
   (void)parameter;
+  ofe_task_health::registerCurrent();
   for (;;) {
     if (heap_diag_active()) heap_diag_sample("probe");
     // Developer diagnostics used to sample allocator state at 100 Hz.  That is
@@ -544,6 +552,9 @@ static void master_runtime_sample(uint32_t now_ms) {
   handles[ofe_runtime::HttpTask] = web_service_task_handle;
   handles[ofe_runtime::MqttTask] = mqtt_service_task_handle;
   handles[ofe_runtime::MqttPublishTask] = mqtt_publish_task_handle;
+#if OFE_WEB_HTTPS_ENABLE
+  handles[ofe_runtime::HttpsTask] = web_tls.taskHandle();
+#endif
 #endif
   const auto now = cpu_runtime_counter_now();
   for (uint8_t i = 0; i < ofe_runtime::TaskCount; ++i) {
@@ -569,13 +580,16 @@ static void append_master_runtime_json(JsonBuffer& json) {
   json += F(",\"window_ms\":"); json += out.window_ms;
   json += F(",\"age_ms\":"); json += out.active ? uint32_t(millis() - out.sampled_ms) : 0;
   json += F(",\"tasks\":[");
-  const char* tasks[] = {"loop", "http", "mqtt", "heap", "mqtt_send"};
+  const char* tasks[] = {"loop", "http", "mqtt", "heap", "mqtt_send", "https"};
   static_assert(sizeof(tasks) / sizeof(tasks[0]) == ofe_runtime::TaskCount, "task names must match runtime counters");
   for (uint8_t i = 0; i < ofe_runtime::TaskCount; ++i) {
+#if !OFE_WEB_HTTPS_ENABLE
+    if (i == ofe_runtime::HttpsTask) continue;
+#endif
     if (i) json += ',';
     json += F("{\"id\":\""); json += tasks[i]; json += F("\",\"core\":");
     int core = 1;
-    if (i == ofe_runtime::MqttPublishTask) core = 0;
+    if (i == ofe_runtime::MqttPublishTask || i == ofe_runtime::HttpsTask) core = 0;
 #if defined(CONFIG_ARDUINO_RUNNING_CORE)
     if (i == ofe_runtime::LoopTask) core = CONFIG_ARDUINO_RUNNING_CORE;
 #else
@@ -596,5 +610,15 @@ static void append_master_runtime_json(JsonBuffer& json) {
     json += F(",\"total_us\":"); json += out.phases[i].total_us;
     json += '}';
   }
-  json += F("}}");
+  json += '}';
+#if OFE_WEB_HTTPS_ENABLE
+  const auto https = web_tls.metrics();
+  json += F(",\"https\":{\"requests\":"); json += https.requests;
+  json += F(",\"connections\":"); json += https.connections;
+  json += F(",\"errors\":"); json += https.errors;
+  json += F(",\"uploaded\":"); json += https.uploaded;
+  json += F(",\"downloaded\":"); json += https.downloaded;
+  json += '}';
+#endif
+  json += '}';
 }

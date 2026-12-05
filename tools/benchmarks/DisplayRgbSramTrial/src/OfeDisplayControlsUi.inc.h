@@ -15,6 +15,13 @@ static void lv_build_detail_controls() {
   detail_controls_type = selected_module.type;
   detail_controls_caps = selected_module.caps;
   detail_controls_signature = next_controls_signature;
+  // Cancel only an editor whose source is about to be deleted, not a Home editor.
+  for (lv_obj_t* source = ui_numeric_source; source; source = lv_obj_get_parent(source)) {
+    if (source == ui_detail_controls) {
+      lv_numeric_hide();
+      break;
+    }
+  }
   lv_obj_clean(ui_detail_controls);
   ui_detail_weller_filter_dropdown = nullptr;
   ui_detail_jbc_mode_dropdown = nullptr;

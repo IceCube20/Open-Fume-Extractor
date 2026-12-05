@@ -159,17 +159,17 @@ for(const [count,width,lang] of [[2,320,'en'],[4,1440,'en'],[4,320,'de'],[2,1440
  }
  // Poll-observed disk changes invalidate an open export even at equal generation.
  await startExport();assert(await picker.isDisabled());const beforeExport=mutations();activate(1,false);await sync();await saveButton().click();assert(await dialog.isVisible());assert.equal(mutations(),beforeExport);
- assert((await dialog.locator('.usb-dialog-error').textContent()).includes(de?'USB-Laufwerk':'USB drive'));await cancel();await page.waitForFunction(()=>window.exportResult===false);
+ assert((await dialog.locator('.usb-dialog-error').textContent()).includes(de?'Laufwerk':'drive'));await cancel();await page.waitForFunction(()=>window.exportResult===false);
  // The pre-POST status check catches an unpolled instance change on the same slot.
   await startExport('stale-instance.txt');state.drives[1].instance++;activate(1,false);await saveButton().click();
   await page.waitForFunction(()=>window.exportResult===false||document.querySelector('.usb-dialog-error')?.textContent.length>0);
-  if(await dialog.isVisible()){assert((await dialog.locator('.usb-dialog-error').textContent()).includes(de?'USB-Laufwerk':'USB drive'));await cancel();}
+  if(await dialog.isVisible()){assert((await dialog.locator('.usb-dialog-error').textContent()).includes(de?'Laufwerk':'drive'));await cancel();}
   await page.waitForFunction(()=>window.exportResult===false);assert.equal(mutations(),beforeExport);
  await settled();await row('same.bin').click();await button(de?'Verschieben / Umbenennen':'Move / Rename').click();await dialog.locator('#usb-new-name').fill('renamed.bin');
  activate(0,false);await dialog.getByRole('button',{name:de?'Verschieben / Umbenennen':'Move / Rename',exact:true}).click();await settled();assert.equal(mutations(),beforeExport);
  await button(de?'Datei hochladen':'Upload file').click();await dialog.locator('#usb-upload').setInputFiles({name:'stale-upload.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
  state.drives[0].instance++;activate(0,false);await dialog.getByRole('button',{name:de?'Hochladen':'Upload',exact:true}).click();await settled();assert.equal(mutations(),beforeExport);
- if(await dialog.isVisible()){assert((await dialog.locator('.usb-dialog-error').textContent()).includes(de?'USB-Laufwerk':'USB drive'));await cancel();}
+ if(await dialog.isVisible()){assert((await dialog.locator('.usb-dialog-error').textContent()).includes(de?'Laufwerk':'drive'));await cancel();}
  await button(de?'Neuer Ordner':'New folder').click();await dialog.locator('#usb-new-name').fill('stale-folder');activate(1,false);await sync();
  await dialog.getByRole('button',{name:de?'Anlegen':'Create',exact:true}).click();assert(await dialog.isVisible());assert.equal(mutations(),beforeExport);await cancel();
  activate(0);await sync();
@@ -195,7 +195,7 @@ for(const [count,width,lang] of [[2,320,'en'],[4,1440,'en'],[4,320,'de'],[2,1440
  // Delayed producer fetches may not retarget an export to the newly selected disk.
  await mount('trace');exportGate=new Promise(resolve=>finishExport=resolve);
  await page.evaluate(()=>{const save=window.ofeUsbSave;window.ofeUsbSave=async(...args)=>window.handoffResult=await save(...args);});
- const exportRequest=page.waitForRequest('**/diagnostics/state');await button(de?'Diagnose auf USB':'Diagnostics to USB').click();await exportRequest;
+ const exportRequest=page.waitForRequest('**/diagnostics/state');await button(de?'Diagnose auf USB / SD':'Diagnostics to USB / SD').click();await exportRequest;
  activate(state.drive===0?1:0,false);await sync();const beforeHandoff=mutations();finishExport();exportGate=null;await page.waitForFunction(()=>window.handoffResult===false);
  assert(!(await dialog.isVisible()));assert.equal(mutations(),beforeHandoff);assert.deepEqual(errors,[]);
  await page.close();

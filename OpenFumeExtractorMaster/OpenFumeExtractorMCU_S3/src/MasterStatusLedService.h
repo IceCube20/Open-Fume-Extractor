@@ -1,4 +1,5 @@
 #pragma once
+#include "TaskHealthDiagnostics.h"
 #include <atomic>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -53,6 +54,7 @@ private:
     renderer_.tick();
   }
   static void task(void* context) {
+    ofe_task_health::registerCurrent();
     auto* self = static_cast<MasterStatusLedService*>(context);
     for (;;) { self->render(); vTaskDelay(pdMS_TO_TICKS(20) ? pdMS_TO_TICKS(20) : 1); }
   }
