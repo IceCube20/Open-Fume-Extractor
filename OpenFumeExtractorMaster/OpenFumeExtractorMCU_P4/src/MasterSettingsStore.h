@@ -3,6 +3,9 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include "MasterIpv4Settings.h"
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+#include "MasterAudioPolicy.h"
+#endif
 
 namespace MasterSettingsStore {
 
@@ -36,6 +39,11 @@ constexpr const char* KEY_LED_ENABLED = "led_en";
 constexpr const char* KEY_LED_BRIGHTNESS = "led_pct";
 constexpr const char* KEY_POWER_SAVE_ENABLED = "eco_en";
 constexpr const char* KEY_POWER_SAVE_IDLE_MIN = "eco_idle";
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+constexpr const char* KEY_AUDIO = "audio_v1";
+ofe_audio::Config loadAudioOpen(Preferences& prefs);
+bool saveAudio(Preferences& prefs, const ofe_audio::Config& settings);
+#endif
 
 constexpr const char* KEY_LANG = "lang";
 constexpr const char* KEY_DEV_MODE = "dev_mode";

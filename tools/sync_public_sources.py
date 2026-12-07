@@ -23,7 +23,7 @@ def allowed(path):
     name = path.name.lower()
     return not path.is_symlink() and not any(part in SKIP for part in path.parts) and not (
         ("privateconfig" in name and not name.endswith(".example.h")) or "masterboardlocalconfig" in name or path.suffix.lower() in {".pem", ".key"}) and (
-        path.suffix.lower() in EXTENSIONS or path.name in {"LICENSE", "NOTICE", "COPYING", "build_opt.h"})
+        path.suffix.lower() in EXTENSIONS or path.name.startswith('LICENSE.') or path.name in {"LICENSE", "NOTICE", "COPYING", "build_opt.h"})
 
 
 def files(directory):
@@ -104,6 +104,11 @@ def main():
                 relative = path.relative_to(PUBLIC)
                 if relative not in desired:
                     archive(path)
+
+    sound_zip = ROOT / 'tools/OFE-Sound-Editor.zip'
+    if not sound_zip.is_file():
+        raise SystemExit('Missing portable sound editor: ' + str(sound_zip))
+    write(PUBLIC / 'tools' / sound_zip.name, sound_zip.read_bytes())
 
     component = ROOT / "HomeAssistant/custom_components/open_fume_extractor"
     version = json.loads((component / "manifest.json").read_text())["version"]

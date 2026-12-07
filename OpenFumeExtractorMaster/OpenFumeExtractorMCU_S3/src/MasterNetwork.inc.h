@@ -140,6 +140,9 @@ static void netcfg_load() {
   module_power_save_enabled = net_prefs.getBool(MasterSettingsStore::KEY_POWER_SAVE_ENABLED, false);
   module_power_save_idle_min = net_prefs.getUShort(MasterSettingsStore::KEY_POWER_SAVE_IDLE_MIN, 30);
   module_power_save_idle_min = constrain(module_power_save_idle_min, (uint16_t)1, (uint16_t)1440);
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  ofe_audio::configure(MasterSettingsStore::loadAudioOpen(net_prefs));
+#endif
   mqtt_store_ca(net_prefs.getString(MasterSettingsStore::KEY_MQTT_CA, ""));
   mqtt_tls_verify_enabled = false;
   net_prefs.end();

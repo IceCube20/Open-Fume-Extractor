@@ -1,12 +1,18 @@
 # Dokumentation
 
-Benutzerhandbuch fuer MCU 2.1.76RC und die zugehoerigen Modul-Firmwares.
+Benutzerhandbuch fuer MCU 2.1.82RC und die zugehoerigen Modul-Firmwares.
 Die deutschen Einstiegsanleitungen enthalten Einrichtung, Bedienung und Updates;
 die vertiefenden Funktionsreferenzen sind teilweise auf Englisch.
 
 | Dokument | Inhalt |
 |---|---|
-| [Release 2.1.76RC / Release Notes](RELEASE-2.1.76RC.md) | Aktueller Stand, Migration und bekannte Grenzen auf Deutsch und Englisch |
+| [Release 2.1.82RC / Release Notes](RELEASE-2.1.82RC.md) | Aktueller Stand, Migration und bekannte Grenzen auf Deutsch und Englisch |
+| [P4-Audio / P4 Audio (Quellstand 2.1.78RC)](MCU-Audio-2.1.77RC.md) | Korrigierter Audiostart, elf Klangmuster, Lautstaerke, Hardwarepins und noch erforderlicher Hardwaretest |
+| [Eigene Sounds und Gong / Custom Sounds and Gong (2.1.79RC)](MCU-Audio-Import-2.1.79RC.md) | Browser-/USB-/SD-Import, vier dauerhafte Soundplaetze, Dateigrenzen und Fehlerschutz |
+| [OFE Sound-Editor](../tools/sound-editor/README.md) | Lokales Browser-Tool fuer eigene Tonfolgen mit Vorschau, Projektdateien und MCU-kompatiblem WAV-Export |
+| [Verbindungsueberwachung und EVT / Connection Monitoring and EVT (2.1.80RC)](Connection-Monitor-EVT-2.1.80RC.md) | Offline-Haken, physische/virtuelle LED-Unterdrueckung, erhaltene Statusdaten und Hauptausgangsschutz |
+| [Module lokalisieren / Locate Modules (2.1.81RC)](Module-Locate-2.1.81RC.md) | Zielscheiben-Button, blau/weisses EVT-Blinken und Lokalisierungs-Popup auf allen Displays |
+| [Modullisten-Bedienung / Module List Controls (2.1.82RC)](Module-List-Controls-2.1.82RC.md) | Erhaltener erster Klick, stabile Bedienelemente und Schutz vor veralteten Statusantworten |
 | [UID-Erkennung / UID Discovery](UID-Discovery-2.1.74RC.md) | Seriennummernsuche, begrenzte Kollisionsaufloesung und Kompatibilitaet mit alten Modulen |
 | [Diagnose und Energiesparen / Diagnostics and Eco](MCU-Diagnostics-Eco-2.1.76RC.md) | Lebensdauer der Modulzaehler, OTA-Wiederanlauf und Hintergrundscans ohne Eco-Aufwecken |
 | [MQTT-TLS-Speicherzugriff (English)](MCU-MQTT-TLS-Ownership-2.1.72RC.md) | MQTT-Task besitzt den TLS-Client; Webabfragen lesen nur den zwischengespeicherten Status |

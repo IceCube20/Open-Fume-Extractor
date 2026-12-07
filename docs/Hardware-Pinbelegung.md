@@ -53,13 +53,17 @@ das ELECROW-P4-Display sind nicht austauschbar.
 | microSD CLK / CMD | 43 / 44 | SDMMC Slot 0, getrennt vom C6-SDIO Slot 1 |
 | microSD D0 / D1 / D2 / D3 | 39 / 40 / 41 / 42 | interner 4-Bit-Kartenbus |
 | microSD Versorgung | 45, aktiv Low | interner Power-Schalter; IO-Versorgung LDO4 |
+| Audio ES8311 SDA / SCL | 7 / 8 | intern, I2C-Adresse 0x18; Audio ab Quellstand 2.1.77RC |
+| Audio MCLK / BCLK / LRCK / DOUT | 13 / 12 / 10 / 9 | intern, I2S zum Codec |
+| Audio ADC-Daten | 11 | reserviert, nicht verwendet |
+| Lautsprecherverstaerker | 53, High aktiv | vorhandenen Lautsprecheranschluss verwenden |
 
 Einen 3,3-V-kompatiblen UART-RS485-Wandler verwenden. A/B niemals direkt mit den
 GPIOs verbinden. Die gelieferte Firmware verwendet automatische Senderichtung,
 keinen zusaetzlichen DE/RE-Pin. Pro OFE-Bussegment nur eine MCU betreiben.
 
-Die Boardkonfiguration sperrt GPIO14..19, 28..31, 34..45 und 49..54; beim PoE
-zusaetzlich GPIO6 und 7..13. Nicht gesperrt bedeutet nicht automatisch
+Die Boardkonfiguration sperrt GPIO7..19, 28..31, 34..45 und 49..54; beim PoE
+zusaetzlich GPIO6. Nicht gesperrt bedeutet nicht automatisch
 frei oder am Stecker erreichbar. Interne Funk-, Ethernet- und andere
 Boardverbindungen duerfen nicht umverdrahtet werden.
 Details: [PRE-V3](Master-P4-Waveshare.md), [PoE V3](MCU-P4-PoE-V3.md).

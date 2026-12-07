@@ -40,6 +40,23 @@ static bool putBlobVerified(Preferences& prefs, const char* key, const uint8_t* 
   return prefs.putBytes(key, blob, size) == size && blobMatches(prefs, key, blob, size);
 }
 
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+ofe_audio::Config loadAudioOpen(Preferences& prefs) {
+  ofe_audio::Config result;
+  uint8_t blob[ofe_audio::CONFIG_BYTES]{};
+  if (prefs.getBytesLength(KEY_AUDIO) == sizeof(blob) && prefs.getBytes(KEY_AUDIO, blob, sizeof(blob)) == sizeof(blob))
+    ofe_audio::decode(blob, sizeof(blob), result);
+  return result;
+}
+bool saveAudio(Preferences& prefs, const ofe_audio::Config& config) {
+  if (!ofe_audio::valid(config) || !prefs.begin(NS_NET, false)) return false;
+  uint8_t blob[ofe_audio::CONFIG_BYTES]{};
+  ofe_audio::encode(config, blob);
+  const bool ok = putBlobVerified(prefs, KEY_AUDIO, blob, sizeof(blob));
+  prefs.end(); return ok;
+}
+#endif
+
 MasterIpv4Settings loadEthernetOpen(Preferences& prefs) {
   uint8_t blob[24]={};
   if (prefs.getBytesLength(KEY_ETHERNET_IPV4)!=sizeof(blob) ||

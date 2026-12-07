@@ -18,7 +18,7 @@ class DisplayBacklightSourceTests(unittest.TestCase):
             self.assertEqual(expected, (directory / "src/OfeDisplayBacklight.h").read_text(encoding="utf-8"))
             sketch = (directory / (name + ".ino")).read_text(encoding="utf-8")
             self.assertIn("display_backlight.tick(millis(), module_eco_mode,", sketch)
-            self.assertIn("updating || !have_drawn_status || OfeDisplayWifiUi::isOpen()", sketch)
+            self.assertIn("updating || display_locate.active() || !have_drawn_status || OfeDisplayWifiUi::isOpen()", sketch)
             touch = sketch.split("static void lvgl_touch_cb(", 1)[1].split("static lv_obj_t* lv_label(", 1)[0]
             self.assertLess(touch.index("if (screensaver_wait_release)"), touch.index("if (screensaver_active)"))
             self.assertIn("if (light_was_off) {\n      apply_backlight();\n      screensaver_wait_release = true;", touch)

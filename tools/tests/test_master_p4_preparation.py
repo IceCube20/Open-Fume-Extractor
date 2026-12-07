@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 import unittest
 import tempfile
+import shutil
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,6 +52,7 @@ class MasterP4PreparationTests(unittest.TestCase):
             (source/'src').mkdir(parents=True)
             for name in ('OpenFumeExtractorMCU_S3.ino','src/MasterBuildConfig.h','src/OfeDisplayBle.h'):
                 (source/name).write_bytes((prepare.SOURCE/name).read_bytes())
+            shutil.copytree(prepare.SOURCE/'src/audio', source/'src/audio')
             (source/'src/MasterBoardLocalConfig.h').write_text('#define OFE_STATUS_LED_ENABLE 1\n')
             with patch.object(prepare,'SOURCE',source),patch.object(prepare,'DEST',dest),patch('sys.argv',['prepare']):
                 self.assertNotIn('src/MasterBoardLocalConfig.h',prepare.generated_files())
@@ -69,6 +71,14 @@ class MasterP4PreparationTests(unittest.TestCase):
         for name in ("OfeP4BleEccFix.h", "OfeP4BleEccSelfTest.c", "OfeP4BleEccCore.c", "OfeP4BleEccPort.c"):
             self.assertEqual(self.files["src/p4/" + name], (prepare.ECC / name).read_bytes())
         self.assertIn("src/p4/tinycrypt/UPSTREAM.json", self.files)
+
+    def test_audio_driver_license_and_pin_are_staged(self):
+        for name in ('LICENSE', 'UPSTREAM.json', 'Es8311Driver.c', 'es8311.h', 'es8311.inc.h', 'es8311_reg.h'):
+            self.assertEqual(self.files['src/audio/' + name], (prepare.SOURCE/'src/audio'/name).read_bytes())
+        manifest = json.loads(self.files['src/audio/UPSTREAM.json'])
+        self.assertEqual(manifest['commit'], '901d9481034e2095a2faf8a72f4ecf05680ddd71')
+        self.assertEqual(manifest['license'], 'Apache-2.0')
+        self.assertIn('if ((pin >= 7 && pin <= 13) || pin == 53)', self.files['src/MasterBoardConfig.h'].decode())
 
     def test_board_profile_is_opt_in_and_pre_v3(self):
         board = self.files["src/MasterBoardConfig.h"].decode()

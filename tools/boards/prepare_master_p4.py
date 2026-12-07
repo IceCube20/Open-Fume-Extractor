@@ -58,6 +58,14 @@ def generated_files(poe=False):
         for name in ('LICENSE','UPSTREAM.json'):
             outputs['src/usb_msc/'+name]=(SOURCE/'src/usb_msc'/name).read_bytes()
     outputs["build_opt.h"] = b"-O3\n-DOFE_MASTER_P4_WAVESHARE=1\n"
+    audio_dir = SOURCE / 'src/audio'
+    audio = json.loads((audio_dir / 'UPSTREAM.json').read_text())
+    for name, checksum in audio['staged'].items():
+        path = (audio_dir / name).resolve()
+        if not path.is_relative_to(audio_dir.resolve()) or digest(path.read_bytes()) != checksum:
+            raise ValueError('Audio source differs from pinned adaptation: ' + name)
+    for name in ('LICENSE', 'UPSTREAM.json'):
+        outputs['src/audio/' + name] = (audio_dir / name).read_bytes()
     if poe:
         outputs["build_opt.h"] += b"-DOFE_MASTER_P4_WAVESHARE_POE=1\n"
     ble = (SOURCE / "src/OfeDisplayBle.h").read_text(encoding="utf-8-sig")

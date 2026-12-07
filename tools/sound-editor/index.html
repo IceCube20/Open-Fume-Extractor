@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>OFE Sound-Editor</title>
+  <link rel="icon" href="logo.png">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="logo.png" alt="Open Fume Extractor" width="36" height="36"><div><h1>OFE Sound-Editor</h1><span>Open Fume Extractor</span></div></div>
+    <div class="file-actions">
+      <button id="open-project" class="icon-button" title="Projekt &ouml;ffnen" aria-label="Projekt &ouml;ffnen" data-icon="folder-open"></button>
+      <button id="save-project" class="icon-button" title="Projekt speichern" aria-label="Projekt speichern" data-icon="save"></button>
+      <span class="divider"></span>
+      <button id="export" class="primary" title="WAV exportieren" aria-label="WAV exportieren"><span data-icon="download"></span><span>WAV exportieren</span></button>
+    </div>
+  </header>
+  <main>
+    <section class="project-strip" aria-label="Projekt">
+      <div class="project-name"><label for="name">PROJEKT</label><input id="name" maxlength="60" aria-label="Projektname" value="Startmelodie"></div>
+      <div class="project-meta"><span class="status-dot"></span><span id="save-status">Lokal</span><span class="format">16 kHz <b>/</b> Mono <b>/</b> 16 Bit</span></div>
+    </section>
+    <div class="workspace">
+      <aside class="library">
+        <div class="section-heading"><h2>Klangvorlagen</h2><span id="preset-count"></span></div>
+        <div id="presets" class="presets"></div>
+        <button id="new-project" class="new-project"><span data-icon="plus"></span>Leerer Sound</button>
+      </aside>
+      <div class="editor">
+        <section class="wave-section" aria-label="Wellenform">
+          <div class="transport">
+            <div class="transport-buttons">
+              <button id="play" class="play-button icon-button" data-icon="play" title="Abspielen" aria-label="Abspielen"></button>
+              <button id="stop" class="icon-button" data-icon="square" title="Stoppen" aria-label="Stoppen" disabled></button>
+              <button id="loop" class="icon-button" data-icon="repeat-2" title="Wiederholen" aria-label="Wiederholen" aria-pressed="false"></button>
+              <span class="time"><strong id="play-time">0,00</strong><span>/ <span id="duration">0,59 s</span></span></span>
+            </div>
+            <div class="level"><label for="volume"><span data-icon="volume-2"></span>Pegel</label><input id="volume" type="range" min="0" max="100" value="70"><output id="volume-value" for="volume">70 %</output></div>
+          </div>
+          <div class="wave-wrap"><canvas id="waveform" aria-label="Wellenform der Tonfolge"></canvas><span class="wave-label" id="wave-label">STARTMELODIE</span></div>
+          <div class="wave-footer"><span><span class="signal-dot"></span><span id="peak">Spitze -5 dBFS</span></span><span id="file-size">18,4 KiB</span></div>
+        </section>
+        <section class="sequence-section">
+          <div class="section-heading sequence-heading"><h2>Tonfolge <span id="step-count" class="count">4</span></h2><div class="step-actions"><button id="undo" class="icon-button" title="Rueckgaengig" aria-label="Rueckgaengig" data-icon="undo-2" disabled></button><button id="redo" class="icon-button" title="Wiederherstellen" aria-label="Wiederherstellen" data-icon="redo-2" disabled></button><span class="divider"></span><button id="add-tone"><span data-icon="plus"></span>Ton</button><button id="add-pause"><span data-icon="pause"></span>Pause</button></div></div>
+          <div id="steps" class="steps" aria-label="T&ouml;ne und Pausen"></div>
+          <div id="empty" class="empty" hidden><span data-icon="music-2"></span>Keine T&ouml;ne</div>
+          <div class="sequence-footer"><div class="budget"><div id="budget-fill"></div></div><span id="budget-text">0,59 / 10 s</span></div>
+        </section>
+        <section class="envelope-section">
+          <h2>&Uuml;berg&auml;nge</h2>
+          <label for="attack">Einblenden <div><input id="attack" type="range" min="1" max="100" value="5"><output id="attack-value" for="attack">5 ms</output></div></label>
+          <label for="release">Ausblenden <div><input id="release" type="range" min="1" max="250" value="16"><output id="release-value" for="release">16 ms</output></div></label>
+        </section>
+      </div>
+      <aside class="inspector" aria-label="Schritteinstellungen">
+        <div class="section-heading"><h2 id="selected-title">Ton 01</h2><span class="selected-badge" id="selected-note">C5</span></div>
+        <div class="inspector-tools"><button id="move-up" class="icon-button" data-icon="chevron-up" title="Schritt nach vorn" aria-label="Schritt nach vorn"></button><button id="move-down" class="icon-button" data-icon="chevron-down" title="Schritt nach hinten" aria-label="Schritt nach hinten"></button><button id="duplicate" class="icon-button" data-icon="copy" title="Schritt duplizieren" aria-label="Schritt duplizieren"></button><button id="delete" class="icon-button danger" data-icon="trash-2" title="Schritt entfernen" aria-label="Schritt entfernen"></button></div>
+        <fieldset id="step-settings">
+          <label for="step-type">Typ<select id="step-type"><option value="tone">Ton</option><option value="pause">Pause</option></select></label>
+          <div id="tone-settings">
+            <label for="frequency">Frequenz<div class="unit-input"><input id="frequency" type="number" min="40" max="6000" step="1" value="523"><span>Hz</span></div></label>
+            <select id="note-select" aria-label="Notenhoehe"><option value="">Eigene Frequenz</option></select>
+            <label for="wave">Klangform<select id="wave"><option value="sine">Sinus</option><option value="gong">Gong</option><option value="triangle">Dreieck</option><option value="square">Weiches Rechteck</option></select></label>
+            <label for="gain">Tonpegel<div class="inspector-slider"><input id="gain" type="range" min="0" max="100" value="100"><output id="gain-value" for="gain">100 %</output></div></label>
+          </div>
+          <label for="step-ms">Dauer<div class="unit-input"><input id="step-ms" type="number" min="10" max="5000" step="10" value="110"><span>ms</span></div></label>
+        </fieldset>
+        <div class="selection-time"><span>Position</span><strong id="position">0,00 - 0,11 s</strong></div>
+      </aside>
+    </div>
+    <footer><span>OFE <span class="footer-divider">/</span> Sound-Editor</span><span id="audio-status">Bereit</span><button id="help" class="icon-button" title="Dateiformate" aria-label="Dateiformate" data-icon="circle-help"></button></footer>
+  </main>
+  <input id="project-file" type="file" accept=".json,.ofesound" hidden>
+  <div id="message" role="status" aria-live="polite" hidden></div>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>Dateiformate</h2><button id="close-help" aria-label="Schlie&szlig;en" class="icon-button" data-icon="plus"></button></div><p><strong>MCU-Sound</strong><br>WAV / 16 kHz / Mono / 16 Bit PCM<br>Maximal 10 Sekunden</p><p><strong>Bearbeitbares Projekt</strong><br>JSON / .ofesound.json<br>Maximal 64 Schritte</p><p><strong>Datenspeicherung</strong><br>Nur lokal in diesem Browser und in exportierten Dateien</p><button id="help-ok" class="primary">Verstanden</button></dialog>
+</body>
+</html>

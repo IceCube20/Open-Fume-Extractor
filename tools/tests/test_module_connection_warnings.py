@@ -72,6 +72,24 @@ class ConnectionWarningTests(unittest.TestCase):
         self.assertIn('class="connection-monitor-toggle"', row)
         self.assertNotIn("connection_warnings_enabled!==false?t('on'):t('off')", row)
         self.assertIn('width:18px;height:18px;min-height:18px;margin:0;padding:0', web)
+        self.assertIn('m.online&&m.connection_warnings_supported?', row)
+
+    def test_physical_monitor_helpers_and_filtered_web_leds(self):
+        for name in ('JbcBusModule', 'JbcUsbModule', 'WellerZeroSmogModule', 'UniversalRs232Module', 'ModbusRtuModule'):
+            for header in ('OfeConnectionMonitor.h', 'OfeConnectionLed.h'):
+                self.assertEqual((ROOT/'Module'/name/'src'/header).read_bytes(), (MCU/header).read_bytes())
+            source=(ROOT/'Module'/name/(name+'.ino')).read_text(encoding='utf-8-sig')
+            self.assertIn('if (req.src == ADDR_MASTER) connection_monitor.sync(', source)
+            self.assertIn('setModuleEvent(ofe_connection_event(', source)
+        scheduler=(MCU/'MasterScheduler.cpp').read_text()
+        self.assertIn('uint8_t payload[ofe_connection::SYNC_BYTES];', scheduler)
+        self.assertIn('ofe_connection::initialize(payload);', scheduler)
+        self.assertIn('last_led_sync_ms_ = millis() - 1000UL;', scheduler)
+        for name in ('WebStatus.inc.h', 'MasterMqtt.inc.h'):
+            self.assertIn(': module_effective_led_event(m);', (MCU/name).read_text(encoding='utf-8-sig'))
+        web=(MCU/'WebStatus.inc.h').read_text(encoding='utf-8-sig')
+        self.assertIn('json += m.io_fault_mask;', web)
+        self.assertIn('json += m.output_fault_mask;', web)
 
 
 if __name__ == '__main__':

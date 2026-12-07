@@ -281,6 +281,7 @@ struct ModuleRecord {
   char fw_suffix[8] = {0};
   uint64_t uid = 0;
   bool connection_warnings_muted = false;
+  bool locate_active = false;
   uint32_t caps = 0;
   uint32_t last_seen_ms = 0;
   bool firmware_recovery_pending = false;

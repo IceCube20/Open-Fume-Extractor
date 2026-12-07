@@ -330,6 +330,7 @@ public:
   uint8_t autoOutputCandidateAddr() const;
   uint8_t preferredOutputAddr() const { return preferred_output_addr_; }
   bool setConnectionWarnings(uint64_t uid, bool enabled);
+  bool setModuleLocate(uint64_t uid, bool enabled);
   ofe_module_alarm::State moduleAlarmState(const ModuleRecord& rec) const {
     return ofe_module_alarm::evaluate(rec, active_output_addr_, preferred_output_addr_);
   }
@@ -580,6 +581,7 @@ private:
 
   uint8_t seq_ = 1;
   uint32_t last_led_sync_ms_ = 0;
+  bool locate_sync_pending_ = true;
   bool led_enabled_ = true;
   uint8_t led_brightness_pct_ = 20;
   bool power_save_enabled_ = false;

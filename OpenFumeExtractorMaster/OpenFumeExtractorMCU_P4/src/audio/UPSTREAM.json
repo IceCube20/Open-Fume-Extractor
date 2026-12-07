@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/espressif/esp-bsp",
+  "commit": "901d9481034e2095a2faf8a72f4ecf05680ddd71",
+  "license": "Apache-2.0",
+  "changes": "New IDF I2C master device handle and bounded synchronous transactions; allocation failure check. Register and clock initialization retained. P4-only C translation unit.",
+  "original": {
+    "components/es8311/es8311.c": "066b70987fcc4e44e140702263bd6b88557f3505e10cfa4d7f0163e32a638072",
+    "components/es8311/include/es8311.h": "e789b9673d1b8f644db4f36d3450085c100eb9e5d198ead7353c149ecbdaee9f",
+    "components/es8311/priv_include/es8311_reg.h": "fa76f643f51eb6d6a2079a669d3b9048a4456adf4cc7d9e8f52b80d7ee55d813",
+    "components/es8311/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "staged": {
+    "es8311.h": "abea60556201a0f5e7e9cc178012fe60c97657d49cc2cf73c1c2fd03883e1d9e",
+    "es8311.inc.h": "65a7fa99fe37c945d204d809f4db1eb80057e665dccf4357ffbacabce3e22938",
+    "es8311_reg.h": "fa76f643f51eb6d6a2079a669d3b9048a4456adf4cc7d9e8f52b80d7ee55d813",
+    "Es8311Driver.c": "9fc4061c4dec8802cec351dfecf2d6bd1171751204dccc368d8ebfcf68a73635",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  }
+}

@@ -59,5 +59,6 @@ for folder in ('UniversalRs232Module', 'ModbusRtuModule'):
     fault = re.search(r'^static const uint16_t FAULT_LOCAL_UART_INACTIVE = [^;]+;', source, re.M).group()
     bridges.append('namespace ' + folder + ' {\n' + fault +
                    '\nstatic uint32_t last_local_rx_ms = 0;\nstatic uint16_t fault_mask = 0;\nstatic ofe_local_diag::State local_diagnostics;\n' +
+                   'struct LocalTxStub { bool healthy() const { return true; } } local_tx;\n' +
                    '\n'.join(functions) + '\n}\n')
 (out / 'bridge_links.inc').write_text('\n'.join(bridges), encoding='utf-8')

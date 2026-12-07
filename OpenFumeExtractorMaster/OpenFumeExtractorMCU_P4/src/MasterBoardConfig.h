@@ -28,6 +28,8 @@
 #define OFE_STATUS_LED_PIN 4
 #endif
 constexpr bool master_p4_reserved_pin(int pin) {
+  // Both carriers: ES8311 I2C/I2S and NS4150B amplifier enable.
+  if ((pin >= 7 && pin <= 13) || pin == 53) return true;
   // SD socket data/clock/command and its active-low power switch on both carriers.
   if (pin >= 39 && pin <= 45) return true;
 #if defined(OFE_MASTER_P4_WAVESHARE_POE)

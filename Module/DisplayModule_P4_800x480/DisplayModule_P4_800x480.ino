@@ -18,6 +18,7 @@ struct DisplayUniversalControlPending;
 #include <freertos/task.h>
 #include "src/OfeDisplayGuiTask.h"
 #include "src/OfeDisplayEventMailbox.h"
+#include "src/OfeDisplayLocate.h"
 #include "src/OfeDisplayDetailExchange.h"
 #include "src/OfeDisplayUpdateExit.h"
 #include <Preferences.h>
@@ -338,7 +339,7 @@ static const uint16_t HW_VERSION = 0x0200;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 26
+#define OFE_MODULE_FW_PATCH 27
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -722,6 +723,7 @@ static uint8_t display_language = 0; // 0 = English, 1 = Deutsch
 static uint8_t display_theme = 0; // 0 = dark, 1 = light
 #include "src/OfeDisplayBacklight.h"
 static OfeDisplayBacklight display_backlight;
+static OfeDisplayLocate display_locate;
 static uint8_t screensaver_timeout_min = 2; // 0 = disabled
 static uint32_t last_user_activity_ms = 0;
 static const uint32_t DISPLAY_FIRST_SETUP_DELAY_MS = 8000UL;
@@ -8948,7 +8950,7 @@ static void send_info(const Frame& req) {
   resp.payload[o++] = suffix_len;
   for (uint8_t i = 0; i < suffix_len && o < MAX_PAYLOAD; ++i) resp.payload[o++] = (uint8_t)FW_SUFFIX[i];
   const char* shown_name = module_label[0] ? module_label :
-    ofe_module_default_name(MODULE_DISPLAY, CAP_DISPLAY | CAP_DISPLAY_AUTOMATION | CAP_DISPLAY_P4 | CAP_DISPLAY_800X480 | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_DISPLAY_HYBRID);
+    ofe_module_default_name(MODULE_DISPLAY, CAP_DISPLAY | CAP_DISPLAY_AUTOMATION | CAP_DISPLAY_P4 | CAP_DISPLAY_800X480 | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_DISPLAY_HYBRID);
   while (*shown_name && o < MAX_PAYLOAD) resp.payload[o++] = (uint8_t)*shown_name++;
   resp.len = o;
   bus.send(resp);
@@ -8962,7 +8964,7 @@ static void send_caps(const Frame& req) {
   resp.cmd = CMD_GET_CAPS | 0x80;
   resp.len = 5;
   resp.payload[0] = STATUS_OK;
-  put_u32_le(resp.payload + 1, CAP_DISPLAY | CAP_DISPLAY_AUTOMATION | CAP_DISPLAY_P4 | CAP_DISPLAY_800X480 | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_DISPLAY_HYBRID);
+  put_u32_le(resp.payload + 1, CAP_DISPLAY | CAP_DISPLAY_AUTOMATION | CAP_DISPLAY_P4 | CAP_DISPLAY_800X480 | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_DISPLAY_HYBRID);
   bus.send(resp);
 }
 
@@ -9022,7 +9024,7 @@ static void send_discover_response(uint8_t dst, uint8_t seq) {
   resp.payload[o++] = FW_MAJOR;
   resp.payload[o++] = FW_MINOR;
   resp.payload[o++] = FW_PATCH;
-  put_u32_le(resp.payload + o, CAP_DISPLAY | CAP_DISPLAY_AUTOMATION | CAP_DISPLAY_P4 | CAP_DISPLAY_800X480 | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_DISPLAY_HYBRID); o += 4;
+  put_u32_le(resp.payload + o, CAP_DISPLAY | CAP_DISPLAY_AUTOMATION | CAP_DISPLAY_P4 | CAP_DISPLAY_800X480 | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_DISPLAY_HYBRID); o += 4;
   resp.len = o;
   bus.send(resp);
 }
@@ -10386,6 +10388,11 @@ static void handle_frame(const Frame& req) {
   }
   bus_update_monitor_foreign_frame(req);
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
+  if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
+    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
+      last_master_ms = millis();
+    return;
+  }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
     handle_led_sync(req);
     return;
@@ -10754,10 +10761,11 @@ static void process_display_ui_once() {
   }
   if (lvgl_ready) {
     const bool updating = fw_update_active || status.update_active;
+    display_locate.tick(millis(), tr("Locating\nThis display is being located.", "Lokalisierung\nDieses Display wird gesucht."), UI_FONT_18);
     if (updating && display_ble.active()) display_ble.cancel();
     lv_update_ble_indicator_ui();
     if (display_backlight.tick(millis(), module_eco_mode,
-        updating || !have_drawn_status || OfeDisplayWifiUi::isOpen())) {
+        updating || display_locate.active() || !have_drawn_status || OfeDisplayWifiUi::isOpen())) {
       if (updating) screensaver_wake();
       apply_backlight();
     }
@@ -10955,6 +10963,7 @@ void loop() {
   ofe_status_leds.setFirmwareUpdate(fw_update_active);
   ofe_status_leds.setModuleEvent(bus_online ? OFE_LED_EVENT_OFF : OFE_LED_EVENT_WARNING);
   ofe_status_leds.tick();
+  display_locate.publish(ofe_status_leds.moduleEvent() == OFE_LED_EVENT_LOCATE, millis());
   const uint32_t loop_start_us = micros();
   if (!rs485_task_started) {
     poll_rs485();

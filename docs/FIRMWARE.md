@@ -2,58 +2,58 @@
 
 Install a complete merged image with the [GitHub Pages web flasher](https://icecube20.github.io/Open-Fume-Extractor/).
 
-Release tree generated: **2026-12-05**
+Release tree generated: **2026-12-07**
 
 The normal `.bin` files are Ed25519-signed OTA packages for the master web updater.
 The `*-merged.bin` files are complete images for an initial USB flash at address `0x0`.
 
 | Target | Version | Signature target | OTA file | Merged file |
 |---|---:|---|---|---|
-| OpenFumeExtractor-Master | `2.1.76RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.76RC.bin) | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.76RC-merged.bin) |
-| OpenFumeExtractor-MCU-P4 | `2.1.76RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.76RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.76RC-merged.bin) |
-| OpenFumeExtractor-MCU-P4-POE | `2.1.76RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.76RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.76RC-merged.bin) |
-| JBC-FAE-Bus | `1.1.73RC` | `JBC_BUS` | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.73RC.bin) | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.73RC-merged.bin) |
-| JBC-USB | `1.1.89RC` | `JBC_USB` | [download](../firmware/JBC-USB/JBC-USB-1.1.89RC.bin) | [download](../firmware/JBC-USB/JBC-USB-1.1.89RC-merged.bin) |
-| Fan-IO | `1.1.83RC` | `FAN_IO` | [download](../firmware/Fan-IO/Fan-IO-1.1.83RC.bin) | [download](../firmware/Fan-IO/Fan-IO-1.1.83RC-merged.bin) |
-| Fan-IO-Pro | `1.1.79RC` | `FAN_IO_PRO` | [download](../firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.79RC.bin) | [download](../firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.79RC-merged.bin) |
-| Weller-Zero-Smog | `1.1.87RC` | `WELLER_ZERO_SMOG` | [download](../firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.87RC.bin) | [download](../firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.87RC-merged.bin) |
-| Display-320x480 | `1.4.47RC` | `DISPLAY_320X480` | [download](../firmware/Display-320x480/Display-320x480-1.4.47RC.bin) | [download](../firmware/Display-320x480/Display-320x480-1.4.47RC-merged.bin) |
-| Display-800x480 | `1.4.63RC` | `DISPLAY_800X480` | [download](../firmware/Display-800x480/Display-800x480-1.4.63RC.bin) | [download](../firmware/Display-800x480/Display-800x480-1.4.63RC-merged.bin) |
-| Display-P4-800x480 | `1.0.26RC` | `DISPLAY_P4_800X480` | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.26RC.bin) | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.26RC-merged.bin) |
-| Display-ST7796-320x480 | `1.0.57RC` | `DISPLAY_ST7796_320X480` | [download](../firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.57RC.bin) | [download](../firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.57RC-merged.bin) |
-| Universal-RS232 | `1.0.83beta` | `UNIVERSAL_RS232` | [download](../firmware/Universal-RS232/Universal-RS232-1.0.83beta.bin) | [download](../firmware/Universal-RS232/Universal-RS232-1.0.83beta-merged.bin) |
-| Modbus-RTU | `1.0.70beta` | `MODBUS_RTU` | [download](../firmware/Modbus-RTU/Modbus-RTU-1.0.70beta.bin) | [download](../firmware/Modbus-RTU/Modbus-RTU-1.0.70beta-merged.bin) |
+| OpenFumeExtractor-Master | `2.1.82RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.82RC.bin) | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.82RC-merged.bin) |
+| OpenFumeExtractor-MCU-P4 | `2.1.82RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.82RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.82RC-merged.bin) |
+| OpenFumeExtractor-MCU-P4-POE | `2.1.82RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.82RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.82RC-merged.bin) |
+| JBC-FAE-Bus | `1.1.75RC` | `JBC_BUS` | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.75RC.bin) | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.75RC-merged.bin) |
+| JBC-USB | `1.1.91RC` | `JBC_USB` | [download](../firmware/JBC-USB/JBC-USB-1.1.91RC.bin) | [download](../firmware/JBC-USB/JBC-USB-1.1.91RC-merged.bin) |
+| Fan-IO | `1.1.84RC` | `FAN_IO` | [download](../firmware/Fan-IO/Fan-IO-1.1.84RC.bin) | [download](../firmware/Fan-IO/Fan-IO-1.1.84RC-merged.bin) |
+| Fan-IO-Pro | `1.1.80RC` | `FAN_IO_PRO` | [download](../firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.80RC.bin) | [download](../firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.80RC-merged.bin) |
+| Weller-Zero-Smog | `1.1.89RC` | `WELLER_ZERO_SMOG` | [download](../firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.89RC.bin) | [download](../firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.89RC-merged.bin) |
+| Display-320x480 | `1.4.48RC` | `DISPLAY_320X480` | [download](../firmware/Display-320x480/Display-320x480-1.4.48RC.bin) | [download](../firmware/Display-320x480/Display-320x480-1.4.48RC-merged.bin) |
+| Display-800x480 | `1.4.64RC` | `DISPLAY_800X480` | [download](../firmware/Display-800x480/Display-800x480-1.4.64RC.bin) | [download](../firmware/Display-800x480/Display-800x480-1.4.64RC-merged.bin) |
+| Display-P4-800x480 | `1.0.27RC` | `DISPLAY_P4_800X480` | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.27RC.bin) | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.27RC-merged.bin) |
+| Display-ST7796-320x480 | `1.0.58RC` | `DISPLAY_ST7796_320X480` | [download](../firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.58RC.bin) | [download](../firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.58RC-merged.bin) |
+| Universal-RS232 | `1.0.85beta` | `UNIVERSAL_RS232` | [download](../firmware/Universal-RS232/Universal-RS232-1.0.85beta.bin) | [download](../firmware/Universal-RS232/Universal-RS232-1.0.85beta-merged.bin) |
+| Modbus-RTU | `1.0.72beta` | `MODBUS_RTU` | [download](../firmware/Modbus-RTU/Modbus-RTU-1.0.72beta.bin) | [download](../firmware/Modbus-RTU/Modbus-RTU-1.0.72beta-merged.bin) |
 
 ## SHA-256 checksums
 
-- `a58c94def0118bd081e5cfb4d111232fb7e03db5fbbded9c3497107f30b40862`  `OpenFumeExtractor-Master-2.1.76RC.bin`
-- `14ddb7193d6ed65109e4d9fa2e4e0cf8db8f83f456cdc74b009ffc31b181786a`  `OpenFumeExtractor-Master-2.1.76RC-merged.bin`
-- `f70af65429064ff4b6185376f4c5f6a6a6e2926db110f6447b111e5a78e587f5`  `OpenFumeExtractor-MCU-P4-2.1.76RC.bin`
-- `9d304f6505fc280407012885e8d625b0f021f7b9cbadd98603537ea585b600d5`  `OpenFumeExtractor-MCU-P4-2.1.76RC-merged.bin`
-- `47a0c89ecf3c0bc3f0f195ea7c1d6befeab7c62235a12bc82927fa7b5c6b7404`  `OpenFumeExtractor-MCU-P4-POE-2.1.76RC.bin`
-- `c195c3b8ace64ba28e6b5fd96dee71ffbb8a0a498021f77d0e2d8b7dfd436bed`  `OpenFumeExtractor-MCU-P4-POE-2.1.76RC-merged.bin`
-- `6dea7f3ee9b92245d691505530f431749bf815d8988d528d1f5281b908091493`  `JBC-FAE-Bus-1.1.73RC.bin`
-- `e3e93480cf7b931b8f603fcd247fb32c5d53d8f86ec0b3ae33ca64ab32785b3b`  `JBC-FAE-Bus-1.1.73RC-merged.bin`
-- `0a39fd7e545963b9d4d8d8d849cbd895b27a688c2328990fee36218554ef780d`  `JBC-USB-1.1.89RC.bin`
-- `311cbb93df7f96bb0fb7672460d6c6d64de3ae3a04dd691264af90b1fcc032ca`  `JBC-USB-1.1.89RC-merged.bin`
-- `ee85ef84163c68b44244002f15571863ea8fcfc69dbb13b08f337dc3d63315bf`  `Fan-IO-1.1.83RC.bin`
-- `ee287f55b5043424c0b49e3e615ebb046fb7d7d22111f65e208c728fc00434e8`  `Fan-IO-1.1.83RC-merged.bin`
-- `7d7ec3bac436cfecfb5178f4bb323417b9358b1b6020b24dede8d1aab6412de7`  `Fan-IO-Pro-1.1.79RC.bin`
-- `2be4f092b15c6a93bfe3a0e1973105a6a0ffe3a13a6a049db0b7c04f5d08c8cf`  `Fan-IO-Pro-1.1.79RC-merged.bin`
-- `f4e6157f293036e6f8f943540a36a2a76bbfcfd6eb87bc4c3dc82dfda637d8ee`  `Weller-Zero-Smog-1.1.87RC.bin`
-- `4ca1452db6f43bf300ad82695f7722bf34780b317ff920100262cdfb54f3c85f`  `Weller-Zero-Smog-1.1.87RC-merged.bin`
-- `4bf391e4852c40d90a5d6903a7076a5c9ed78d114d2b1d5834f2b50abb9e89db`  `Display-320x480-1.4.47RC.bin`
-- `acd141e04ecbfe01f432fa598c4310005c61dfe24a829789a5f0b04a19ce07a1`  `Display-320x480-1.4.47RC-merged.bin`
-- `10f7184b670fe4c5c4b78424aa9b8793bee95f58ed601049320fff0fa3e24e7a`  `Display-800x480-1.4.63RC.bin`
-- `257447f5ee59df36ad36b24ea30735e8a041330c48f1537edc2828a78735ba48`  `Display-800x480-1.4.63RC-merged.bin`
-- `cfb71db91c094c3f5b044c21efb8acbbdd05df97869adaae7318ecebcf207945`  `Display-P4-800x480-1.0.26RC.bin`
-- `3382432bea57754f1988340a44e4a514e4a8eb09bbba264fa5790c916db972ce`  `Display-P4-800x480-1.0.26RC-merged.bin`
-- `2b877422ae15b9c37a2f05b87ff97fa8e01ef219d2fa353eaee09a68090f0e80`  `Display-ST7796-320x480-1.0.57RC.bin`
-- `6b5a85ecbea3a22a14be91b16df0eaba73867653bec08bc3b2831f2596e66ccf`  `Display-ST7796-320x480-1.0.57RC-merged.bin`
-- `71bc1bd27e14765e90936cb7e3e6fa7526eceaa67776aafe993659b4e3c6b185`  `Universal-RS232-1.0.83beta.bin`
-- `1dcc2d5006ee7d57cd7226978c1a6f7129613ce7cf1c2967f0ccd7fd27e5d7d0`  `Universal-RS232-1.0.83beta-merged.bin`
-- `1cd5db7cfef73ad2ed19080519e26b881647aa1d6167426522a3ff8a937783ca`  `Modbus-RTU-1.0.70beta.bin`
-- `c27889a5799a78f78f1e8bee8a7b3e8855a03eb88bfda1e48cfc6ecf7a844fe4`  `Modbus-RTU-1.0.70beta-merged.bin`
+- `4ba1d0d5a754581e75ad31353d8347c311f3857a3213b234105931730782c667`  `OpenFumeExtractor-Master-2.1.82RC.bin`
+- `a912241b8bc94c711dacc02a686cca872e1c86ab97c6d3149e80139d1491a5c6`  `OpenFumeExtractor-Master-2.1.82RC-merged.bin`
+- `e8ed10242bceffd12bc5263470b027fb189b0dbd977f8c1b0a194f496c52f7c4`  `OpenFumeExtractor-MCU-P4-2.1.82RC.bin`
+- `7b07d3216ffb7dfd75ab0cc86935584a622224f0758e853841642a1b140bd26e`  `OpenFumeExtractor-MCU-P4-2.1.82RC-merged.bin`
+- `1eecd349f954240bbcba22a53590ac96e43c985fb6cfdcf9e21594140143e227`  `OpenFumeExtractor-MCU-P4-POE-2.1.82RC.bin`
+- `8e5df518c8f24e371dfa0128d7314de367dd2db33c35afc4dec70689b3f70fa2`  `OpenFumeExtractor-MCU-P4-POE-2.1.82RC-merged.bin`
+- `7fbede756c565129d29f91dc9ecbc99bacdcf28c72cb974e36fc72dc45183e4c`  `JBC-FAE-Bus-1.1.75RC.bin`
+- `6f6e3cfdb8819e20bcd9bfad8ae970bfae8bec6665871e914b176ef21d0dd58a`  `JBC-FAE-Bus-1.1.75RC-merged.bin`
+- `07294fc46b3bf5b64ee939f96b88149b11bd794d823c7e36f9badcb4c81c1332`  `JBC-USB-1.1.91RC.bin`
+- `b531974bf0cc879438e81a489a692c14483f9e6bd67d643f34ea5c89b38cafe8`  `JBC-USB-1.1.91RC-merged.bin`
+- `f38214c136fabf389d3ef09925c9f8c30630073b55bb3e2b919e18db4f055138`  `Fan-IO-1.1.84RC.bin`
+- `3e4826397d5300a399bdbbeb8a71939deadb29b24baa8576e59a0ddef2987e55`  `Fan-IO-1.1.84RC-merged.bin`
+- `19e55c6ac7620b177ecaec870d67989f4f9e69d1d93ba1d043c188a926073c48`  `Fan-IO-Pro-1.1.80RC.bin`
+- `0f4354784871168d443f3985bed5864dc5b6c35d2f386934947c8417d9a8909a`  `Fan-IO-Pro-1.1.80RC-merged.bin`
+- `ccc3e3c28e84992194bda04ebacca45d143dd5f3f8af029efeedff745bd5b515`  `Weller-Zero-Smog-1.1.89RC.bin`
+- `1ec3614e29621cccf0caf89765ed51eda4a1353ad3135e58df2dcdedfc868877`  `Weller-Zero-Smog-1.1.89RC-merged.bin`
+- `096ba81bc03c5394e0de10efb8a00cc36006d4691a8d6d2bd5ceb2d54b8a3193`  `Display-320x480-1.4.48RC.bin`
+- `d86ba8a9fd86ae4809128c5461b1c5810a268faf73641a57b1db42a95df981c1`  `Display-320x480-1.4.48RC-merged.bin`
+- `420a3cb99346d270bd277dfa9f838a3439f16a253bf65827d50ebc717799df4a`  `Display-800x480-1.4.64RC.bin`
+- `f23cdaa0e3fceed87c335bb2b3d66092605576dbf559c1517f0f20f886bec0d9`  `Display-800x480-1.4.64RC-merged.bin`
+- `c835714efb9b2c2f55226b70e284f7ce369c02b86e77faa6edc5bff114024f53`  `Display-P4-800x480-1.0.27RC.bin`
+- `83792f752812305a2c399c9384387f26e0a580dbaa586fb77db50f20b7726989`  `Display-P4-800x480-1.0.27RC-merged.bin`
+- `f67941f8eaf6c4a009459e6913ec2749c79851aa8f313c8f3b1292d58790dc92`  `Display-ST7796-320x480-1.0.58RC.bin`
+- `69759e0f5dac6279caf7008579055034f87cbd67a96600b17b84b0bd6dfe2a17`  `Display-ST7796-320x480-1.0.58RC-merged.bin`
+- `0be161d1f055cce764a65a378a6860d1f4d1099bcd36a405b6efbbba3c0b30b9`  `Universal-RS232-1.0.85beta.bin`
+- `325382706053dda814ee0c2fe6862cc42f982aaed392f2754632e5ca9b70f8ec`  `Universal-RS232-1.0.85beta-merged.bin`
+- `128b0b2ac1eb5769f1241d1d3089d3070c937c74ff86a11bde54f7fcafe24faf`  `Modbus-RTU-1.0.72beta.bin`
+- `0a1d02fea6254a144327cd472aa92cd371c19da555a5e5307a88613cb1e02830`  `Modbus-RTU-1.0.72beta-merged.bin`
 
 ## Update rules
 

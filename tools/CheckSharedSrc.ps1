@@ -6,6 +6,11 @@ $moduleRoot = Join-Path $root "Module"
 
 $checks = @(
   @{
+    Name = "OfeModuleLocate.h"
+    Canonical = Join-Path $masterSrc "OfeModuleLocate.h"
+    Relative = Join-Path "src" "OfeModuleLocate.h"
+  },
+  @{
     Name = "Rs485PeripheralBus.h"
     Canonical = Join-Path (Join-Path $masterSrc "bus") "Rs485PeripheralBus.h"
     Relative = Join-Path "src" "Rs485PeripheralBus.h"
@@ -47,6 +52,16 @@ foreach ($check in $checks) {
       $script:failed = $true
     } else {
       Write-Host ("  OK      {0}" -f $_.Name)
+    }
+  }
+}
+
+foreach ($name in @('OfeConnectionMonitor.h', 'OfeConnectionLed.h')) {
+  $canonicalHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $masterSrc $name)).Hash
+  foreach ($module in @('JbcBusModule', 'JbcUsbModule', 'WellerZeroSmogModule', 'UniversalRs232Module', 'ModbusRtuModule')) {
+    $copy = Join-Path $moduleRoot "$module/src/$name"
+    if (!(Test-Path -LiteralPath $copy) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $copy).Hash -ne $canonicalHash) {
+      throw "Connection-monitor source drift: $copy"
     }
   }
 }

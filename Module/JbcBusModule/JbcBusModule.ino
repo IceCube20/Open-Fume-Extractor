@@ -20,6 +20,7 @@
 #endif
 
 #include "src/OfeStatusLed.h"
+#include "src/OfeConnectionLed.h"
 #include "src/OfeModuleEco.h"
 
 using namespace jbc_rs485;
@@ -56,7 +57,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 73
+#define OFE_MODULE_FW_PATCH 75
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -153,6 +154,7 @@ static Link bus(RS485);
 static OfeRs485Task rs485_worker;
 static Preferences prefs;
 static OfeStatusLed ofe_status_leds;
+static ofe_connection::Policy connection_monitor;
 static bool module_eco_mode = false;
 static bool module_light_sleep_armed = false;
 
@@ -1264,7 +1266,7 @@ static void rs485_caps(const Frame& req) {
   resp.cmd = CMD_GET_CAPS | 0x80;
   resp.len = 5;
   resp.payload[0] = STATUS_OK;
-  put_u32_le(resp.payload + 1, CAP_JBC_BUS | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE);
+  put_u32_le(resp.payload + 1, CAP_JBC_BUS | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE);
   bus.send(resp);
 }
 
@@ -1350,7 +1352,7 @@ static void send_discover_response(uint8_t dst, uint8_t seq) {
   resp.payload[o++] = FW_MAJOR;
   resp.payload[o++] = FW_MINOR;
   resp.payload[o++] = FW_PATCH;
-  put_u32_le(resp.payload + o, CAP_JBC_BUS | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE); o += 4;
+  put_u32_le(resp.payload + o, CAP_JBC_BUS | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE); o += 4;
   resp.len = (uint8_t)o;
   bus.send(resp);
 }
@@ -1395,7 +1397,7 @@ static void send_join_announce() {
   resp.payload[o++] = FW_MAJOR;
   resp.payload[o++] = FW_MINOR;
   resp.payload[o++] = FW_PATCH;
-  put_u32_le(resp.payload + o, CAP_JBC_BUS | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE); o += 4;
+  put_u32_le(resp.payload + o, CAP_JBC_BUS | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE); o += 4;
   resp.len = (uint8_t)o;
   bus.send(resp);
 }
@@ -1524,12 +1526,18 @@ static uint8_t status_led_sync_brightness(uint8_t pct) {
 }
 
 static void handle_led_sync(const Frame& req) {
+  if (req.src == ADDR_MASTER) connection_monitor.sync(req.payload, req.len, module_addr, millis());
   if (req.src == ADDR_MASTER) last_master_ms = millis();
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 static void handle_rs485(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
+  if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
+    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
+      last_master_ms = millis();
+    return;
+  }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
     handle_led_sync(req);
     return;
@@ -1696,7 +1704,8 @@ void loop() {
     const bool jbc_online = (fast_flags & FAST_FLAG_CONNECTED) && last_jbc_frame_ms && (uint32_t)(led_now - last_jbc_frame_ms) <= 2500UL;
     ofe_status_leds.setBusOnline(bus_online);
     ofe_status_leds.setFirmwareUpdate(fw_update_active);
-    ofe_status_leds.setModuleEvent(stat_error ? (((stat_error & (uint16_t)~0x0002U) != 0) ? OFE_LED_EVENT_CRITICAL : OFE_LED_EVENT_WARNING) : (work_mask ? OFE_LED_EVENT_WORK_ACTIVE : (jbc_online ? OFE_LED_EVENT_DEVICE_ONLINE : OFE_LED_EVENT_WARNING)));
+    ofe_status_leds.setModuleEvent(ofe_connection_event(connection_monitor, led_now, jbc_online,
+      false, work_mask != 0, stat_error, 0, 0x0002U));
     ofe_status_leds.tick();
   }
   if (!rs485_worker.active()) poll_rs485();

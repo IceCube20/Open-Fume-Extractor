@@ -22,7 +22,11 @@ def main():
     build = ROOT / "tools/tests/build-checks/display-gui-p4-syntax"
     build.mkdir(parents=True, exist_ok=True)
     source = build / (name + ".cpp")
-    source.write_text(current_source(folder, name, args.cache), encoding="utf-8")
+    current = current_source(folder, name, args.cache)
+    # Older Arduino caches predate the fallible PSRAM-cache initializer.
+    # Update only the generated test prototype, never the owner's cached build.
+    current = current.replace('static void init_psram_caches();', 'static bool init_psram_caches();')
+    source.write_text(current, encoding="utf-8")
     command = [entry["arguments"][0], "-fsyntax-only", "-I" + str(folder), "-I" + str(folder / "src")]
     skip = False
     for argument in entry["arguments"][1:]:

@@ -10,6 +10,8 @@
 #include "DisplayJbcCatalog.h"
 #include "AutomationInputSignals.h"
 #include "ModulePowerSaveState.h"
+#include "OfeConnectionMonitor.h"
+#include "OfeModuleLocate.h"
 #include <Preferences.h>
 #include <WiFi.h>
 #include <time.h>
@@ -687,6 +689,7 @@ static const char* traceCommandName(uint8_t cmd) {
     case CMD_GET_EVENTS: return "GET_EVENTS";
     case CMD_ACK_EVENTS: return "ACK_EVENTS";
     case CMD_LED_SYNC: return "LED_SYNC";
+    case CMD_LOCATE_SYNC: return "LOCATE_SYNC";
     case CMD_POWER_SAVE: return "POWER_SAVE";
     case CMD_SET_ADDRESS: return "SET_ADDRESS";
     case CMD_SAVE_CONFIG: return "SAVE_CONFIG";
@@ -1690,10 +1693,17 @@ void MasterScheduler::broadcastLedSync(uint32_t now) {
   SchedulerBusLock bus_lock(bus_mutex_, 0);
   if (!bus_lock.locked) return;
 
-  uint8_t payload[6];
+  uint8_t payload[ofe_connection::SYNC_BYTES];
   put_u32_le(payload, now);
   payload[4] = led_enabled_ ? 1 : 0;
   payload[5] = constrain(led_brightness_pct_, (uint8_t)10, (uint8_t)100);
+  ofe_connection::initialize(payload);
+  for (uint8_t i = 0; i < registry_.count(); ++i) {
+    const auto& rec = registry_.at(i);
+    if (!rec.online || !ofe_module_alarm::supportsConnectionWarning(rec)) continue;
+    ofe_connection::set(payload, rec.addr, rec.connection_warnings_muted,
+                        rec.addr == active_output_addr_ || rec.addr == preferred_output_addr_);
+  }
 
   Frame req;
   req.dst = ADDR_BROADCAST;
@@ -1708,6 +1718,35 @@ void MasterScheduler::broadcastLedSync(uint32_t now) {
   }
   link_.send(req);
   busDiagRecordTx(req);
+
+  uint8_t locate[ofe_locate::SYNC_BYTES];
+  ofe_locate::initialize(locate);
+  bool active = false;
+  for (uint8_t i = 0; i < registry_.count(); ++i) {
+    auto& rec = registry_.at(i);
+    if (!rec.locate_active) continue;
+    if (!rec.online || !(rec.caps & CAP_MODULE_LOCATE)) {
+      rec.locate_active = false;
+      locate_sync_pending_ = true;
+      continue;
+    }
+    ofe_locate::set(locate, rec.addr);
+    active = true;
+  }
+  if (active || locate_sync_pending_) {
+    req.seq = seq_++;
+    req.cmd = CMD_LOCATE_SYNC;
+    req.len = sizeof(locate);
+    memcpy(req.payload, locate, sizeof(locate));
+    if (trace_stats_.active && trace_stats_.target_addr == 0) {
+      trace_stats_.requests++;
+      traceLog(ADDR_BROADCAST, TRACE_TX, CMD_LOCATE_SYNC, STATUS_OK, locate, sizeof(locate), 0, "locate sync broadcast", req.seq);
+    }
+    // Repeat the all-off map once after the last active lease was removed.
+    link_.send(req);
+    busDiagRecordTx(req);
+    locate_sync_pending_ = active;
+  }
 }
 
 void MasterScheduler::reserveDiscoveryWindow() {
@@ -5678,7 +5717,7 @@ bool MasterScheduler::processTelemetryResponse(uint8_t addr, const Frame& resp) 
   if (led_pos != 0xFF && resp.len >= (uint8_t)(led_pos + 2)) {
     rec->led_ofe_event = resp.payload[led_pos];
     rec->led_evt_event = resp.payload[led_pos + 1];
-    rec->led_status_valid = rec->led_ofe_event <= 13 && rec->led_evt_event <= 13;
+    rec->led_status_valid = rec->led_ofe_event <= 13 && rec->led_evt_event <= 14;
   }
   return true;
 }
@@ -8919,6 +8958,20 @@ bool MasterScheduler::setUniversalEntity(uint8_t addr, uint8_t entity_id, const 
   return true;
 }
 
+bool MasterScheduler::setModuleLocate(uint64_t uid, bool enabled) {
+  if (!uid) return false;
+  for (uint8_t i = 0; i < registry_.count(); ++i) {
+    auto& rec = registry_.at(i);
+    if (rec.uid != uid) continue;
+    if (!(rec.caps & CAP_MODULE_LOCATE) || (enabled && !rec.online)) return false;
+    rec.locate_active = enabled;
+    locate_sync_pending_ = true;
+    last_led_sync_ms_ = millis() - 1000UL;
+    return true;
+  }
+  return false;
+}
+
 bool MasterScheduler::setConnectionWarnings(uint64_t uid, bool enabled) {
   ModuleRecord* rec = nullptr;
   for (uint8_t i = 0; i < registry_.count(); ++i)
@@ -8931,6 +8984,7 @@ bool MasterScheduler::setConnectionWarnings(uint64_t uid, bool enabled) {
   prefs.end();
   if (!saved) return false;
   rec->connection_warnings_muted = !enabled;
+  last_led_sync_ms_ = millis() - 1000UL;
   system_alarm_sample_valid_ = false;
   return true;
 }

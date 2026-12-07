@@ -1,6 +1,6 @@
 # Bedienung und Diagnose
 
-Stand: MCU 2.1.52RC. Ergaenzende Schrittfolgen:
+Stand: MCU 2.1.82RC. Ergaenzende Schrittfolgen:
 [Weboberflaeche](WEB-INTERFACE.md), [USB](USB.md),
 [LED-Ausgaenge](FANIO_LED_OUTPUTS.md) und [Logikdesigner](System-Automation.md).
 
@@ -17,6 +17,16 @@ erscheint als Dialog, der eigenstaendige Dateimanager unter **USB**.
 
 Die Statusseite ist die zentrale Betriebsansicht. Sie zeigt Bereitschaft,
 angeforderte Leistung, Alarme, Hauptsignalweg und alle eingelernten Module.
+
+### Modul lokalisieren
+
+Der Zielscheiben-Button neben Neustart startet und beendet die Lokalisierung.
+Die EVT-LED des gewaehlten Moduls blinkt blau/weiss; Displays zeigen zusaetzlich
+ein mittiges Popup mit blinkendem Rahmen und Lokalisierungstext. Ihre Beleuchtung
+bleibt waehrenddessen wach. Kritische Fehler und Updates haben Vorrang. Ohne
+Erneuerung durch die MCU endet die Markierung innerhalb von acht Sekunden.
+Die passende Modul-/Display-Firmware muss Lokalisierung unterstuetzen.
+Die Bedienung bleibt ab 2.1.82RC auch waehrend des Status-Refreshs erhalten.
 
 ### Hauptsignalweg
 
@@ -55,6 +65,14 @@ manuell gesperrte Wege vor erneutem automatischem Routing entsperren.
 Bei Fan/IO und Fan/IO Pro werden im Designer die im Modul gespeicherten Ein-/
 Ausgangsaliase verwendet. Simulationseingänge testen die Logik, ohne reale
 Hardwareausgänge als Eingang zu missbrauchen.
+
+## P4-Klaenge
+
+Unter Netzwerk/System lassen sich Audio aktivieren, Lautstaerke einstellen und
+Start-/Alarmsignale auswaehlen und probehoeren. Vier eigene Sounds koennen per
+Browser, USB oder SD importiert werden. Der lokale
+[OFE Sound-Editor](../tools/sound-editor/README.md) erzeugt passende WAV-Dateien
+ohne Neukompilierung. Siehe [Audio-Import](MCU-Audio-Import-2.1.79RC.md).
 
 ## Alarmzentrale
 

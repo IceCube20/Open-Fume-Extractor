@@ -69,6 +69,9 @@ static void master_setup() {
     logic_migrate_legacy_slots_to_fs();
   }
   logic_cache_reload_all();
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  ofe_audio::clipsBegin(logic_fs_ready);
+#endif
 
   Serial.println();
   Serial.print(MASTER_FW_NAME);

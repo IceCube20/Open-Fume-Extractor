@@ -45,6 +45,7 @@ enum MasterCommandType : uint8_t {
   MASTER_CMD_TRACE_STOP,
   MASTER_CMD_TRACE_CLEAR,
   MASTER_CMD_SET_CONNECTION_WARNINGS,
+  MASTER_CMD_SET_MODULE_LOCATE,
 };
 
 struct MasterCommandRequest {
@@ -145,6 +146,9 @@ static void master_command_execute(MasterCommandRequest& r) {
 
     case MASTER_CMD_SET_CONNECTION_WARNINGS:
       r.result = scheduler.setConnectionWarnings(r.qw1, r.flag1);
+      break;
+    case MASTER_CMD_SET_MODULE_LOCATE:
+      r.result = scheduler.setModuleLocate(r.qw1, r.flag1);
       break;
 
     case MASTER_CMD_SET_IO_ALIAS:
@@ -436,6 +440,14 @@ static bool master_cmd_set_io_alias(uint8_t addr, uint8_t channel, const char* a
   r.addr = addr;
   r.a = channel;
   r.s1 = alias;
+  return master_command_submit(r);
+}
+
+static bool master_cmd_set_module_locate(uint64_t uid, bool enabled) {
+  MasterCommandRequest r;
+  r.type = MASTER_CMD_SET_MODULE_LOCATE;
+  r.qw1 = uid;
+  r.flag1 = enabled;
   return master_command_submit(r);
 }
 

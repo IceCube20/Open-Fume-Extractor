@@ -15,6 +15,10 @@ public:
   String(T n) : value_(std::to_string(n)) {}
   const char* c_str() const { return value_.c_str(); }
   size_t length() const { return value_.size(); }
+  char operator[](size_t i) const { return value_[i]; }
+  int indexOf(const String& text, size_t start = 0) const { const auto p = value_.find(text.value_, start); return p == std::string::npos ? -1 : int(p); }
+  int indexOf(char text, size_t start = 0) const { const auto p = value_.find(text, start); return p == std::string::npos ? -1 : int(p); }
+  String substring(size_t start, size_t end) const { return value_.substr(start, end - start); }
   String& operator+=(const String& other) { value_+=other.value_;return *this; }
   String& operator+=(char other) { value_+=other;return *this; }
   template<class T,typename std::enable_if<std::is_integral<T>::value && !std::is_same<T,char>::value,int>::type=0>

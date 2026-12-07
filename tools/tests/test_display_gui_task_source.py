@@ -56,6 +56,13 @@ class DisplayGuiTaskSourceTests(unittest.TestCase):
             wake = "    if (display_backlight.takeAutomationWake()) screensaver_wake();\n"
             self.assertEqual(service.count(wake), 1)
             service = service.replace(wake, "")
+            # The separately tested locate popup is serviced only by this GUI
+            # owner; strip its explicit additions from the older fingerprint.
+            popup = r'    display_locate.tick(millis(), tr("Locating\nThis display is being located.", "Lokalisierung\nDieses Display wird gesucht."), UI_FONT_18);' + '\n'
+            self.assertEqual(service.count(popup), 1)
+            service = service.replace(popup, '')
+            self.assertEqual(service.count('display_locate.active() || '), 1)
+            service = service.replace('display_locate.active() || ', '')
             if name != "DisplayModule_800x480":
                 # The small-display experiment adds a GUI-owned buffer switch,
                 # not changes to the original UI service below it.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "OfeModuleLocate.h"
 
 #ifndef OFE_STATUS_LED_ENABLE
 #define OFE_STATUS_LED_ENABLE 0
@@ -53,6 +54,7 @@ enum OfeLedEffect : uint8_t {
   OFE_LED_BLUE_WHITE_BREATH,
   OFE_LED_WHITE_BREATH,
   OFE_LED_PURPLE_WHITE_BREATH,
+  OFE_LED_BLUE_WHITE_BLINK,
 };
 
 enum OfeLedEvent : uint8_t {
@@ -70,6 +72,7 @@ enum OfeLedEvent : uint8_t {
   OFE_LED_EVENT_CONTINUOUS,
   OFE_LED_EVENT_WARNING,
   OFE_LED_EVENT_CRITICAL,
+  OFE_LED_EVENT_LOCATE,
   OFE_LED_EVENT_COUNT,
 };
 
@@ -102,6 +105,7 @@ static const OfeLedStyle OFE_LED_DEFAULT_STYLES[OFE_LED_EVENT_COUNT] = {
   {{0, 70, 255, 0},    OFE_LED_BLINK,      500, 55}, // continuous
   {{255, 170, 0, 0},   OFE_LED_BLINK,      500, 70}, // warning
   {{255, 0, 0, 0},     OFE_LED_DOUBLE_BLINK, 900, 95}, // critical
+  {{0, 36, 255, 0},    OFE_LED_BLUE_WHITE_BLINK, 600, 85}, // locate module
 };
 
 class OfeStatusLed {
@@ -142,7 +146,19 @@ public:
 
   uint8_t brightness() const { return brightness_; }
   OfeLedEvent busEvent() const { return active_[OFE_LED_BUS]; }
-  OfeLedEvent moduleEvent() const { return fw_update_ ? OFE_LED_EVENT_FW_UPDATE : active_[OFE_LED_EVENT]; }
+  OfeLedEvent moduleEvent() const {
+    if (fw_update_) return OFE_LED_EVENT_FW_UPDATE;
+    const OfeLedEvent event = active_[OFE_LED_EVENT];
+    if (event == OFE_LED_EVENT_CRITICAL || event == OFE_LED_EVENT_FW_UPDATE) return event;
+    const OfeLedEvent bus = active_[OFE_LED_BUS];
+    if ((bus == OFE_LED_EVENT_BUS_ONLINE || bus == OFE_LED_EVENT_BUS_ACTIVITY) &&
+        locate_.active(millis())) return OFE_LED_EVENT_LOCATE;
+    return event;
+  }
+
+  bool syncLocate(const uint8_t* payload, size_t size, uint8_t address, uint32_t now) {
+    return locate_.sync(payload, size, address, now);
+  }
 
   void syncClock(uint32_t master_ms) {
     phase_offset_ms_ = master_ms - millis();
@@ -177,8 +193,7 @@ public:
     const uint32_t now = millis() + phase_offset_ms_;
     bool changed = false;
     for (uint8_t led = 0; led < 2 && led < OFE_STATUS_LED_COUNT; ++led) {
-      OfeLedEvent event = active_[led];
-      if (fw_update_ && led == OFE_LED_EVENT) event = OFE_LED_EVENT_FW_UPDATE;
+      OfeLedEvent event = led == OFE_LED_EVENT ? moduleEvent() : active_[led];
 
       // Power-save mode is shown as the original purple/white breathing OFE
       // indication, but only while the bus itself is healthy. Fault states such
@@ -273,6 +288,10 @@ private:
         const uint8_t mix = triangle(now, period);
         return OfeLedColor{0, lerp8(255, 0, mix), 0, lerp8(0, 255, mix)};
       }
+      case OFE_LED_BLUE_WHITE_BLINK: {
+        const uint16_t period = style.period_ms ? style.period_ms : 600;
+        return now % period < period / 2 ? style.color : OfeLedColor{0, 0, 0, 255};
+      }
       case OFE_LED_BLUE_WHITE_BREATH: {
         const uint16_t period = style.period_ms ? style.period_ms : OFE_STATUS_LED_SYNC_PERIOD_MS;
         const uint8_t mix = triangle(now, period);
@@ -314,4 +333,5 @@ private:
   bool eco_mode_ = false;
   uint32_t phase_offset_ms_ = 0;
   bool fw_update_ = false;
+  ofe_locate::Lease locate_;
 };

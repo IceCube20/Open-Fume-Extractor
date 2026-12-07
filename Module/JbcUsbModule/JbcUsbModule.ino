@@ -40,6 +40,7 @@ struct JbcModelInfo;
 #define OFE_STATUS_LED_MASTER_TIMEOUT_MS 8000UL
 #endif
 #include "src/OfeStatusLed.h"
+#include "src/OfeConnectionLed.h"
 #include "src/OfeModuleEco.h"
 
 using namespace jbc_rs485;
@@ -67,7 +68,7 @@ static const uint16_t HW_VERSION = 0x0100;
 #endif
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 89
+#define OFE_MODULE_FW_PATCH 91
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -87,13 +88,14 @@ static void ofe_keep_module_fw_signature() {
 
 static const uint8_t DEFAULT_MODULE_ADDR = 0x10; // every module family starts at its 0xX0 factory address
 static const uint32_t MODULE_CAPS =
-  CAP_JBC_USB | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE | CAP_LOCAL_PROTOCOL;
+  CAP_JBC_USB | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE | CAP_LOCAL_PROTOCOL;
 
 static HardwareSerial RS485(1);
 static Link bus(RS485);
 static OfeRs485Task rs485_worker;
 static Preferences prefs;
 static OfeStatusLed ofe_status_leds;
+static ofe_connection::Policy connection_monitor;
 static bool module_eco_mode = false;
 static bool module_light_sleep_armed = false;
 static uint8_t module_addr = DEFAULT_MODULE_ADDR;
@@ -9447,6 +9449,7 @@ static uint8_t status_led_sync_brightness(uint8_t pct) {
   return (uint8_t)((uint16_t)pct * 255U / 100U);
 }
 static void handle_led_sync(const Frame& req) {
+  if (req.src == ADDR_MASTER) connection_monitor.sync(req.payload, req.len, module_addr, millis());
   if (req.src == ADDR_MASTER) last_master_ms = millis();
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
@@ -9454,6 +9457,11 @@ static void handle_led_sync(const Frame& req) {
 
 static void handle_rs485(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
+  if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
+    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
+      last_master_ms = millis();
+    return;
+  }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) { handle_led_sync(req); return; }
   if (req.src == ADDR_MASTER) last_master_ms = millis();
   if (req.dst == ADDR_BROADCAST) {
@@ -9559,7 +9567,8 @@ void loop() {
     const bool jbc_online = (fast_flags & FAST_FLAG_CONNECTED) && jbc_link_state == JBC_LINK_ACTIVE;
     ofe_status_leds.setBusOnline(bus_online);
     ofe_status_leds.setFirmwareUpdate(fw_update_active);
-    ofe_status_leds.setModuleEvent(work_mask ? OFE_LED_EVENT_WORK_ACTIVE : (jbc_online ? OFE_LED_EVENT_DEVICE_ONLINE : OFE_LED_EVENT_WARNING));
+    ofe_status_leds.setModuleEvent(ofe_connection_event(connection_monitor, now, jbc_online,
+      false, work_mask != 0, 0, 0, 0));
     ofe_status_leds.tick();
   }
   // USB host library/client tasks remain pinned to core 0. The OFE bus worker

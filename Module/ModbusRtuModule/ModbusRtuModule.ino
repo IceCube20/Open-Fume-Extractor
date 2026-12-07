@@ -23,6 +23,7 @@
 #endif
 
 #include "src/OfeStatusLed.h"
+#include "src/OfeConnectionLed.h"
 #include "src/OfeModuleEco.h"
 
 using namespace jbc_rs485;
@@ -67,7 +68,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 70
+#define OFE_MODULE_FW_PATCH 72
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -97,6 +98,7 @@ static Link bus(RS485);
 static OfeRs485Task rs485_worker;
 static Preferences prefs;
 static OfeStatusLed ofe_status_leds;
+static ofe_connection::Policy connection_monitor;
 static bool module_eco_mode = false;
 static bool module_light_sleep_armed = false;
 
@@ -650,7 +652,7 @@ static bool valid_module_addr(uint8_t addr) {
 }
 
 static uint32_t module_caps() {
-  return CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE |
+  return CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_FAULT_REPORT | CAP_LOCAL_TRACE |
          CAP_DESCRIPTOR | CAP_ENTITY_CONTROL | CAP_ENTITY_EVENTS |
          CAP_LOCAL_PROTOCOL | CAP_FAULT_MAP | CAP_MODBUS_RTU;
 }
@@ -2605,6 +2607,7 @@ static uint8_t status_led_sync_brightness(uint8_t pct) {
 }
 
 static void handle_led_sync(const Frame& req) {
+  if (req.src == ADDR_MASTER) connection_monitor.sync(req.payload, req.len, module_addr, millis());
   if (req.src == ADDR_MASTER) last_master_ms = millis();
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
@@ -2626,6 +2629,11 @@ static bool fw_update_reject_local_mutation(const Frame& req) {
 
 static void handle_frame(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST && req.dst != ADDR_FACTORY) return;
+  if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
+    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
+      last_master_ms = millis();
+    return;
+  }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
     handle_led_sync(req);
     return;
@@ -2801,8 +2809,9 @@ void loop() {
     const bool output_active = profile_output_enabled_active();
     ofe_status_leds.setBusOnline(bus_online);
     ofe_status_leds.setFirmwareUpdate(fw_update_active);
-    const bool critical_fault = (fault_mask & (uint16_t)~(FAULT_LOCAL_UART_INACTIVE | ofe_local_diag::WARNING_MASK)) != 0;
-    ofe_status_leds.setModuleEvent(fault_mask ? (critical_fault ? OFE_LED_EVENT_CRITICAL : OFE_LED_EVENT_WARNING) : (output_active ? OFE_LED_EVENT_EXTRACTOR_ON : (local_online ? OFE_LED_EVENT_DEVICE_ONLINE : OFE_LED_EVENT_WARNING)));
+    ofe_status_leds.setModuleEvent(ofe_connection_event(connection_monitor, led_now, local_online,
+      output_active, false, fault_mask, FAULT_LOCAL_UART_INACTIVE,
+      FAULT_LOCAL_UART_INACTIVE | ofe_local_diag::WARNING_MASK, ofe_local_diag::RESPONSE_TIMEOUT));
     ofe_status_leds.tick();
   }
   if (!rs485_worker.active()) { poll_rs485(); rs485_housekeeping(); }

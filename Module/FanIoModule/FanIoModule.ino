@@ -134,7 +134,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 83
+#define OFE_MODULE_FW_PATCH 84
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -806,7 +806,7 @@ static bool fan_output_configured() {
 }
 
 static uint32_t advertised_caps() {
-  uint32_t caps = CAP_FAULT_REPORT | CAP_FW_UPDATE | CAP_POWER_SAVE | CAP_DESCRIPTOR | CAP_ENTITY_CONTROL;
+  uint32_t caps = CAP_FAULT_REPORT | CAP_FW_UPDATE | CAP_MODULE_LOCATE | CAP_POWER_SAVE | CAP_DESCRIPTOR | CAP_ENTITY_CONTROL;
 #if GENERIC_IO_ENABLE
   caps |= CAP_INPUT_KEYS | CAP_DIGITAL_OUTPUT;
 #endif
@@ -1576,6 +1576,11 @@ static void handle_led_sync(const Frame& req) {
 }
 static void handle_frame(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
+  if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
+    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
+      last_master_ms = millis();
+    return;
+  }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
     handle_led_sync(req);
     return;

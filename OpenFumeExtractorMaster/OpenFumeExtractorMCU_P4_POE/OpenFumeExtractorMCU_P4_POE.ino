@@ -31,6 +31,7 @@
 #include "src/ExtractorLogic.h"
 #include "src/MasterScheduler.h"
 #include "src/MasterSettingsStore.h"
+#include "src/MasterAudioService.h"
 #include "src/OfeFirmwareAuth.h"
 #include "src/WebLogo.h"
 #include "src/OfePsramTextBuffer.h"
@@ -64,6 +65,8 @@ static OfeDisplayBle master_display_ble;
 #include "src/WebStatus.inc.h"
 
 #include "src/MasterCommandQueue.inc.h"
+
+#include "src/MasterAudio.inc.h"
 
 #include "src/MasterNetwork.inc.h"
 

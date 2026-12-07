@@ -7,6 +7,7 @@ const script = source.split('<script>')[1].split('</script>')[0];
 new vm.Script(script);
 const save = script.split('\n').find(line => line.startsWith('async function saveConnectionWarnings('));
 const render = script.split('\n').find(line => line.startsWith("let rows='';(d.modules"));
+const controls = script.split('// Module list controls.')[1].split('// End module list controls.')[0];
 assert(save && render);
 const messages = [], writes = [];
 const context = {
@@ -18,7 +19,7 @@ const context = {
   fetch: async (url, request) => { writes.push({url, body: request.body}); return {ok: true}; }
 };
 vm.createContext(context);
-vm.runInContext(save, context);
+vm.runInContext(controls, context);
 
 (async () => {
   const element = {checked: false, disabled: false, dataset: {uid: '0000ECF7384AEC24'}};
@@ -40,11 +41,15 @@ vm.runInContext(save, context);
   await context.saveConnectionWarnings(element);
   assert(element.checked && !element.disabled && !context.connectionWarningSaving);
   assert.equal(messages.pop(), 'offline');
-  context.connectionWarningSaving = true;
   const before = writes.length;
+  let release;
+  context.fetch = async (url, request) => {writes.push({url,body:request.body});await new Promise(resolve=>{release=resolve;});return {ok:true};};
+  const pending = context.saveConnectionWarnings(element);
+  assert(vm.runInContext('connectionWarningSaving', context));
   await context.saveConnectionWarnings(element);
-  assert.equal(writes.length, before);
-  context.connectionWarningSaving = false;
+  assert.equal(writes.length, before+1);
+  release();await pending;
+  assert(!vm.runInContext('connectionWarningSaving', context));
   context.d = {modules: [
     {addr: 16, uid: '0000ECF7384AEC24', name: 'JBC', online: true, connection_warnings_supported: true, connection_warnings_enabled: true},
     {addr: 48, uid: '0000ACFFE1A0ED30', name: 'Weller', online: true, connection_warnings_supported: true, connection_warnings_enabled: false},
@@ -58,13 +63,17 @@ vm.runInContext(save, context);
     assert.equal((rows.match(/type="checkbox"/g) || []).length, 4);
     assert.equal((rows.match(/checked onchange/g) || []).length, 2);
     assert(rows.includes(lang === 'de' ? 'Verbindungswarnungen anzeigen' : 'Show connection warnings'));
-    for (const row of rows.matchAll(/<tr>(.*?)<\/tr>/g)) {
+    for (const row of rows.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/g)) {
       const cells = [...row[1].matchAll(/<td\b[^>]*>(.*?)<\/td>/g)].map(match => match[1]);
       assert.equal(cells.length, 15);
       assert(!cells[13].includes('<button'));
       assert(!cells[14].includes('checkbox'));
       assert(cells[14].includes('rebootModule('));
     }
+    context.d.modules.forEach(module=>{module.online=false;});
+    const offline = vm.runInContext(`(()=>{${render}\nreturn rows;})()`, context);
+    assert.equal((offline.match(/type="checkbox"/g)||[]).length,0);
+    context.d.modules.forEach(module=>{module.online=true;});
   }
   console.log('PASS: real status JS and module-warning checkboxes: enabled/muted, UID, save, retry, rollback, busy and both languages');
   if (process.argv.includes('--layout')) {

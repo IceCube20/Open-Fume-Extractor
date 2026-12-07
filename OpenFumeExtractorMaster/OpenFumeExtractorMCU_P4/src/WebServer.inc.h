@@ -78,6 +78,9 @@ static void wifi_on_sta_connected() {
 }
 
 static void wifi_service_tick() {
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  ofe_audio::clipServiceTick();
+#endif
   const uint32_t now = millis();
   master_ethernet_activity().tick(now);
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
@@ -188,6 +191,7 @@ static void web_begin() {
   web.on("/diagnostics/control", HTTP_POST, [](){ if (web_require_auth()) web_handle_diagnostics_control(); });
   web.on("/module/label", HTTP_POST, [](){ if (web_require_auth()) web_handle_module_label(); });
   web.on("/module/connection_warnings", HTTP_POST, [](){ if (web_require_auth()) web_handle_connection_warnings(); });
+  web.on("/module/locate", HTTP_POST, [](){ if (web_require_auth()) web_handle_module_locate(); });
   web.on("/module/io_alias", HTTP_POST, [](){ if (web_require_auth()) web_handle_io_alias(); });
   web.on("/jbc-usb/station-name", HTTP_POST, [](){ if (web_require_auth()) web_handle_jbc_usb_station_name(); });
   web.on("/jbc-usb/config", HTTP_POST, [](){ if (web_require_auth()) web_handle_jbc_usb_config(); });
@@ -249,6 +253,15 @@ static void web_begin() {
   web.on("/config/import", HTTP_POST, [](){ if (web_require_auth()) web_handle_config_import(); });
   web.on("/config/leds", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_leds(); });
   web.on("/config/power-save", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_power_save(); });
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  web.on("/config/audio", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_audio_save(); });
+  web.on("/config/audio/preview", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_audio_preview(); });
+  web.on("/config/audio/status", HTTP_GET, [](){ if (web_require_config_auth()) web_handle_audio_status(); });
+  web.on("/config/audio/clip/import", HTTP_POST,
+    [](){ if (web_require_config_auth()) web_handle_audio_clip_finish(); else web_audio_clip_abort(); },
+    [](){ if (web_require_config_auth()) web_handle_audio_clip_upload(); else web_audio_clip_abort(); });
+  web.on("/config/audio/clip/delete", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_audio_clip_delete(); });
+#endif
   web.on("/config/mqtt", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_mqtt(); });
   web.on("/config/web-login", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_web_login(); });
   web.on("/config/save", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_save(); });

@@ -30,6 +30,9 @@ static void master_loop_tick() {
 #endif
   update_status_leds();
   ofe_status_leds.tick();
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  master_audio_tick();
+#endif
   const uint32_t loop_start_us = micros();
   master_runtime_window.record(ofe_runtime::Local, uint32_t(loop_start_us - local_start_us));
 

@@ -285,7 +285,7 @@ bool MasterDisplayWifi::route(const Frame& frame) {
   }
   if (physical_) return false;
   if (frame.dst==ADDR_BROADCAST) {
-    if (frame.cmd==CMD_LED_SYNC || frame.cmd==CMD_DISPLAY_UPDATE)
+    if (frame.cmd==CMD_LED_SYNC || frame.cmd==CMD_LOCATE_SYNC || frame.cmd==CMD_DISPLAY_UPDATE)
       for (auto& p:peers_) if (active(p.addr) && p.connected) send(p,DATA,&frame);
     return false;
   }

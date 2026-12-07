@@ -215,7 +215,7 @@ static void web_handle_led_state() {
     json += ",\"online\":"; json += m.online ? "true" : "false";
     json += ",\"valid\":"; json += (m.led_status_valid || ota_target) ? "true" : "false";
     json += ",\"ofe\":"; json += m.led_ofe_event;
-    json += ",\"evt\":"; json += ota_target ? (uint8_t)OFE_LED_EVENT_FW_UPDATE : m.led_evt_event;
+    json += ",\"evt\":"; json += ota_target ? (uint8_t)OFE_LED_EVENT_FW_UPDATE : module_effective_led_event(m);
     json += ",\"eco\":"; json += m.eco_mode ? "true" : "false";
     json += '}';
   }

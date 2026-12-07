@@ -18,6 +18,15 @@ inline bool supportsConnectionWarning(const ModuleRecord& rec) {
     rec.type == jbc_rs485::MODULE_UNIVERSAL_RS232 || rec.type == jbc_rs485::MODULE_MODBUS_RTU;
 }
 
+inline bool localDisconnected(const ModuleRecord& rec) {
+  using namespace jbc_rs485;
+  return ((rec.caps & CAP_JBC_BUS) && (!(rec.jbc_link_flags & FAST_FLAG_CONNECTED) || !rec.station_addr)) ||
+    ((rec.caps & CAP_JBC_USB) && !(rec.jbc_link_flags & FAST_FLAG_CONNECTED)) ||
+    ((rec.caps & CAP_WELLER_INTERFACE) && rec.weller_uart_age_sec > 10) ||
+    ((rec.type == MODULE_WELLER_ZERO_SMOG || rec.type == MODULE_UNIVERSAL_RS232 || rec.type == MODULE_MODBUS_RTU) &&
+      ((rec.output_fault_mask | rec.io_fault_mask) & 1U));
+}
+
 inline State evaluate(const ModuleRecord& rec, uint8_t active_output, uint8_t preferred_output) {
   using namespace jbc_rs485;
   State state;
@@ -36,10 +45,7 @@ inline State evaluate(const ModuleRecord& rec, uint8_t active_output, uint8_t pr
     state.faults &= 0xF8E0U;
   if (rec.type == MODULE_UNIVERSAL_RS232 || rec.type == MODULE_MODBUS_RTU)
     state.warning_faults = state.faults & ofe_local_diag::WARNING_MASK;
-  const bool disconnected =
-    ((rec.caps & CAP_JBC_BUS) && (!(rec.jbc_link_flags & FAST_FLAG_CONNECTED) || !rec.station_addr)) ||
-    ((rec.caps & CAP_JBC_USB) && !(rec.jbc_link_flags & FAST_FLAG_CONNECTED)) ||
-    ((rec.caps & CAP_WELLER_INTERFACE) && rec.weller_uart_age_sec > 10) || local_link_fault;
+  const bool disconnected = localDisconnected(rec);
   // A required output must remain an error even when optional warnings are muted.
   state.connection_error = disconnected && required;
   state.connection_warning = disconnected && !required && !rec.connection_warnings_muted && !state.faults;

@@ -55,6 +55,16 @@ From 2.1.52, the MCU's physical and virtual EVT use the shared alarm policy.
 Compare the alarm centre and intended output selection before changing a
 monitoring preference.
 
+## Locate a module
+
+From MCU 2.1.81RC, the target-icon button next to Restart in the module list
+starts/stops blue/white EVT blinking. Supported display firmware also shows a
+centered "Locating" popup and keeps its backlight awake. Critical faults and
+updates take priority; a lost MCU refresh expires the indication within eight
+seconds. Module/display firmware must advertise location support. See
+[location details](Module-Locate-2.1.81RC.md). MCU 2.1.82RC preserves the first
+click/tap during polling and rejects stale status responses.
+
 ## Status LEDs
 
 | Effect | Meaning |
@@ -64,6 +74,7 @@ monitoring preference.
 | red breathing | OFE or local device bus offline |
 | orange blinking | not paired or invalid address |
 | blue/white breathing | firmware update |
+| blue/white alternating blink | module location requested by the MCU |
 | white breathing | local device online |
 | solid green | JBC Work active |
 | blue breathing | extraction active |
@@ -80,6 +91,15 @@ HA card effects respect the client's reduced-motion preference. Static colors
 with correct states on one client are not, by themselves, an MCU fault. On
 Windows, check Accessibility > Visual effects > Animation effects, then reload
 that HA page. Preserve reduced motion if it is required for accessibility.
+
+## P4 sounds
+
+Network/System provides audio enable, volume and event-specific startup/alarm
+sounds on P4 hardware with its supported ES8311 speaker connection. Four custom
+clips can be imported from browser files or P4 USB/SD storage. Use the
+[Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/)
+to build compatible WAV clips without compiling firmware. See
+[audio import details](MCU-Audio-Import-2.1.79RC.md).
 
 ## Boolean Logic Designer
 

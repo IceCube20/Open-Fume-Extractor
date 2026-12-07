@@ -148,6 +148,8 @@ static uint32_t json_get_u32_or_string_field(const String& src, const char* key,
   if (!((src[p] >= '0' && src[p] <= '9') || src[p] == '-')) return fallback;
   return (uint32_t)strtoul(src.c_str() + p, nullptr, 0);
 }
+#include "WebAudio.inc.h"
+
 static String addr_hex(uint8_t addr) {
   char buf[5];
   snprintf(buf, sizeof(buf), "0x%02X", addr);
@@ -202,6 +204,9 @@ static String build_config_backup_json() {
   json += "    "; json_add_u32_field(json, "status_led_brightness", status_led_brightness_pct); json += ",\n";
   json += "    "; json_add_bool_field(json, "module_power_save_enabled", module_power_save_enabled); json += ",\n";
   json += "    "; json_add_u32_field(json, "module_power_save_idle_min", module_power_save_idle_min); json += ",\n";
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  json += F("    \"audio\":"); audio_config_json(json, ofe_audio::configuration()); json += F(",\n");
+#endif
   json += "    "; json_add_u32_field(json, "suction", cs.suction_level); json += ",\n";
   json += "    "; json_add_u32_field(json, "select_flow", cs.select_flow); json += ",\n";
   json += "    "; json_add_u32_field(json, "delay_work", cs.delay_work_sec); json += ",\n";
@@ -314,6 +319,10 @@ static bool apply_config_backup_json_impl(const String& backup, String& error, b
     for (size_t i = 0; i < decoded_root.length(); ++i) nonzero |= decoded_root[i] != 0;
     if (!nonzero) { error = "invalid display pairing key"; return false; }
   }
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  ofe_audio::Config audio_config = ofe_audio::configuration();
+  if (!audio_backup_config(master, audio_config)) { error = "invalid audio settings"; return false; }
+#endif
   if (validate_only) return true;
   if (display_root.length() && !master_display_wifi.restoreRoot(display_root.c_str())) {
     error = "invalid display pairing key or failed to persist it"; return false;
@@ -327,6 +336,9 @@ static bool apply_config_backup_json_impl(const String& backup, String& error, b
     return false;
   }
   if (master.length()) {
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+    if (json_value_pos(master, "audio") >= 0 && !save_audio_config(audio_config)) { error = "failed to persist audio settings"; return false; }
+#endif
     if (!save_module_power_save_config(
           json_get_bool_field(master, "module_power_save_enabled", module_power_save_enabled),
           (uint16_t)json_get_u32_field(master, "module_power_save_idle_min", module_power_save_idle_min))) {
@@ -1007,7 +1019,11 @@ static void web_handle_config() {
   html += F("</label><input id='module_power_save_idle_min' name='module_power_save_idle_min' type='number' min='1' max='1440' step='1' value='"); html += module_power_save_idle_min;
   html += F("'></div></div><div class='actions' style='margin-top:12px'><button type='button' onclick='savePowerSave()'>");
   html += web_text("Energiesparmodus übernehmen", "Apply power save mode");
-  html += F("</button><span id='power_save_msg' class='muted'></span></div></form><section class='panel'><h2>");
+  html += F("</button><span id='power_save_msg' class='muted'></span></div></form>");
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+  append_audio_settings(html);
+#endif
+  html += F("<section class='panel'><h2>");
   html += web_text("Display-Verbindung", "Display connection");
   html += F("</h2><div class='actions' style='margin-top:18px'><a class='btn' href='/display-link'>"); html += web_text("Displays koppeln", "Pair displays"); html += F("</a></div></section><section class='panel'><h2>Backup / Restore</h2><p class='muted'>");
   html += web_text("Sichert WLAN, Web-Login, MQTT und wichtige MCU-Einstellungen als JSON. Achtung: Passwörter und Zertifikate sind enthalten.", "Exports WiFi, web login, MQTT and important MCU settings as JSON. Warning: passwords and certificates are included.");
