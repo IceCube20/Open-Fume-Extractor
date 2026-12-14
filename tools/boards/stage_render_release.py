@@ -1,4 +1,4 @@
-"""Stage only the two RGB displays, preserving every other published firmware."""
+"""Stage selected RGB displays or MCUs, preserving other published firmware."""
 import argparse
 import hashlib
 import json
@@ -15,6 +15,11 @@ TARGETS = (
     ("Display-800x480", "DisplayModule_800x480", "ofe.esp32.ofe800", "DISPLAY_800X480", "1.4.78RC", 9),
     ("Display-P4-800x480", "DisplayModule_P4_800x480", "ofep4.esp32.ofep4", "DISPLAY_P4_800X480", "1.0.35RC", 18),
 )
+MCU_TARGETS = (
+    ("OpenFumeExtractor-Master", "OpenFumeExtractorMCU_S3", "esp32.esp32.esp32s3", "MASTER", "2.1.89RC", 9),
+    ("OpenFumeExtractor-MCU-P4", "OpenFumeExtractorMCU_P4", "esp32.esp32.esp32p4", "MASTER", "2.1.89RC", 18),
+    ("OpenFumeExtractor-MCU-P4-POE", "OpenFumeExtractorMCU_P4_POE", "ofemcu.esp32.ofemcu_p4_poe", "MASTER", "2.1.89RC", 18),
+)
 PUBLIC_FILES = (
     "tools/boards/prepare_elecrow_p4.py", "tools/boards/rgb_rendering_promotion.py",
     "tools/boards/promote_render_profiles.py", "tools/boards/stage_render_release.py",
@@ -23,6 +28,11 @@ PUBLIC_FILES = (
     "docs/Display-P4-Preparation.md", "tools/benchmarks/RgbTrialPageFlip.h",
     "tools/benchmarks/RgbTrialDirtyRows.h", "tools/benchmarks/RgbTrialDeferredRows.h",
     "tools/benchmarks/RgbTrialTileCopy.h",
+)
+MCU_PUBLIC_FILES = (
+    "tools/boards/stage_render_release.py", "tools/boards/protect_p4_release_images.py",
+    "tools/tests/test_p4_release_packaging.py", "tools/prepare_community_mcu.ps1",
+    "tools/prepare_github_release.ps1", "docs/RELEASE-2.1.89RC.md",
 )
 
 
@@ -35,17 +45,35 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=4, separators=(",", ":  "), ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def prepare():
+def source_files(source):
+    files = []
+    for path in source.rglob("*"):
+        relative = path.relative_to(source)
+        if not path.is_file() or "build" in relative.parts or "__pycache__" in relative.parts:
+            continue
+        if (path.suffix.lower() in (".bin", ".elf", ".map", ".log", ".pem", ".key") or
+                path.name in ("MasterPrivateConfig.h", "MasterBoardLocalConfig.h")):
+            raise ValueError("Private configuration/artifact in source tree: " + str(relative))
+        files.append((path, relative))
+    return files
+
+
+def prepare(mcu=False, p4_build=None, poe_build=None):
     release = ROOT / "GitHub-Release"
     catalog_path = release / "flasher/firmware-catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8-sig"))
     private = signing.load_private(ROOT / "Open Fume Extractor Signing Key/ofe_ed25519_private.pem")
     public = signing.load_public(ROOT / "Open Fume Extractor Signing Key/ofe_ed25519_public.pem")
     prepared = []
-    # Preflight both exports before changing the publication checkout.
-    for ident, folder, board, target, version, chip in TARGETS:
-        source = ROOT / "Module" / folder
+    # Preflight every selected export and source tree before changing the checkout.
+    for ident, folder, board, target, version, chip in (MCU_TARGETS if mcu else TARGETS):
+        source = (ROOT / "tools/tests/build-checks/community-mcu" if mcu else ROOT / "Module") / folder
+        files = source_files(source)
         build = source / "build" / board
+        if mcu and folder == "OpenFumeExtractorMCU_P4":
+            build = p4_build
+        elif mcu and folder == "OpenFumeExtractorMCU_P4_POE":
+            build = poe_build
         app = (build / (folder + ".ino.bin")).read_bytes()
         merged = (build / (folder + ".ino.merged.bin")).read_bytes()
         info = signing.inspect_package(app)
@@ -55,21 +83,25 @@ def prepare():
             raise ValueError("Wrong ESP chip for " + ident)
         if merged[0x10000:0x10000 + len(app)] != app:
             raise ValueError("Merged image differs from application: " + ident)
-        if b"render_profile\0" not in app or (chip == 9 and b"render_tile\0" not in app):
+        if mcu:
+            if any(token in app for token in (b"Wrong developer password", b"Falsches Entwicklerpasswort", b"-Developer")):
+                raise ValueError("Developer firmware must not be published: " + ident)
+            if chip == 18:
+                limits = (301, 399) if folder.endswith("_POE") else (1, 199)
+                if struct.unpack_from("<HH", app, 15) != limits:
+                    raise ValueError("Wrong application silicon limits: " + ident)
+                if merged[0x2000] != 0xe9 or struct.unpack_from("<HH", merged, 0x2000 + 15) != limits:
+                    raise ValueError("Wrong bootloader silicon limits: " + ident)
+        elif b"render_profile\0" not in app or (chip == 9 and b"render_tile\0" not in app):
             raise ValueError("Export lacks the new production profile keys: " + ident)
         package, signed_info = signing.sign_package(private, app)
         signing.verify_package(package, public)
         row = next(item for item in catalog if item["id"] == ident)
-        prepared.append((source, row, version, package, merged))
-    for source, row, version, package, merged in prepared:
+        prepared.append((source, files, row, version, package, merged))
+    for source, files, row, version, package, merged in prepared:
         ident = row["id"]
-        destination = release / "Module" / source.name
-        for path in source.rglob("*"):
-            relative = path.relative_to(source)
-            if not path.is_file() or "build" in relative.parts or "__pycache__" in relative.parts:
-                continue
-            if path.suffix.lower() in (".bin", ".elf", ".map", ".log", ".pem", ".key"):
-                raise ValueError("Unexpected artifact in source tree: " + str(relative))
+        destination = release / ("OpenFumeExtractorMaster" if mcu else "Module") / source.name
+        for path, relative in files:
             output = destination / relative
             output.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, output)
@@ -98,17 +130,22 @@ def prepare():
         firmware_doc.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print("Validated, signed and staged:", ident, version)
     write_json(catalog_path, catalog)
-    for relative in PUBLIC_FILES:
+    for relative in (MCU_PUBLIC_FILES if mcu else PUBLIC_FILES):
         destination = release / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, destination)
     # Other target catalog entries, source trees, binaries and private diagnostics
-    # are deliberately not imported by this display-only publication.
+    # are deliberately not imported by this partial publication.
     print("Other published firmware retained; no build, flash, commit or push performed.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stage", action="store_true", required=True)
-    parser.parse_args()
-    prepare()
+    parser.add_argument("--mcu", action="store_true")
+    parser.add_argument("--p4-build", type=Path)
+    parser.add_argument("--poe-build", type=Path)
+    arguments = parser.parse_args()
+    if arguments.mcu and (not arguments.p4_build or not arguments.poe_build):
+        parser.error("--mcu requires explicit --p4-build and --poe-build paths")
+    prepare(arguments.mcu, arguments.p4_build, arguments.poe_build)

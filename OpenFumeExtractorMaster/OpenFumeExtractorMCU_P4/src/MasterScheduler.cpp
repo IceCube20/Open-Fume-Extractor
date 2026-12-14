@@ -1579,6 +1579,25 @@ bool MasterScheduler::wakeModule(ModuleRecord& rec) {
   return setModulePowerSave(rec, false);
 }
 
+bool MasterScheduler::wakeFirmwareTarget(uint8_t addr) {
+  // The target cannot receive normal Eco commands after OTA takes ownership.
+  // Wake and confirm it now, without holding the non-recursive bus mutex.
+  power_save_idle_since_ms_ = millis();
+  bool awake = true;
+  if (ModuleRecord* rec = registry_.find(addr)) {
+    if (rec->caps & CAP_POWER_SAVE) {
+      awake = false;
+      for (uint8_t attempt = 0; attempt < 3; ++attempt) {
+        if (wakeModule(*rec) && !rec->eco_mode) { awake = true; break; }
+        if (!rec->online) break;
+        if (attempt < 2) serviceDelay(20);
+      }
+    }
+  }
+  refreshPowerSaveActive();
+  return awake;
+}
+
 void MasterScheduler::wakeAllModules() {
   // Keep wake-up responsive without serialising every module request into one
   // master-loop iteration. One module per call means an unavailable module can
@@ -2230,7 +2249,13 @@ bool MasterScheduler::startAsyncDisplayRequest(uint8_t dst, uint8_t cmd, const u
   req.len = len;
   if (len) memcpy(req.payload, payload, len);
 
-  link_.send(req);
+  // A failed UDP enqueue is not a request awaiting a reply. Leave the slot
+  // available for the next scheduler pass instead of sending it onto RS485.
+  if (!link_.trySendNetwork(req)) {
+    if (traceMatches(dst))
+      traceLog(dst, TRACE_INFO, cmd, 0xFF, nullptr, 0, 0, "WLAN send not queued", req.seq);
+    return false;
+  }
   busDiagRecordTx(req);
   ++request_total_;
   request_tx_payload_bytes_ += req.len;
@@ -5836,6 +5861,10 @@ void MasterScheduler::invalidateModuleAfterFirmwareUpdate(uint8_t addr) {
 
 bool MasterScheduler::moduleFwBegin(uint8_t addr, uint32_t size) {
   last_fw_error_[0] = 0;
+  if (!module_fw_active_ && !wakeFirmwareTarget(addr)) {
+    snprintf(last_fw_error_, sizeof(last_fw_error_), "FW_BEGIN wake not acknowledged");
+    return false;
+  }
   {
     // Snapshot the peer on the same lock used by UDP receive and bus requests.
     SchedulerBusLock bus_lock(bus_mutex_, pdMS_TO_TICKS(1000));

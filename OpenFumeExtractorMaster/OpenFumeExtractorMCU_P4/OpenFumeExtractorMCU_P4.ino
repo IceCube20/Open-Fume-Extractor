@@ -62,6 +62,7 @@ static OfeDisplayBle master_display_ble;
 #include "src/MasterDiagnostics.inc.h"
 #include "src/MasterTaskHealth.inc.h"
 
+#include "src/MasterReadSnapshot.h"
 #include "src/WebStatus.inc.h"
 
 #include "src/MasterCommandQueue.inc.h"

@@ -82,6 +82,8 @@ static void web_handle_ha_control() {
   else if (action == "io") web_handle_io_set();
   else if (action == "output") web_handle_module_output_set();
   else if (action == "weller") web_handle_weller_set();
+  else if (action == "module_locate") web_handle_module_locate();
+  else if (action == "connection_warnings") web_handle_connection_warnings();
   else if (action == "fanio_reset_filter") {
     const ModuleRecord* module = registry.find((uint8_t)strtoul(web.arg("addr").c_str(), nullptr, 0));
     const uint8_t mode = module ? mqtt_fanio_filter_mode(*module) : 0;

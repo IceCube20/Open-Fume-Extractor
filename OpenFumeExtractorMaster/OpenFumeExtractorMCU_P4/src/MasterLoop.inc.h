@@ -41,6 +41,7 @@ static void master_loop_tick() {
   uint32_t phase_start_us = micros();
   crash_diag_loop_context("commands");
   master_command_queue_process();
+  master_read_service();
   uint32_t phase_busy_us = (uint32_t)(micros() - phase_start_us);
   master_runtime_window.record(ofe_runtime::Command, phase_busy_us);
   if (phase_busy_us > loop_phase_command_max_us) loop_phase_command_max_us = phase_busy_us;

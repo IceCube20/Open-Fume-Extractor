@@ -2,6 +2,7 @@
 #include "MasterNetworkInterface.h"
 #include <Preferences.h>
 #include <WiFi.h>
+#include <errno.h>
 using namespace ofe_wifi;
 MasterDisplayWifi master_display_wifi;
 
@@ -108,7 +109,14 @@ bool MasterDisplayWifi::send(Peer& p, uint8_t kind, const Frame* frame) {
     p.timing.begin(timing_token_,frame->seq,frame->cmd,micros(),timing_generation_.load());
   }
   uint8_t key[16];
+  errno=0;
   const bool ok=derive(p.uid,key) && sendPacket(fd_,p.endpoint,packet,key);
+  if (!ok && p.addr>=0x40 && p.addr<=0x4f) {
+    const int error=errno;
+    portENTER_CRITICAL(&timing_mux_);
+    send_failures_[p.addr-0x40].note(millis(),error,kind,frame ? frame->cmd : 0,frame ? frame->seq : 0);
+    portEXIT_CRITICAL(&timing_mux_);
+  }
   if (timed) {
     if (!ok) p.timing.reset();
     else if (p.addr>=0x40 && p.addr<=0x4f) {
@@ -137,7 +145,15 @@ ofe_wifi_timing::Snapshot MasterDisplayWifi::timingSnapshot(uint8_t addr) {
   }
   return out;
 }
+ofe_wifi::SendFailures MasterDisplayWifi::sendFailures(uint8_t addr) {
+  ofe_wifi::SendFailures out;
+  if (addr>=0x40 && addr<=0x4f) {
+    portENTER_CRITICAL(&timing_mux_); out=send_failures_[addr-0x40]; portEXIT_CRITICAL(&timing_mux_);
+  }
+  return out;
+}
 void MasterDisplayWifi::resetPeerTiming(Peer& p) {
+  p.rx_order.reset();
   p.timing_capable=false; p.timing.reset();
   p.timing_version=0; p.timing_probe_v2=false; p.timing_cap_generation=0;
   if (p.addr>=0x40 && p.addr<=0x4f) {
@@ -382,7 +398,8 @@ bool MasterDisplayWifi::receive(Frame& frame) {
     ready.length=1; ready.body[0]=p->addr; sendPacket(fd_,from,ready,key); return false;
   }
   if (!p->connected || !samePeer(from,p->endpoint) ||
-      !inSession(msg,p->uid,p->client,p->server,p->mode,p->rx)) return false;
+      !inSession(msg,p->uid,p->client,p->server,p->mode,
+        (msg.kind==DATA || msg.kind==TIMED_DATA) ? 0 : p->rx)) return false;
   if (msg.kind==LEAVE) { p->rx=msg.counter; p->connected=false; publish(*p); return false; }
   if (msg.kind==KEEPALIVE && (!msg.length || timingOffer(msg.body,msg.length))) {
     p->timing_capable=timingOffer(msg.body,msg.length);
@@ -394,18 +411,22 @@ bool MasterDisplayWifi::receive(Frame& frame) {
       timing_stats_[p->addr-0x40].version=p->timing_version;
       portEXIT_CRITICAL(&timing_mux_);
     }
+    p->rx_order.heartbeat(msg.counter,now);
     p->rx=msg.counter; p->seen=now; publish(*p); send(*p,KEEPALIVE); return false;
   }
   uint32_t token=0,display_us=0,display_poll_us=UINT32_MAX;
   const bool timed=msg.kind==TIMED_DATA;
   if (!(timed ? getTimedFrame(msg,frame,token,display_us,&display_poll_us) : (msg.kind==DATA && getFrame(msg,frame))) ||
       frame.src!=p->addr || frame.dst!=ADDR_MASTER || !(frame.cmd&0x80)) return false;
+  if (!p->rx_order.accepts(msg.counter,p->rx,now,frame.cmd)) return false;
+  p->rx_order.received(msg.counter);
   if (timed && timingEnabled() && p->addr>=0x40 && p->addr<=0x4f) {
     portENTER_CRITICAL(&timing_mux_);
     p->timing.finish(token,frame.seq,frame.cmd,display_us,received_us,now,timing_generation_.load(),timing_stats_[p->addr-0x40],display_poll_us);
     portEXIT_CRITICAL(&timing_mux_);
   }
-  p->rx=msg.counter; p->seen=now;
+  if (msg.counter>p->rx) p->rx=msg.counter;
+  p->seen=now;
   publish(*p);
   return true;
 }

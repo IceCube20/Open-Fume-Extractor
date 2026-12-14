@@ -3,6 +3,7 @@
 #include "ModuleRegistry.h"
 #include "WifiTiming.h"
 #include "WifiOtaDiagnostics.h"
+#include "WifiSendDiagnostics.h"
 #include <atomic>
 
 class MasterDisplayWifi {
@@ -43,6 +44,7 @@ public:
   void setTimingEnabled(bool enabled);
   void resetTiming();
   ofe_wifi_timing::Snapshot timingSnapshot(uint8_t addr);
+  ofe_wifi::SendFailures sendFailures(uint8_t addr);
   void responseProcessed(const jbc_rs485::Frame& frame);
 private:
   struct Peer {
@@ -57,6 +59,7 @@ private:
     uint8_t timing_version=0;
     uint32_t timing_cap_generation=0;
     ofe_wifi_timing::Tracker timing;
+    ofe_wifi::FrameOrder rx_order;
   };
   Peer peers_[16];
   std::atomic<bool> timing_enabled_{false};
@@ -64,6 +67,7 @@ private:
   uint32_t timing_token_=0;
   portMUX_TYPE timing_mux_=portMUX_INITIALIZER_UNLOCKED;
   ofe_wifi_timing::Snapshot timing_stats_[16];
+  ofe_wifi::SendFailures send_failures_[16];
   std::atomic<uint32_t> published_seen_[16]{};
   uint8_t root_[16]={};
   uint32_t provision_ms_[16]={};

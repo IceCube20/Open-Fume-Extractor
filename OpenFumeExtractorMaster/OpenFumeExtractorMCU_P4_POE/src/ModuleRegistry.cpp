@@ -33,6 +33,15 @@ bool ModuleRegistry::begin() {
   return records_ != nullptr;
 }
 
+bool ModuleRegistry::beginReadSnapshot() {
+  if (records_) return records_psram_;
+  records_ = static_cast<ModuleRecord*>(
+      heap_caps_calloc(MAX_MODULES, sizeof(ModuleRecord), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  records_psram_ = records_ != nullptr;
+  count_ = 0;
+  return records_psram_;
+}
+
 void ModuleRegistry::clear() {
   count_ = 0;
   if (records_) memset(records_, 0, sizeof(ModuleRecord) * MAX_MODULES);

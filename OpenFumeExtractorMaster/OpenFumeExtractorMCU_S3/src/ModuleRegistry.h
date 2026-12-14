@@ -1,6 +1,8 @@
 #pragma once
 
 #include <Arduino.h>
+#include <cstddef>
+#include <type_traits>
 #include "bus/Rs485PeripheralBus.h"
 
 #include "DisplayValueStream.h"
@@ -1010,6 +1012,34 @@ static inline const char* jbc_usb_core_known_station_error_name(uint16_t value) 
 
 class ModuleRegistry {
 public:
+  // Called only by the registry owner. Readers own their storage for the
+  // complete serialization pass, including descriptor strings and entities.
+  bool copyReadSnapshotTo(ModuleRegistry& target) const {
+    static_assert(std::is_trivially_copyable<ModuleRecord>::value &&
+                  std::is_standard_layout<ModuleRecord>::value, "Snapshot records must be owned values");
+    if (!target.beginReadSnapshot()) return false;
+    for (uint8_t i = 0; i < count_; ++i) {
+      const ModuleRecord& source = records_[i];
+      ModuleRecord& dest = target.records_[i];
+      const bool same_descriptor = i < target.count_ && source.uid == dest.uid &&
+        source.addr == dest.addr && source.universal_descriptor_valid &&
+        dest.universal_descriptor_valid &&
+        source.universal_descriptor_crc == dest.universal_descriptor_crc &&
+        source.universal_descriptor_last_ms == dest.universal_descriptor_last_ms;
+      if (same_descriptor || !source.universal_descriptor_valid) {
+        const size_t start = offsetof(ModuleRecord, universal_descriptor);
+        const size_t end = start + sizeof(source.universal_descriptor);
+        memcpy(&dest, &source, start);
+        memcpy(reinterpret_cast<uint8_t*>(&dest) + end,
+               reinterpret_cast<const uint8_t*>(&source) + end, sizeof(source) - end);
+        if (!source.universal_descriptor_valid) dest.universal_descriptor[0] = 0;
+      } else {
+        dest = source;
+      }
+    }
+    target.count_ = count_;
+    return true;
+  }
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   static const uint8_t MAX_MODULES = 32;
 #else
@@ -1020,6 +1050,7 @@ public:
   // large ModuleRecord array out of static internal DRAM is important because
   // every record contains an 8 KiB Universal/Modbus descriptor cache.
   bool begin();
+  bool beginReadSnapshot();
   bool usesPsram() const { return records_psram_; }
   size_t storageBytes() const { return sizeof(ModuleRecord) * MAX_MODULES; }
 

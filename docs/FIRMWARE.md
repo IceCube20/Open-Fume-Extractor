@@ -2,16 +2,16 @@
 
 Install a complete merged image with the [GitHub Pages web flasher](https://icecube20.github.io/Open-Fume-Extractor/).
 
-Release tree generated: **2026-12-07**
+Release tree updated: **2026-12-14**
 
 The normal `.bin` files are Ed25519-signed OTA packages for the master web updater.
 The `*-merged.bin` files are complete images for an initial USB flash at address `0x0`.
 
 | Target | Version | Signature target | OTA file | Merged file |
 |---|---:|---|---|---|
-| OpenFumeExtractor-Master | `2.1.82RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.82RC.bin) | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.82RC-merged.bin) |
-| OpenFumeExtractor-MCU-P4 | `2.1.82RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.82RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.82RC-merged.bin) |
-| OpenFumeExtractor-MCU-P4-POE | `2.1.82RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.82RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.82RC-merged.bin) |
+| OpenFumeExtractor-Master | `2.1.89RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.89RC.bin) | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.89RC-merged.bin) |
+| OpenFumeExtractor-MCU-P4 | `2.1.89RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.89RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.89RC-merged.bin) |
+| OpenFumeExtractor-MCU-P4-POE | `2.1.89RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.89RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.89RC-merged.bin) |
 | JBC-FAE-Bus | `1.1.75RC` | `JBC_BUS` | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.75RC.bin) | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.75RC-merged.bin) |
 | JBC-USB | `1.1.91RC` | `JBC_USB` | [download](../firmware/JBC-USB/JBC-USB-1.1.91RC.bin) | [download](../firmware/JBC-USB/JBC-USB-1.1.91RC-merged.bin) |
 | Fan-IO | `1.1.84RC` | `FAN_IO` | [download](../firmware/Fan-IO/Fan-IO-1.1.84RC.bin) | [download](../firmware/Fan-IO/Fan-IO-1.1.84RC-merged.bin) |
@@ -26,6 +26,15 @@ The `*-merged.bin` files are complete images for an initial USB flash at address
 
 ## SHA-256 checksums
 
+- `1226a97204bcd917ba6a734370b0648f3569f45359d13a0526696208faa7510e`  `OpenFumeExtractor-MCU-P4-POE-2.1.89RC.bin`
+- `f41238f16ba32c5eb77d4cf604e21ae49074b9c69ef2b18f1ee8e6841de950da`  `OpenFumeExtractor-MCU-P4-POE-2.1.89RC-merged.bin`
+
+- `ef7c357d56f94c5a993625e282017306de8fcd6f2c29a5935e40e20f4c12c183`  `OpenFumeExtractor-MCU-P4-2.1.89RC.bin`
+- `948a7c01de3f092329e5824b6bce5eaccd653f1872dcb8377cee924c77dae40a`  `OpenFumeExtractor-MCU-P4-2.1.89RC-merged.bin`
+
+- `4bc5452d7326186d18067b4c7c5e80d17a9f64e25d1ac5e46c7eefba18cc7ae9`  `OpenFumeExtractor-Master-2.1.89RC.bin`
+- `44acd5828bf5a2ce8df7554673df6aca93cc3f2cf3f1011da1fb117bea8c0838`  `OpenFumeExtractor-Master-2.1.89RC-merged.bin`
+
 - `28d2f7ea24c4ac267ae6c7c314954af566bc6eabb5879fb0e435faeac8d5c24a`  `Display-P4-800x480-1.0.35RC.bin`
 - `d2a683a955cf856b06da4bb5d3d946251c54aa7877dd148bf0a20f1b23fa5efb`  `Display-P4-800x480-1.0.35RC-merged.bin`
 
@@ -34,12 +43,6 @@ The `*-merged.bin` files are complete images for an initial USB flash at address
 
 
 
-- `4ba1d0d5a754581e75ad31353d8347c311f3857a3213b234105931730782c667`  `OpenFumeExtractor-Master-2.1.82RC.bin`
-- `a912241b8bc94c711dacc02a686cca872e1c86ab97c6d3149e80139d1491a5c6`  `OpenFumeExtractor-Master-2.1.82RC-merged.bin`
-- `e8ed10242bceffd12bc5263470b027fb189b0dbd977f8c1b0a194f496c52f7c4`  `OpenFumeExtractor-MCU-P4-2.1.82RC.bin`
-- `7b07d3216ffb7dfd75ab0cc86935584a622224f0758e853841642a1b140bd26e`  `OpenFumeExtractor-MCU-P4-2.1.82RC-merged.bin`
-- `1eecd349f954240bbcba22a53590ac96e43c985fb6cfdcf9e21594140143e227`  `OpenFumeExtractor-MCU-P4-POE-2.1.82RC.bin`
-- `8e5df518c8f24e371dfa0128d7314de367dd2db33c35afc4dec70689b3f70fa2`  `OpenFumeExtractor-MCU-P4-POE-2.1.82RC-merged.bin`
 - `7fbede756c565129d29f91dc9ecbc99bacdcf28c72cb974e36fc72dc45183e4c`  `JBC-FAE-Bus-1.1.75RC.bin`
 - `6f6e3cfdb8819e20bcd9bfad8ae970bfae8bec6665871e914b176ef21d0dd58a`  `JBC-FAE-Bus-1.1.75RC-merged.bin`
 - `07294fc46b3bf5b64ee939f96b88149b11bd794d823c7e36f9badcb4c81c1332`  `JBC-USB-1.1.91RC.bin`

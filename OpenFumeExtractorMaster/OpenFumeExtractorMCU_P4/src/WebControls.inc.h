@@ -793,7 +793,7 @@ static void web_handle_universal_entity() {
     return;
   }
   if (!rec->online) {
-    web.send(503, "text/plain; charset=utf-8", "universal module offline");
+    web.send(503, "text/plain; charset=utf-8", "module offline");
     return;
   }
 

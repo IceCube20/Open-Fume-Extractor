@@ -287,6 +287,38 @@ public:
   MasterScheduler(jbc_rs485::Link& link, ModuleRegistry& registry, ExtractorLogic& extractor)
     : link_(link), registry_(registry), extractor_(extractor) {}
 
+  // Value fields only. Never copy live bus handles, callback pointers, trace
+  // storage or references into a reader. Its registry/extractor are independent.
+  void copyReadSnapshotTo(MasterScheduler& out) const {
+#define OFE_COPY_READ_FIELD(field) out.field = field
+    OFE_COPY_READ_FIELD(power_save_enabled_);
+    OFE_COPY_READ_FIELD(power_save_active_);
+    OFE_COPY_READ_FIELD(power_save_idle_minutes_);
+    OFE_COPY_READ_FIELD(logic_system_requests_);
+    OFE_COPY_READ_FIELD(rule_system_requests_);
+    OFE_COPY_READ_FIELD(active_jbc_addr_);
+    OFE_COPY_READ_FIELD(active_output_addr_);
+    OFE_COPY_READ_FIELD(preferred_output_addr_);
+    OFE_COPY_READ_FIELD(runtime_output_override_addr_);
+    OFE_COPY_READ_FIELD(main_input_source_type_);
+    OFE_COPY_READ_FIELD(main_input_source_addr_);
+    OFE_COPY_READ_FIELD(main_input_source_bit_);
+    OFE_COPY_READ_FIELD(logic_external_input_);
+    OFE_COPY_READ_FIELD(logic_continuous_);
+    OFE_COPY_READ_FIELD(logic_continuous_present_);
+    OFE_COPY_READ_FIELD(automation_continuous_source_present_);
+    OFE_COPY_READ_FIELD(automation_continuous_signal_);
+    OFE_COPY_READ_FIELD(automation_continuous_signal_valid_);
+    OFE_COPY_READ_FIELD(module_fw_active_);
+    OFE_COPY_READ_FIELD(module_fw_target_);
+    OFE_COPY_READ_FIELD(display_update_active_);
+    OFE_COPY_READ_FIELD(desired_jbc_settings_);
+    OFE_COPY_READ_FIELD(have_jbc_settings_);
+    memcpy(out.input_rules_, input_rules_, sizeof(input_rules_));
+    out.system_alarm_sample_valid_ = false;
+#undef OFE_COPY_READ_FIELD
+  }
+
   void begin();
   void setLedConfig(bool enabled, uint8_t brightness_pct);
   void setPowerSaveConfig(bool enabled, uint16_t idle_minutes);
@@ -474,6 +506,7 @@ private:
   void broadcastLedSync(uint32_t now);
   bool setModulePowerSave(ModuleRecord& rec, bool enabled);
   bool wakeModule(ModuleRecord& rec);
+  bool wakeFirmwareTarget(uint8_t addr);
   void wakeAllModules();
   void refreshPowerSaveActive();
   void updatePowerSave(uint32_t now);

@@ -198,6 +198,7 @@ static OfePsramTextBuffer mqtt_discovery_payload_buffer;
 static uint32_t mqtt_next_discovery_check_ms = 0;
 static bool wifi_sta_pending = false;
 static bool wifi_sta_was_connected = false;
+static bool mdns_service_started = false;
 #include "MasterTimeSyncPolicy.h"
 static MasterTimeSyncPolicy master_time_sync;
 static uint32_t wifi_sta_start_ms = 0;

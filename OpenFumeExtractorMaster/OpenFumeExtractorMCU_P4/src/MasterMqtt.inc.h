@@ -10,6 +10,7 @@
 // every module back-to-back created a periodic CPU/heap burst on the same core
 // as loopTask.
 static uint8_t mqtt_state_module_order[ModuleRegistry::MAX_MODULES] = {};
+static uint64_t mqtt_state_module_uids[ModuleRegistry::MAX_MODULES] = {};
 static uint8_t mqtt_state_module_count = 0;
 static uint8_t mqtt_state_module_cursor = 0;
 static uint32_t mqtt_state_module_last_ms = 0;
@@ -58,9 +59,19 @@ static void mqtt_service_task(void* parameter) {
   (void)parameter;
   ofe_task_health::registerCurrent();
   for (;;) {
+    bool needs_read = false;
     {
       MqttConfigGuard guard;
-      if (guard.locked()) mqtt_loop();
+      if (guard.locked()) needs_read = mqtt_enabled || mqtt_client.connected();
+    }
+    // Never wait for the owner loop while holding the MQTT configuration lock:
+    // the loop may itself be serving a configuration request in HTTP fallback.
+    {
+      MasterReadScope read(needs_read);
+      {
+        MqttConfigGuard guard;
+        if (guard.locked() && read && (needs_read || (!mqtt_enabled && !mqtt_client.connected()))) mqtt_loop();
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(MASTER_MQTT_SERVICE_MS));
   }
@@ -142,6 +153,8 @@ static void web_handle_state() {
 }
 
 static void web_handle_descriptors() {
+  MasterReadScope read;
+  if (!read) { web.send(503, "application/json", "{\"error\":\"status snapshot unavailable\"}"); return; }
   // Small static-metadata endpoint used by the status page when descriptor CRCs
   // change. The old UI fetched /state?desc=1, rebuilding the entire large live
   // state a second time just to obtain these strings.
@@ -155,8 +168,8 @@ static void web_handle_descriptors() {
   json.clear();
   json += "{\"modules\":[";
   bool first = true;
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (!(m.caps & CAP_DESCRIPTOR)) continue;
     if (!first) json += ',';
     first = false;
@@ -181,21 +194,23 @@ static void web_handle_descriptors() {
 }
 
 static void web_handle_led_state() {
+  MasterReadScope read;
+  if (!read) { web.send(503, "application/json", "{\"error\":\"status snapshot unavailable\"}"); return; }
   // High-rate LED snapshot, independent of the bulk module status. Keep this
   // separate from /state so LED responsiveness does not
   // multiply the large status JSON allocations.
   String json;
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
-  json.reserve(480 + registry.count() * 88);
+  json.reserve(480 + master_read_registry().count() * 88);
 #else
-  json.reserve(256 + registry.count() * 72);
+  json.reserve(256 + master_read_registry().count() * 72);
 #endif
   json += "{\"uptime_ms\":"; json += millis();
   json += ",\"developer_mode\":"; json += developer_mode_enabled ? "true" : "false";
   json += ",\"enabled\":"; json += status_led_enabled ? "true" : "false";
   json += ",\"master_ofe\":"; json += (uint8_t)ofe_status_leds.busEvent();
   json += ",\"master_evt\":"; json += (uint8_t)ofe_status_leds.moduleEvent();
-  json += ",\"master_eco\":"; json += scheduler.powerSaveActive() ? "true" : "false";
+  json += ",\"master_eco\":"; json += ofe_status_leds.ecoMode() ? "true" : "false";
 #if defined(CONFIG_IDF_TARGET_ESP32P4)
   if (web.arg("lan_activity")=="1") {
     const auto lan=master_ethernet_activity().sample(millis(),master_ethernet_ready());
@@ -207,10 +222,10 @@ static void web_handle_led_state() {
   }
 #endif
   json += ",\"modules\":[";
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (i) json += ',';
-    const bool ota_target = scheduler.moduleFirmwareUpdateActive() && scheduler.moduleFirmwareUpdateTarget() == m.addr;
+    const bool ota_target = master_read_scheduler().moduleFirmwareUpdateActive() && master_read_scheduler().moduleFirmwareUpdateTarget() == m.addr;
     json += "{\"addr\":"; json += m.addr;
     json += ",\"online\":"; json += m.online ? "true" : "false";
     json += ",\"valid\":"; json += (m.led_status_valid || ota_target) ? "true" : "false";
@@ -553,7 +568,8 @@ static uint8_t mqtt_manifest_static_key(const char* suffix) {
     "jbc_station_name", "jbc_port_count", "jbc_p1_set_flow_permille", "jbc_p2_set_flow_permille",
     "jbc_p3_set_flow_permille", "jbc_p4_set_flow_permille", "jbc_tc1_set_temp_c", "jbc_tc2_set_temp_c",
     "jbc_tc3_set_temp_c", "jbc_tc4_set_temp_c", "reset_filter", "filter_interval",
-    "backlight_mode", "backlight_timeout", "backlight_on"
+    "backlight_mode", "backlight_timeout", "backlight_on",
+    "locate", "connection_warnings"
   };
   for (uint8_t i = 1; i < sizeof(keys) / sizeof(keys[0]); ++i) {
     if (!strcmp(keys[i], suffix)) return i;
@@ -595,7 +611,8 @@ static const char* mqtt_manifest_static_suffix(uint8_t key) {
     "jbc_station_name", "jbc_port_count", "jbc_p1_set_flow_permille", "jbc_p2_set_flow_permille",
     "jbc_p3_set_flow_permille", "jbc_p4_set_flow_permille", "jbc_tc1_set_temp_c", "jbc_tc2_set_temp_c",
     "jbc_tc3_set_temp_c", "jbc_tc4_set_temp_c", "reset_filter", "filter_interval",
-    "backlight_mode", "backlight_timeout", "backlight_on"
+    "backlight_mode", "backlight_timeout", "backlight_on",
+    "locate", "connection_warnings"
   };
   return key < sizeof(keys) / sizeof(keys[0]) ? keys[key] : nullptr;
 }
@@ -1125,13 +1142,13 @@ static String mqtt_fw_string(const ModuleRecord& m) {
 }
 
 static uint8_t mqtt_sorted_module_indices(uint8_t* order, uint8_t max_count) {
-  const uint8_t count = registry.count() < max_count ? registry.count() : max_count;
+  const uint8_t count = master_read_registry().count() < max_count ? master_read_registry().count() : max_count;
   for (uint8_t i = 0; i < count; ++i) order[i] = i;
   for (uint8_t i = 1; i < count; ++i) {
     const uint8_t key = order[i];
-    const uint8_t key_addr = registry.at(key).addr;
+    const uint8_t key_addr = master_read_registry().at(key).addr;
     int8_t j = (int8_t)i - 1;
-    while (j >= 0 && registry.at(order[j]).addr > key_addr) {
+    while (j >= 0 && master_read_registry().at(order[j]).addr > key_addr) {
       order[j + 1] = order[j];
       --j;
     }
@@ -1285,7 +1302,7 @@ static bool mqtt_parse_route_input_code(const String& value, uint8_t& source_typ
 }
 static String mqtt_route_addr_label(uint8_t addr) {
   if (!addr) return String();
-  const ModuleRecord* m = registry.find(addr);
+  const ModuleRecord* m = master_read_registry().find(addr);
   if (m) return module_addr_display_name(*m);
   char buf[5];
   snprintf(buf, sizeof(buf), "0x%02X", addr);
@@ -1304,8 +1321,8 @@ static String mqtt_unavailable_route_label(const char* de, const char* en, uint8
 }
 
 static bool mqtt_has_online_jbc_modules() {
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (m.online && (m.caps & CAP_JBC_ACTIVITY)) return true;
   }
   return false;
@@ -1314,11 +1331,11 @@ static String mqtt_main_input_label(uint8_t source_type, uint8_t source_addr, ui
   if (source_type == MasterScheduler::INPUT_SRC_NONE) return mqtt_txt("Kein Eingang", "No input");
   if (source_type == MasterScheduler::INPUT_SRC_JBC_WORK) {
     if (!source_addr) return mqtt_has_online_jbc_modules() ? mqtt_txt("Alle JBC-Module", "All JBC modules") : mqtt_txt("Kein Eingang (Alle JBC-Module)", "No input (All JBC modules)");
-    const ModuleRecord* m = registry.find(source_addr);
+    const ModuleRecord* m = master_read_registry().find(source_addr);
     return (m && m->online && (m->caps & CAP_JBC_ACTIVITY)) ? module_addr_display_name(*m) : mqtt_unavailable_route_label("Kein Eingang", "No input", source_addr);
   }
   if (source_type == MasterScheduler::INPUT_SRC_IO_INPUT) {
-    const ModuleRecord* m = registry.find(source_addr);
+    const ModuleRecord* m = master_read_registry().find(source_addr);
     if (!m || !m->online || !(m->caps & CAP_INPUT_KEYS)) {
       String out = mqtt_unavailable_route_label("Kein Eingang", "No input", source_addr);
       if (m) { out += " - "; out += mqtt_io_input_label(*m, source_bit); }
@@ -1330,7 +1347,7 @@ static String mqtt_main_input_label(uint8_t source_type, uint8_t source_addr, ui
     return out;
   }
   if (source_type == MasterScheduler::INPUT_SRC_UNIVERSAL_ENTITY) {
-    const ModuleRecord* m = registry.find(source_addr);
+    const ModuleRecord* m = master_read_registry().find(source_addr);
     String suffix;
     if (m && m->universal_descriptor_valid) {
       const char* scan = m->universal_descriptor;
@@ -1371,7 +1388,7 @@ static String mqtt_main_output_unavailable_label(uint8_t addr) {
 static String mqtt_main_output_label(uint8_t addr) {
   if (!addr) {
     String out = String("Auto");
-    const uint8_t effective = scheduler.autoOutputCandidateAddr();
+    const uint8_t effective = master_read_scheduler().autoOutputCandidateAddr();
     if (effective) {
       out += " (";
       out += mqtt_route_addr_label(effective);
@@ -1383,7 +1400,7 @@ static String mqtt_main_output_label(uint8_t addr) {
     }
     return out;
   }
-  const ModuleRecord* m = registry.find(addr);
+  const ModuleRecord* m = master_read_registry().find(addr);
   return (m && m->online && mqtt_module_provides_extractor_output(*m)) ? module_addr_display_name(*m) : mqtt_main_output_unavailable_label(addr);
 }
 
@@ -1400,7 +1417,7 @@ static String mqtt_main_input_options_extra() {
   uint8_t order[ModuleRegistry::MAX_MODULES];
   const uint8_t count = mqtt_sorted_module_indices(order, sizeof(order));
   for (uint8_t oi = 0; oi < count; ++oi) {
-    const ModuleRecord& m = registry.at(order[oi]);
+    const ModuleRecord& m = master_read_registry().at(order[oi]);
     if (!m.online) continue;
     if (m.caps & CAP_JBC_ACTIVITY) add(mqtt_main_input_label(MasterScheduler::INPUT_SRC_JBC_WORK, m.addr, 0));
     if ((m.caps & CAP_INPUT_KEYS) && !mqtt_module_has_descriptor(m)) {
@@ -1423,9 +1440,9 @@ static String mqtt_main_input_options_extra() {
     }
   }
   const String current = mqtt_main_input_label(
-    scheduler.mainInputSourceType(),
-    scheduler.mainInputSourceAddr(),
-    scheduler.mainInputSourceBit());
+    master_read_scheduler().mainInputSourceType(),
+    master_read_scheduler().mainInputSourceAddr(),
+    master_read_scheduler().mainInputSourceBit());
   bool current_present = false;
   if (current.length()) {
     String scan_options = extra;
@@ -1452,15 +1469,15 @@ static String mqtt_main_output_options_extra() {
     mqtt_append_option(extra, option);
   };
   add(mqtt_main_output_label(0));
-  const uint8_t preferred = scheduler.preferredOutputAddr();
+  const uint8_t preferred = master_read_scheduler().preferredOutputAddr();
   if (preferred) {
-    const ModuleRecord* pm = registry.find(preferred);
-    if (!pm || !pm->online || !mqtt_module_provides_extractor_output(*pm)) add(mqtt_main_output_unavailable_label(scheduler.preferredOutputAddr()));
+    const ModuleRecord* pm = master_read_registry().find(preferred);
+    if (!pm || !pm->online || !mqtt_module_provides_extractor_output(*pm)) add(mqtt_main_output_unavailable_label(master_read_scheduler().preferredOutputAddr()));
   }
   uint8_t order[ModuleRegistry::MAX_MODULES];
   const uint8_t count = mqtt_sorted_module_indices(order, sizeof(order));
   for (uint8_t oi = 0; oi < count; ++oi) {
-    const ModuleRecord& m = registry.at(order[oi]);
+    const ModuleRecord& m = master_read_registry().at(order[oi]);
     if (m.online && mqtt_module_provides_extractor_output(m)) add(mqtt_main_output_label(m.addr));
   }
   extra += F("],\"icon\":\"mdi:fan\"");
@@ -1470,11 +1487,11 @@ static String mqtt_main_output_options_extra() {
 static void ha_append_route_options_uncached(OfePsramTextBuffer& json) {
   // Reuse MQTT's labels/options, including remembered offline selections.
   json += ",\"ha_routes\":{\"main_input\":{\"value\":\"";
-  json += json_escape(mqtt_main_input_label(scheduler.mainInputSourceType(), scheduler.mainInputSourceAddr(), scheduler.mainInputSourceBit()).c_str());
+  json += json_escape(mqtt_main_input_label(master_read_scheduler().mainInputSourceType(), master_read_scheduler().mainInputSourceAddr(), master_read_scheduler().mainInputSourceBit()).c_str());
   json += '"';
   json += mqtt_main_input_options_extra();
   json += "},\"main_output\":{\"value\":\"";
-  json += json_escape(mqtt_main_output_label(scheduler.preferredOutputAddr()).c_str());
+  json += json_escape(mqtt_main_output_label(master_read_scheduler().preferredOutputAddr()).c_str());
   json += '"';
   json += mqtt_main_output_options_extra();
   json += "}}";
@@ -1482,15 +1499,15 @@ static void ha_append_route_options_uncached(OfePsramTextBuffer& json) {
 
 static void ha_route_metadata_key(HaMetadataKey& key) {
   key.text(web_lang);
-  key.scalar(scheduler.mainInputSourceType());
-  key.scalar(scheduler.mainInputSourceAddr());
-  key.scalar(scheduler.mainInputSourceBit());
-  key.scalar(scheduler.preferredOutputAddr());
-  key.scalar(registry.count());
+  key.scalar(master_read_scheduler().mainInputSourceType());
+  key.scalar(master_read_scheduler().mainInputSourceAddr());
+  key.scalar(master_read_scheduler().mainInputSourceBit());
+  key.scalar(master_read_scheduler().preferredOutputAddr());
+  key.scalar(master_read_registry().count());
   // Registry order also determines the automatic output candidate. All of its
   // dependencies are metadata below; no GPIO values or telemetry in the key.
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     key.scalar(m.uid);
     key.scalar(m.addr);
     key.scalar(m.type);
@@ -1514,9 +1531,9 @@ static String mqtt_route_options_signature_now() {
   sig.reserve(192);
   sig += web_lang;
   sig += '|';
-  sig += scheduler.activeOutputMinSelectFlow();
+  sig += master_read_scheduler().activeOutputMinSelectFlow();
   sig += ':';
-  sig += scheduler.activeOutputMaxSelectFlow();
+  sig += master_read_scheduler().activeOutputMaxSelectFlow();
   sig += '|';
   sig += mqtt_main_input_options_extra();
   sig += '|';
@@ -1533,8 +1550,8 @@ static bool mqtt_find_main_input_by_label(const String& value, uint8_t& source_t
   if (mqtt_parse_route_input_code(value, source_type, source_addr, source_bit)) return true;
   if (value == mqtt_main_input_label(MasterScheduler::INPUT_SRC_NONE, 0, 0)) { source_type = MasterScheduler::INPUT_SRC_NONE; source_addr = 0; source_bit = 0; return true; }
   if (mqtt_has_online_jbc_modules() && value == mqtt_main_input_label(MasterScheduler::INPUT_SRC_JBC_WORK, 0, 0)) { source_type = MasterScheduler::INPUT_SRC_JBC_WORK; source_addr = 0; source_bit = 0; return true; }
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (!m.online) continue;
     if ((m.caps & CAP_JBC_ACTIVITY) && value == mqtt_main_input_label(MasterScheduler::INPUT_SRC_JBC_WORK, m.addr, 0)) { source_type = MasterScheduler::INPUT_SRC_JBC_WORK; source_addr = m.addr; source_bit = 0; return true; }
     if ((m.caps & CAP_INPUT_KEYS) && !mqtt_module_has_descriptor(m)) {
@@ -1564,8 +1581,8 @@ static bool mqtt_find_main_output_by_label(const String& value, uint8_t& addr) {
     addr = (uint8_t)strtoul(value.c_str(), nullptr, 0);
     return addr == 0 || (addr >= 0x10 && addr <= 0x6F);
   }
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (m.online && mqtt_module_provides_extractor_output(m) && value == mqtt_main_output_label(m.addr)) { addr = m.addr; return true; }
   }
   return false;
@@ -1868,19 +1885,19 @@ static uint8_t mqtt_universal_descriptor_entity_count(const ModuleRecord& m) {
 static String mqtt_module_discovery_signature_now() {
   String sig;
   sig.reserve(160);
-  sig += F("schema:mqtt_short_entity_names_v3|weller_filter_off_v1|backlight_select_v2|");
+  sig += F("schema:mqtt_short_entity_names_v3|weller_filter_off_v1|backlight_select_v2|module_controls_v2|");
   sig += F("developer:"); sig += developer_mode_enabled ? '1' : '0';
   sig += F("lang:");
   sig += web_lang;
   sig += F("|flowmin:");
-  sig += scheduler.activeOutputMinSelectFlow();
+  sig += master_read_scheduler().activeOutputMinSelectFlow();
   sig += F("|flowmax:");
-  sig += scheduler.activeOutputMaxSelectFlow();
+  sig += master_read_scheduler().activeOutputMaxSelectFlow();
   sig += '|';
   uint8_t order[ModuleRegistry::MAX_MODULES];
   const uint8_t count = mqtt_sorted_module_indices(order, sizeof(order));
   for (uint8_t oi = 0; oi < count; ++oi) {
-    const ModuleRecord& m = registry.at(order[oi]);
+    const ModuleRecord& m = master_read_registry().at(order[oi]);
     sig += m.addr;
     sig += ':';
     sig += m.type;
@@ -1892,6 +1909,8 @@ static String mqtt_module_discovery_signature_now() {
     sig += m.label[0] ? m.label : m.name;
     sig += ':';
     sig += mqtt_fw_string(m);
+    sig += ':'; sig += (m.caps & CAP_MODULE_LOCATE) ? '1' : '0';
+    sig += ':'; sig += ofe_module_alarm::supportsConnectionWarning(m) ? '1' : '0';
     if (m.type == MODULE_DISPLAY) { sig += ':'; sig += m.display_backlight_supported ? '1' : '0'; }
     if (m.caps & (CAP_RELAY_OUTPUT | CAP_PWM_OUTPUT | CAP_DIGITAL_OUTPUT | CAP_INPUT_KEYS)) {
       sig += ':'; sig += m.io_main_alias;
@@ -1980,7 +1999,8 @@ static String mqtt_module_availability_condition(const ModuleRecord& m, const ch
   if (!strcmp(suffix, "cpu") || !strcmp(suffix, "heap") || !strcmp(suffix, "heap_min") ||
       !strcmp(suffix, "uptime") || !strcmp(suffix, "loop_max") || m.type == MODULE_DISPLAY) {
     if (strcmp(suffix, "online") && strcmp(suffix, "firmware") && strcmp(suffix, "serial_number") &&
-        strcmp(suffix, "transport") && strcmp(suffix, "eco") && strcmp(suffix, "reboot"))
+        strcmp(suffix, "transport") && strcmp(suffix, "eco") && strcmp(suffix, "reboot") &&
+        strcmp(suffix, "locate") && strcmp(suffix, "connection_warnings"))
       condition = "value_json.get('telemetry_valid', false)";
   }
   if (m.type == MODULE_WELLER_ZERO_SMOG && strcmp(suffix, "weller_link") &&
@@ -2075,7 +2095,8 @@ static void mqtt_publish_module_entity(const ModuleRecord& m, const char* compon
   if (extra_json && extra_json[0]) payload += extra_json;
   if ((!strcmp(suffix, "online") || !strcmp(suffix, "firmware") || !strcmp(suffix, "cpu") ||
        !strcmp(suffix, "heap") || !strcmp(suffix, "uptime") || !strcmp(suffix, "heap_min") ||
-       !strcmp(suffix, "loop_max") || !strcmp(suffix, "transport") || !strcmp(suffix, "reboot")) && (!extra_json || !strstr(extra_json, "ent_cat")))
+       !strcmp(suffix, "loop_max") || !strcmp(suffix, "transport") || !strcmp(suffix, "reboot") ||
+       !strcmp(suffix, "locate") || !strcmp(suffix, "connection_warnings")) && (!extra_json || !strstr(extra_json, "ent_cat")))
     payload += F(",\"ent_cat\":\"diagnostic\"");
   if (!extra_json || !strstr(extra_json, "\"icon\"")) {
     const char* unit = extra_json && strstr(extra_json, "\"unit_of_meas\":\"°C\"") ? "°C" :
@@ -2175,8 +2196,8 @@ static void mqtt_jbc_cleanup_schedule() {
   if (!mqtt_manifest_current) return;
   for (uint8_t i = 0; i < ModuleRegistry::MAX_MODULES; ++i) {
     MqttJbcCleanupState& state = mqtt_jbc_cleanup[i];
-    if (i >= registry.count()) { state = MqttJbcCleanupState(); continue; }
-    const ModuleRecord& m = registry.at(i);
+    if (i >= master_read_registry().count()) { state = MqttJbcCleanupState(); continue; }
+    const ModuleRecord& m = master_read_registry().at(i);
     if (m.type != MODULE_JBC_USB && !(m.caps & CAP_JBC_USB)) {
       state = MqttJbcCleanupState(); continue;
     }
@@ -2229,10 +2250,10 @@ static void mqtt_jbc_cleanup_tick() {
   if (!mqtt_ha_discovery || !mqtt_client.connected() || !mqtt_discovery_published ||
       !mqtt_manifest_current || mqtt_manifest_capture_active) return;
   uint8_t checked = 0, sent = 0;
-  for (uint8_t i = 0; i < registry.count() && checked < 32 && sent < 2; ++i) {
+  for (uint8_t i = 0; i < master_read_registry().count() && checked < 32 && sent < 2; ++i) {
     MqttJbcCleanupState& state = mqtt_jbc_cleanup[i];
     if (!state.active) continue;
-    const ModuleRecord& m = registry.at(i);
+    const ModuleRecord& m = master_read_registry().at(i);
     const MqttManifestModule* desired = mqtt_manifest_find_module_const(*mqtt_manifest_current, m.addr);
     if (state.uid != m.uid || state.addr != m.addr || !mqtt_jbc_cleanup_ready(m) ||
         !desired || state.signature != mqtt_jbc_cleanup_signature(m, *desired)) {
@@ -2276,13 +2297,15 @@ static void mqtt_publish_module_offline(uint8_t addr) {
 }
 
 static void mqtt_publish_all_availability_offline() {
+  MasterReadScope read;
+  if (!read) return;
   MqttConfigGuard guard;
   if (!guard.locked()) return;
   if (!mqtt_client.connected()) return;
   const String root = mqtt_session_topic_root.length() ? mqtt_session_topic_root : mqtt_topic_path("");
   mqtt_publish_measured((root + "status").c_str(), "offline", true);
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const uint8_t addr = registry.at(i).addr;
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const uint8_t addr = master_read_registry().at(i).addr;
     char path[40], json[80];
     snprintf(path, sizeof(path), "module/%02X/status", addr);
     mqtt_publish_measured((root + path).c_str(), "offline", true);
@@ -2294,14 +2317,14 @@ static void mqtt_publish_all_availability_offline() {
 }
 
 static bool mqtt_registry_has_addr(uint8_t addr) {
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    if (registry.at(i).addr == addr) return true;
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    if (master_read_registry().at(i).addr == addr) return true;
   }
   return false;
 }
 static bool mqtt_registry_has_online_addr(uint8_t addr) {
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (m.addr == addr && m.online) return true;
   }
   return false;
@@ -2620,6 +2643,10 @@ static void mqtt_publish_module_discovery(const ModuleRecord& m) {
   mqtt_publish_module_entity(m, "sensor", "transport", base + String(mqtt_txt(" Transport", " Transport")), "{{ value_json.transport }}");
   mqtt_publish_module_entity(m, "binary_sensor", "eco", base + String(mqtt_txt(" Energiesparen", " Power saving")), "{{ 'ON' if value_json.eco_mode else 'OFF' }}", ",\"icon\":\"mdi:sprout\"");
   mqtt_publish_module_entity(m, "button", "reboot", base + String(mqtt_txt(" Neustart", " Restart")), nullptr, ",\"pl_prs\":\"RESTART\",\"icon\":\"mdi:restart\"", mqtt_module_command_leaf(addr, "reboot"), false);
+  if (m.caps & CAP_MODULE_LOCATE)
+    mqtt_publish_module_entity(m, "switch", "locate", base + String(mqtt_txt(" Lokalisierung", " Locating")), "{{ 'ON' if value_json.locate_active else 'OFF' }}", ",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"stat_on\":\"ON\",\"stat_off\":\"OFF\",\"icon\":\"mdi:crosshairs-gps\"", mqtt_module_command_leaf(addr, "locate"));
+  if (ofe_module_alarm::supportsConnectionWarning(m))
+    mqtt_publish_module_entity(m, "switch", "connection_warnings", base + String(mqtt_txt(" Verbindungsüberwachung", " Connection monitoring")), "{{ 'ON' if value_json.connection_warnings_enabled else 'OFF' }}", ",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"stat_on\":\"ON\",\"stat_off\":\"OFF\",\"icon\":\"mdi:lan-connect\"", mqtt_module_command_leaf(addr, "connection_warnings"));
 
   if (m.type == MODULE_JBC_BUS || (m.caps & CAP_JBC_BUS)) {
     mqtt_publish_module_entity(m, "binary_sensor", "jbc_link", base + String(mqtt_txt(" JBC Verbindung", " JBC Link")), "{{ 'ON' if value_json.jbc_link else 'OFF' }}", ",\"dev_cla\":\"connectivity\"");
@@ -2756,15 +2783,15 @@ static void mqtt_publish_discovery() {
   mqtt_publish_discovery_control("number", "afterrun_stand", mqtt_txt("Nachlauf Stand", "Afterrun stand"), "{{ value_json.delay_stand }}", "cmd/delay_stand", ",\"min\":0,\"max\":3600,\"step\":1,\"mode\":\"box\",\"unit_of_meas\":\"s\",\"icon\":\"mdi:timer-outline\"");
   mqtt_publish_discovery_control("number", "afterrun_work", mqtt_txt("Nachlauf Work", "Afterrun work"), "{{ value_json.delay_work }}", "cmd/delay_work", ",\"min\":0,\"max\":3600,\"step\":1,\"mode\":\"box\",\"unit_of_meas\":\"s\",\"icon\":\"mdi:timer-cog-outline\"");
   String selected_flow_extra = F(",\"min\":");
-  selected_flow_extra += scheduler.activeOutputMinSelectFlow() / 10U;
+  selected_flow_extra += master_read_scheduler().activeOutputMinSelectFlow() / 10U;
   selected_flow_extra += F(",\"max\":");
-  selected_flow_extra += scheduler.activeOutputMaxSelectFlow() / 10U;
+  selected_flow_extra += master_read_scheduler().activeOutputMaxSelectFlow() / 10U;
   selected_flow_extra += F(",\"step\":1,\"mode\":\"slider\",\"unit_of_meas\":\"%\",\"icon\":\"mdi:fan\"");
   mqtt_publish_discovery_control("number", "selected_flow", mqtt_txt("Benutzerleistung", "Selected flow"), "{{ value_json.custom_power }}", "cmd/custom_power", selected_flow_extra.c_str());
   String afterrun_power_extra = F(",\"min\":");
-  afterrun_power_extra += scheduler.activeOutputMinSelectFlow() / 10U;
+  afterrun_power_extra += master_read_scheduler().activeOutputMinSelectFlow() / 10U;
   afterrun_power_extra += F(",\"max\":");
-  afterrun_power_extra += scheduler.activeOutputMaxSelectFlow() / 10U;
+  afterrun_power_extra += master_read_scheduler().activeOutputMaxSelectFlow() / 10U;
   afterrun_power_extra += F(",\"step\":1,\"mode\":\"slider\",\"unit_of_meas\":\"%\",\"icon\":\"mdi:fan-clock\"");
   mqtt_publish_discovery_control("number", "afterrun_power", mqtt_txt("Nachlaufleistung", "Afterrun power"), "{{ value_json.afterrun_power }}", "cmd/afterrun_power", afterrun_power_extra.c_str());
   mqtt_publish_discovery_control("switch", "afterrun_power_enabled", mqtt_txt("Nachlaufleistung aktiv", "Afterrun power enabled"), "{{ 'ON' if value_json.afterrun_power_enabled else 'OFF' }}", "cmd/afterrun_power_enabled", ",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"stat_on\":\"ON\",\"stat_off\":\"OFF\",\"icon\":\"mdi:fan-clock\"");
@@ -2781,7 +2808,7 @@ static void mqtt_publish_discovery() {
   uint8_t order[ModuleRegistry::MAX_MODULES];
   const uint8_t count = mqtt_sorted_module_indices(order, sizeof(order));
   for (uint8_t oi = 0; oi < count; ++oi) {
-    const ModuleRecord& m = registry.at(order[oi]);
+    const ModuleRecord& m = master_read_registry().at(order[oi]);
 
     // A temporary disconnect changes availability, not the entity inventory.
     mqtt_manifest_note_module(m.addr);
@@ -2810,14 +2837,16 @@ static bool mqtt_payload_bool(const String& value) {
 }
 
 static void mqtt_apply_command(const String& leaf, const String& value) {
+  MasterReadScope read;
+  if (!read) return;
   if (leaf == "restart") {
-    if (value == "RESTART" && !hosted_c6_busy() && !master_update_active && !scheduler.firmwareUpdateActive()) {
+    if (value == "RESTART" && !hosted_c6_busy() && !master_update_active && !master_read_scheduler().firmwareUpdateActive()) {
       const uint32_t due = millis() + 250UL;
       master_update_restart_due_ms.store(due ? due : 1UL);
     }
     return;
   }
-  const JbcModuleState& cs = scheduler.controlSettings();
+  const JbcModuleState& cs = master_read_scheduler().controlSettings();
   uint8_t suction = cs.suction_level;
   uint16_t select_flow = cs.select_flow ? cs.select_flow : 1000;
   uint16_t delay_work = cs.delay_work_sec;
@@ -2832,22 +2861,22 @@ static void mqtt_apply_command(const String& leaf, const String& value) {
     else suction = 3;
   } else if (leaf == "custom_power") {
     uint16_t percent = (uint16_t)strtoul(value.c_str(), nullptr, 10);
-    const uint16_t min_percent = scheduler.activeOutputMinSelectFlow() / 10U;
-    const uint16_t max_percent = scheduler.activeOutputMaxSelectFlow() / 10U;
+    const uint16_t min_percent = master_read_scheduler().activeOutputMinSelectFlow() / 10U;
+    const uint16_t max_percent = master_read_scheduler().activeOutputMaxSelectFlow() / 10U;
     if (percent < min_percent) percent = min_percent;
     if (percent > max_percent) percent = max_percent;
     select_flow = percent * 10U;
   } else if (leaf == "afterrun_power") {
     uint16_t percent = (uint16_t)strtoul(value.c_str(), nullptr, 10);
-    const uint16_t min_percent = scheduler.activeOutputMinSelectFlow() / 10U;
-    const uint16_t max_percent = scheduler.activeOutputMaxSelectFlow() / 10U;
+    const uint16_t min_percent = master_read_scheduler().activeOutputMinSelectFlow() / 10U;
+    const uint16_t max_percent = master_read_scheduler().activeOutputMaxSelectFlow() / 10U;
     if (percent < min_percent) percent = min_percent;
     if (percent > max_percent) percent = max_percent;
-    master_cmd_set_afterrun_power_profile(scheduler.afterrunPowerProfileEnabled(), percent * 10U, true);
+    master_cmd_set_afterrun_power_profile(master_read_scheduler().afterrunPowerProfileEnabled(), percent * 10U, true);
     mqtt_last_publish_ms = 0;
     return;
   } else if (leaf == "afterrun_power_enabled") {
-    master_cmd_set_afterrun_power_profile(mqtt_payload_bool(value), scheduler.afterrunPower(), true);
+    master_cmd_set_afterrun_power_profile(mqtt_payload_bool(value), master_read_scheduler().afterrunPower(), true);
     mqtt_last_publish_ms = 0;
     return;
   } else if (leaf == "delay_work") {
@@ -3151,6 +3180,8 @@ static void mqtt_publish_module_state(const ModuleRecord& m) {
   json += "\"addr\":"; json += m.addr;
   json += ",\"uid\":\""; json += uid_hex(m.uid); json += "\"";
   json += ",\"online\":"; json += m.online ? "true" : "false";
+  json += ",\"locate_active\":"; json += m.online && m.locate_active ? "true" : "false";
+  json += ",\"connection_warnings_enabled\":"; json += m.connection_warnings_muted ? "false" : "true";
   json += ",\"telemetry_valid\":"; json += m.telemetry_valid ? "true" : "false";
   json += ",\"output_status_valid\":"; json += m.output_status_valid ? "true" : "false";
   json += ",\"universal_entities_valid\":"; json += m.universal_entities_valid ? "true" : "false";
@@ -3314,15 +3345,17 @@ static void mqtt_publish_module_state(const ModuleRecord& m) {
 }
 
 static bool mqtt_apply_module_command(const String& leaf, const String& value) {
+  MasterReadScope read;
+  if (!read) return false;
   if (!leaf.startsWith("module/")) return false;
   int slash = leaf.indexOf('/', 7);
   if (slash < 0) return true;
   String addr_text = leaf.substring(7, slash);
   uint8_t addr = (uint8_t)strtoul(addr_text.c_str(), nullptr, 16);
   String action = leaf.substring(slash + 1);
-  ModuleRecord* m = registry.find(addr);
+  const ModuleRecord* m = master_read_registry().find(addr);
   if (!m || !m->online) return true;
-  if (scheduler.moduleFirmwareUpdateActive() && scheduler.moduleFirmwareUpdateTarget() == addr) return true;
+  if (master_read_scheduler().moduleFirmwareUpdateActive() && master_read_scheduler().moduleFirmwareUpdateTarget() == addr) return true;
   if (action.startsWith("jbc_cfg_")) {
     char* end = nullptr;
     const unsigned long id = strtoul(action.c_str() + 8, &end, 10);
@@ -3344,6 +3377,13 @@ static bool mqtt_apply_module_command(const String& leaf, const String& value) {
   }
   if (action == "reboot") {
     if (value == "RESTART") master_cmd_module_reboot(addr);
+  } else if (action == "locate" || action == "connection_warnings") {
+    if (value != "ON" && value != "OFF") return true;
+    if (action == "locate") {
+      if (m->caps & CAP_MODULE_LOCATE) master_cmd_set_module_locate(m->uid, value == "ON");
+    } else if (ofe_module_alarm::supportsConnectionWarning(*m)) {
+      master_cmd_set_connection_warnings(m->uid, value == "ON");
+    }
   } else if (action.startsWith("entity_")) {
     uint8_t entity_id = (uint8_t)strtoul(action.substring(7).c_str(), nullptr, 10);
     if (entity_id >= 20) {
@@ -3453,9 +3493,9 @@ static void mqtt_publish_state(bool force = false) {
   heap_diag_set_context(HEAP_DIAG_CTX_MQTT, "publish_state");
   heap_diag_sample("mqtt_state_begin");
 
-  const JbcModuleState& js = extractor.jbcState();
-  const JbcModuleState& cs = scheduler.controlSettings();
-  const uint16_t system_jbc_error = scheduler.systemJbcError();
+  const JbcModuleState& js = master_read_extractor().jbcState();
+  const JbcModuleState& cs = master_read_scheduler().controlSettings();
+  const uint16_t system_jbc_error = master_read_scheduler().systemJbcError();
   const uint16_t custom_power = customPowerFromSelectFlow(cs.select_flow ? cs.select_flow : js.select_flow);
   const MasterAlarmJson alarms = build_master_alarm_json();
   const uint8_t alarm_count = alarms.count;
@@ -3467,9 +3507,9 @@ static void mqtt_publish_state(bool force = false) {
     snprintf(dt_buf, sizeof(dt_buf), "%04d-%02d-%02d %02d:%02d:%02d", now_tm.tm_year + 1900, now_tm.tm_mon + 1, now_tm.tm_mday, now_tm.tm_hour, now_tm.tm_min, now_tm.tm_sec);
     dt = dt_buf;
   }
-  String afterrun_text = duration_text_seconds((uint32_t)(extractor.afterrunLeftMs() / 1000UL));
-  String main_input_name = json_escape(mqtt_main_input_label(scheduler.mainInputSourceType(), scheduler.mainInputSourceAddr(), scheduler.mainInputSourceBit()).c_str());
-  String main_output_name = json_escape(mqtt_main_output_label(scheduler.preferredOutputAddr()).c_str());
+  String afterrun_text = duration_text_seconds((uint32_t)(master_read_extractor().afterrunLeftMs() / 1000UL));
+  String main_input_name = json_escape(mqtt_main_input_label(master_read_scheduler().mainInputSourceType(), master_read_scheduler().mainInputSourceAddr(), master_read_scheduler().mainInputSourceBit()).c_str());
+  String main_output_name = json_escape(mqtt_main_output_label(master_read_scheduler().preferredOutputAddr()).c_str());
   String master_ip = current_master_ip_string();
   const String master_uid = uid_hex(master_factory_uid());
   char* const payload = payload_storage.data();
@@ -3478,12 +3518,12 @@ static void mqtt_publish_state(bool force = false) {
            "\"suction_level\":%u,\"suction_name\":\"%s\",\"custom_power\":%u,\"select_flow\":%u,\"afterrun_power_enabled\":%s,\"afterrun_power\":%u,\"delay_work\":%u,\"delay_stand\":%u,\"stand_intakes\":%s,\"continuous_set\":%s}",
            master_uid.c_str(),
            MASTER_FW_VERSION,
-           extractor.outputEnabled() ? "true" : "false",
-           (unsigned)extractor.outputPower(),
+           master_read_extractor().outputEnabled() ? "true" : "false",
+           (unsigned)master_read_extractor().outputPower(),
            (unsigned)js.work_mask,
-           (unsigned long)extractor.afterrunLeftMs() / 1000UL,
+           (unsigned long)master_read_extractor().afterrunLeftMs() / 1000UL,
            afterrun_text.c_str(),
-           (unsigned)registry.count(),
+           (unsigned)master_read_registry().count(),
            (unsigned)system_jbc_error,
            jbc_error_text(system_jbc_error).c_str(),
            (unsigned)alarm_count,
@@ -3503,22 +3543,22 @@ static void mqtt_publish_state(bool force = false) {
            mqtt_suction_name(cs.suction_level),
            (unsigned)custom_power,
            (unsigned)cs.select_flow,
-           scheduler.afterrunPowerProfileEnabled() ? "true" : "false",
-           (unsigned)((scheduler.afterrunPower() + 5U) / 10U),
+           master_read_scheduler().afterrunPowerProfileEnabled() ? "true" : "false",
+           (unsigned)((master_read_scheduler().afterrunPower() + 5U) / 10U),
            (unsigned)cs.delay_work_sec,
            (unsigned)cs.delay_stand_sec,
            cs.stand_intakes ? "true" : "false",
            cs.continuous ? "true" : "false");
   if (written > 0 && (size_t)written < MQTT_STATE_PAYLOAD_BYTES) {
-    const OutputModuleState& feedback = extractor.outputState();
-    const ModuleRecord* output = registry.find(scheduler.outputAddr());
+    const OutputModuleState& feedback = master_read_extractor().outputState();
+    const ModuleRecord* output = master_read_registry().find(master_read_scheduler().outputAddr());
     String state(payload);
     state.remove(state.length() - 1);
     state += ",\"alarm_text\":\""; state += mqtt_alarm_text_json(alarms.text); state += "\"";
     state += ",\"uptime_text\":\""; state += duration_text_seconds(now / 1000UL); state += "\"";
     state += ",\"heap_min\":"; state += ESP.getMinFreeHeap();
     state += ",\"loop_max_ms\":"; state += loop_max_ms;
-    state += ",\"eco_mode\":"; state += scheduler.powerSaveActive() ? "true" : "false";
+    state += ",\"eco_mode\":"; state += master_read_scheduler().powerSaveActive() ? "true" : "false";
     state += ",\"network_transport\":\""; state += master_network_transport_key(); state += '"';
     state += ",\"feedback_valid\":"; state += feedback.valid ? "true" : "false";
     state += ",\"feedback_rpm\":"; state += feedback.rpm;
@@ -3539,6 +3579,8 @@ static void mqtt_publish_state(bool force = false) {
   if (!mqtt_state_module_cycle_pending) {
     mqtt_state_module_count = mqtt_sorted_module_indices(
       mqtt_state_module_order, (uint8_t)sizeof(mqtt_state_module_order));
+    for (uint8_t i = 0; i < mqtt_state_module_count; ++i)
+      mqtt_state_module_uids[i] = master_read_registry().at(mqtt_state_module_order[i]).uid;
     mqtt_state_module_cursor = 0;
     mqtt_state_module_last_ms = 0;
     mqtt_state_module_cycle_pending = mqtt_state_module_count != 0;
@@ -3558,9 +3600,12 @@ static void mqtt_publish_module_cycle_tick() {
     mqtt_state_module_cycle_pending = false;
     return;
   }
-  const uint8_t registry_index = mqtt_state_module_order[mqtt_state_module_cursor++];
-  if (registry_index < registry.count()) {
-    const ModuleRecord& m = registry.at(registry_index);
+  const uint64_t uid = mqtt_state_module_uids[mqtt_state_module_cursor++];
+  const ModuleRecord* current = nullptr;
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i)
+    if (master_read_registry().at(i).uid == uid) { current = &master_read_registry().at(i); break; }
+  if (current) {
+    const ModuleRecord& m = *current;
     if (m.online) mqtt_publish_module_state(m);
     else mqtt_publish_module_offline(m.addr);
   }
@@ -3608,6 +3653,8 @@ static void mqtt_loop() {
   mqtt_cache_connection_status(connected);
   if (connected) {
     mqtt_client_loop_measured();
+    MasterReadScope read;
+    if (!read) return;
     mqtt_cleanup_tick();
     if (mqtt_ha_discovery) {
       const uint32_t now = millis();

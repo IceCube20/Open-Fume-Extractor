@@ -305,6 +305,8 @@ static void master_command_execute(MasterCommandRequest& r) {
     default:
       break;
   }
+  if (r.result)
+    master_read_command_generation.fetch_add(1, std::memory_order_release);
 }
 
 static void master_command_queue_begin() {
@@ -389,6 +391,10 @@ static void master_command_queue_process() {
 }
 
 // ---- Typed wrappers used by Web/MQTT tasks --------------------------------
+
+static bool master_read_is_main() {
+  return !master_command_queue_normal || xTaskGetCurrentTaskHandle() == master_command_loop_task;
+}
 
 static bool master_cmd_request_scan(bool with_auto_address, bool prune_missing) {
   MasterCommandRequest r;

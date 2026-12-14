@@ -4,10 +4,10 @@ static uint8_t module_effective_led_event(const ModuleRecord& module) {
   const uint8_t raw = module.led_evt_event;
   if (module.online && (module.caps & CAP_MODULE_LOCATE) && module.locate_active &&
       raw != OFE_LED_EVENT_CRITICAL && raw != OFE_LED_EVENT_FW_UPDATE &&
-      !scheduler.moduleAlarmState(module).error()) return OFE_LED_EVENT_LOCATE;
+      !master_read_scheduler().moduleAlarmState(module).error()) return OFE_LED_EVENT_LOCATE;
   if (!module.online || !ofe_module_alarm::supportsConnectionWarning(module) ||
       raw == OFE_LED_EVENT_FW_UPDATE || raw == OFE_LED_EVENT_CRITICAL) return raw;
-  const auto alarm = scheduler.moduleAlarmState(module);
+  const auto alarm = master_read_scheduler().moduleAlarmState(module);
   if (alarm.error()) return OFE_LED_EVENT_CRITICAL;
   if (alarm.warning()) return OFE_LED_EVENT_WARNING;
   if (raw != OFE_LED_EVENT_WARNING || !module.connection_warnings_muted) return raw;
@@ -150,8 +150,8 @@ static void load_module_snapshot() {
 static void save_module_snapshot() {
   master_prefs.begin(MasterSettingsStore::NS_CFG, false);
   uint8_t saved = 0;
-  for (uint8_t i = 0; i < registry.count() && saved < ModuleRegistry::MAX_MODULES; ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count() && saved < ModuleRegistry::MAX_MODULES; ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (!m.uid || m.addr < 0x10 || m.addr > 0x6F) continue;
     master_prefs.putUChar(module_snapshot_key(saved, 'a').c_str(), m.addr);
     master_prefs.putUChar(module_snapshot_key(saved, 't').c_str(), m.type);
@@ -316,7 +316,7 @@ static String universal_profile_value(uint8_t addr, const char* suffix, const ch
 static void apply_module_labels() {
   Preferences prefs;
   const bool cache_available = prefs.begin(MasterSettingsStore::NS_CFG, false);
-  for (uint8_t i = 0; i < registry.count(); ++i) {
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
     ModuleRecord& m = registry.at(i);
     if (!m.uid) continue;
     const String key = module_label_key(m.uid);
@@ -471,28 +471,28 @@ static MasterAlarmJson build_master_alarm_json() {
     if (out.count < 255) out.count++;
   };
 
-  if (!scheduler.mainInputSourceAvailable()) {
+  if (!master_read_scheduler().mainInputSourceAvailable()) {
     add_alarm(de ? F("Haupteingang Absaugung") : F("Main extractor input"),
               de ? F("Kein Haupteingang Absaugung gewählt") : F("No main extractor input selected"),
               false);
   }
-  if (scheduler.outputAddr() == 0) {
+  if (master_read_scheduler().outputAddr() == 0) {
     add_alarm(de ? F("Hauptausgang Absaugung") : F("Main extractor output"),
               de ? F("Kein Hauptausgang Absaugung gewählt") : F("No main extractor output selected"),
               false);
   }
 
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     const String title = module_addr_display_name(m);
     if (!m.online) {
       add_alarm(title, de ? F("Modul offline") : F("Module offline"), true);
       continue;
     }
-    const auto alarm = scheduler.moduleAlarmState(m);
+    const auto alarm = master_read_scheduler().moduleAlarmState(m);
     const uint16_t faults = alarm.faults;
     if (faults) {
-      if (m.addr == scheduler.outputAddr()) active_output_fault_alarm = true;
+      if (m.addr == master_read_scheduler().outputAddr()) active_output_fault_alarm = true;
       const uint16_t warning = faults & 0x0002U;
       const uint16_t error = faults & (uint16_t)~0x0002U;
       if (warning) add_alarm(title, output_fault_text_for_module(warning, m.type), false);
@@ -518,12 +518,12 @@ static MasterAlarmJson build_master_alarm_json() {
   }
 
   bool has_jbc_module = false;
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    const ModuleRecord& m = registry.at(i);
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    const ModuleRecord& m = master_read_registry().at(i);
     if (m.online && (m.caps & CAP_JBC_BUS)) has_jbc_module = true;
   }
-  const uint16_t system_jbc_error = scheduler.systemJbcError();
-  if (scheduler.outputAddr() && has_jbc_module && !active_output_fault_alarm && system_jbc_error) {
+  const uint16_t system_jbc_error = master_read_scheduler().systemJbcError();
+  if (master_read_scheduler().outputAddr() && has_jbc_module && !active_output_fault_alarm && system_jbc_error) {
     const uint16_t warning = system_jbc_error & 0x0002U;
     const uint16_t error = system_jbc_error & (uint16_t)~0x0002U;
     if (warning) add_alarm(de ? F("JBC-Fehler gesendet") : F("JBC error sent"), jbc_error_text(warning), false);
@@ -631,8 +631,8 @@ static void append_universal_entity_defs_json_uncached(JsonBuffer& json, const M
 
 static void append_universal_entity_defs_json(OfePsramTextBuffer& json, const ModuleRecord& m) {
   static HaMetadataCache cache[ModuleRegistry::MAX_MODULES];
-  for (uint8_t i = 0; i < registry.count(); ++i) {
-    if (&m != &registry.at(i)) continue;
+  for (uint8_t i = 0; i < master_read_registry().count(); ++i) {
+    if (&m != &master_read_registry().at(i)) continue;
     cache[i].appendTo(json, [&](HaMetadataKey& key) {
       key.scalar(m.uid);
       key.scalar(m.addr);
@@ -648,12 +648,14 @@ static void append_universal_entity_defs_json(OfePsramTextBuffer& json, const Mo
 }
 
 static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_descriptor, bool include_heap_diag, bool include_ha) {
-  const JbcModuleState& js = extractor.jbcState();
-  const JbcModuleState& cs = scheduler.controlSettings();
-  const uint16_t system_jbc_error = scheduler.systemJbcError();
-  const uint16_t system_jbc_filter_life = scheduler.systemJbcFilterLife();
-  const uint16_t system_jbc_filter_sat = scheduler.systemJbcFilterSaturation();
-  const OutputModuleState& os = extractor.outputState();
+  MasterReadScope read;
+  if (!read) { json.clear(); return false; }
+  const JbcModuleState& js = master_read_extractor().jbcState();
+  const JbcModuleState& cs = master_read_scheduler().controlSettings();
+  const uint16_t system_jbc_error = master_read_scheduler().systemJbcError();
+  const uint16_t system_jbc_filter_life = master_read_scheduler().systemJbcFilterLife();
+  const uint16_t system_jbc_filter_sat = master_read_scheduler().systemJbcFilterSaturation();
+  const OutputModuleState& os = master_read_extractor().outputState();
   json.clear();
   // /state is a large cold-path payload. Arduino String::reserve() ultimately
   // uses realloc(), which does not guarantee our malloc external-RAM placement
@@ -677,6 +679,7 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   ofe_reset::appendJson(json);
   json += ",\"master_uid\":\""; json += uid_hex(master_factory_uid()); json += "\"";
   json += ",\"master_fw\":\""; json += MASTER_FW_VERSION; json += "\"";
+  json += ",\"ha_module_controls\":true";
   json += ",\"master_name\":\""; json += MASTER_DEVICE_NAME; json += "\"";
   json += ",\"master_model\":\""; json += MASTER_MCU_MODEL; json += "\"";
   json += ",\"master_model_description\":\""; json += MASTER_MCU_DESCRIPTION; json += "\"";
@@ -765,29 +768,29 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   uint8_t order[ModuleRegistry::MAX_MODULES];
   const uint8_t count = mqtt_sorted_module_indices(order, sizeof(order));
   for (uint8_t oi = 0; oi < count; ++oi) {
-    const ModuleRecord& m = registry.at(order[oi]);
+    const ModuleRecord& m = master_read_registry().at(order[oi]);
     if (m.online && (m.caps & CAP_JBC_ACTIVITY)) jbc_inputs_count++;
   }
   json += ",\"jbc_inputs_count\":"; json += jbc_inputs_count;
-  json += ",\"modules_count\":"; json += registry.count();
-  json += ",\"active_jbc_addr\":"; json += scheduler.jbcAddr();
-  json += ",\"active_output_addr\":"; json += scheduler.outputAddr();
-  const ModuleRecord* active_output_record = registry.find(scheduler.outputAddr());
+  json += ",\"modules_count\":"; json += master_read_registry().count();
+  json += ",\"active_jbc_addr\":"; json += master_read_scheduler().jbcAddr();
+  json += ",\"active_output_addr\":"; json += master_read_scheduler().outputAddr();
+  const ModuleRecord* active_output_record = master_read_registry().find(master_read_scheduler().outputAddr());
   const uint8_t active_output_type = active_output_record ? active_output_record->type : MODULE_UNKNOWN;
   json += ",\"active_output_type\":"; json += active_output_type;
-  json += ",\"preferred_output_addr\":"; json += scheduler.preferredOutputAddr();
-  json += ",\"runtime_output_override_active\":"; json += scheduler.runtimeOutputOverrideActive() ? "true" : "false";
-  json += ",\"runtime_output_override_addr\":"; json += scheduler.runtimeOutputOverrideAddr();
-  json += ",\"auto_output_addr\":"; json += scheduler.autoOutputCandidateAddr();
-  json += ",\"main_input_source_type\":"; json += scheduler.mainInputSourceType();
-  json += ",\"main_input_source_addr\":"; json += scheduler.mainInputSourceAddr();
-  json += ",\"main_input_source_bit\":"; json += scheduler.mainInputSourceBit();
+  json += ",\"preferred_output_addr\":"; json += master_read_scheduler().preferredOutputAddr();
+  json += ",\"runtime_output_override_active\":"; json += master_read_scheduler().runtimeOutputOverrideActive() ? "true" : "false";
+  json += ",\"runtime_output_override_addr\":"; json += master_read_scheduler().runtimeOutputOverrideAddr();
+  json += ",\"auto_output_addr\":"; json += master_read_scheduler().autoOutputCandidateAddr();
+  json += ",\"main_input_source_type\":"; json += master_read_scheduler().mainInputSourceType();
+  json += ",\"main_input_source_addr\":"; json += master_read_scheduler().mainInputSourceAddr();
+  json += ",\"main_input_source_bit\":"; json += master_read_scheduler().mainInputSourceBit();
   if (include_ha) ha_append_route_options(json);
-  json += ",\"route_jbc_output\":"; json += scheduler.jbcInputEnabled() ? "true" : "false";
-  json += ",\"external_input_active\":"; json += extractor.externalInputActive() ? "true" : "false";
+  json += ",\"route_jbc_output\":"; json += master_read_scheduler().jbcInputEnabled() ? "true" : "false";
+  json += ",\"external_input_active\":"; json += master_read_extractor().externalInputActive() ? "true" : "false";
   json += ",\"input_rules\":[";
   for (uint8_t i = 0; i < MasterScheduler::MAX_INPUT_RULES; ++i) {
-    const MasterScheduler::InputActionRule& r = scheduler.inputRule(i);
+    const MasterScheduler::InputActionRule& r = master_read_scheduler().inputRule(i);
     if (i) json += ',';
     json += "{";
     json += "\"enabled\":"; json += r.enabled ? "true" : "false";
@@ -805,30 +808,30 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   json += ",\"alarm_text\":\""; json.appendJsonEscaped(alarms.text.c_str()); json += "\"";
   json += ",\"alarms\":"; json += alarms.strings_json;
   json += ",\"alarm_items\":"; json += alarms.items_json;
-  json += ",\"work_mask\":"; json += extractor.workMask();
-  json += ",\"continuous\":"; json += extractor.continuous() ? "true" : "false";
-  json += ",\"output_enabled\":"; json += extractor.outputEnabled() ? "true" : "false";
-  json += ",\"output_power\":"; json += extractor.outputPower();
-  json += ",\"power_save_enabled\":"; json += scheduler.powerSaveEnabled() ? "true" : "false";
-  json += ",\"power_save_active\":"; json += scheduler.powerSaveActive() ? "true" : "false";
-  json += ",\"system_inputs_mask\":"; json += scheduler.systemInputMask();
-  json += ",\"automation_markers\":"; json += scheduler.automationMarkers();
-  json += ",\"automation_eco_inhibited\":"; json += scheduler.automationEcoInhibited() ? "true" : "false";
-  json += ",\"automation_all_displays_held\":"; json += scheduler.automationDisplayHeld(0) ? "true" : "false";
-  json += ",\"power_save_idle_min\":"; json += scheduler.powerSaveIdleMinutes();
+  json += ",\"work_mask\":"; json += master_read_extractor().workMask();
+  json += ",\"continuous\":"; json += master_read_extractor().continuous() ? "true" : "false";
+  json += ",\"output_enabled\":"; json += master_read_extractor().outputEnabled() ? "true" : "false";
+  json += ",\"output_power\":"; json += master_read_extractor().outputPower();
+  json += ",\"power_save_enabled\":"; json += master_read_scheduler().powerSaveEnabled() ? "true" : "false";
+  json += ",\"power_save_active\":"; json += master_read_scheduler().powerSaveActive() ? "true" : "false";
+  json += ",\"system_inputs_mask\":"; json += master_read_scheduler().systemInputMask();
+  json += ",\"automation_markers\":"; json += master_read_scheduler().automationMarkers();
+  json += ",\"automation_eco_inhibited\":"; json += master_read_scheduler().automationEcoInhibited() ? "true" : "false";
+  json += ",\"automation_all_displays_held\":"; json += master_read_scheduler().automationDisplayHeld(0) ? "true" : "false";
+  json += ",\"power_save_idle_min\":"; json += master_read_scheduler().powerSaveIdleMinutes();
   if (developer_mode_enabled) {
-    bool jbc_fae_output_tx = extractor.outputEnabled();
-    const ModuleRecord* jbc_fae_output_rec = registry.find(scheduler.outputAddr());
+    bool jbc_fae_output_tx = master_read_extractor().outputEnabled();
+    const ModuleRecord* jbc_fae_output_rec = master_read_registry().find(master_read_scheduler().outputAddr());
     if (jbc_fae_output_rec && jbc_fae_output_rec->online && jbc_fae_output_rec->output_status_valid) {
       jbc_fae_output_tx = jbc_fae_output_rec->output_enabled;
     }
     json += ",\"jbc_fae_output_tx\":"; json += jbc_fae_output_tx ? "true" : "false";
   }
-  json += ",\"afterrun_ms\":"; json += extractor.afterrunLeftMs();
-  json += ",\"afterrun_power_enabled\":"; json += scheduler.afterrunPowerProfileEnabled() ? "true" : "false";
-  json += ",\"afterrun_power\":"; json += scheduler.afterrunPower();
-  json += ",\"afterrun_power_min\":"; json += scheduler.activeOutputMinSelectFlow();
-  json += ",\"afterrun_power_max\":"; json += scheduler.activeOutputMaxSelectFlow();
+  json += ",\"afterrun_ms\":"; json += master_read_extractor().afterrunLeftMs();
+  json += ",\"afterrun_power_enabled\":"; json += master_read_scheduler().afterrunPowerProfileEnabled() ? "true" : "false";
+  json += ",\"afterrun_power\":"; json += master_read_scheduler().afterrunPower();
+  json += ",\"afterrun_power_min\":"; json += master_read_scheduler().activeOutputMinSelectFlow();
+  json += ",\"afterrun_power_max\":"; json += master_read_scheduler().activeOutputMaxSelectFlow();
   json += ",\"output_module\":{";
   json += "\"valid\":"; json += os.valid ? "true" : "false";
   json += ",\"enabled\":"; json += os.enabled ? "true" : "false";
@@ -864,7 +867,7 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   uint8_t module_order[ModuleRegistry::MAX_MODULES];
   const uint8_t module_count = mqtt_sorted_module_indices(module_order, sizeof(module_order));
   for (uint8_t oi = 0; oi < module_count; ++oi) {
-    const ModuleRecord& m = registry.at(module_order[oi]);
+    const ModuleRecord& m = master_read_registry().at(module_order[oi]);
     if (oi) json += ',';
     json += "{";
     json += "\"addr\":"; json += m.addr;
@@ -886,9 +889,9 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
     }
     json += ",\"caps\":"; json += web_caps;
     json += ",\"online\":"; json += m.online ? "true" : "false";
-    json += ",\"system_inputs_mask\":"; json += scheduler.systemInputMask(m.addr);
+    json += ",\"system_inputs_mask\":"; json += master_read_scheduler().systemInputMask(m.addr);
     if (m.caps & CAP_DISPLAY) {
-      json += ",\"automation_backlight_held\":"; json += scheduler.automationDisplayHeld(m.addr) ? "true" : "false";
+      json += ",\"automation_backlight_held\":"; json += master_read_scheduler().automationDisplayHeld(m.addr) ? "true" : "false";
     }
     json += ",\"eco_mode\":"; json += m.eco_mode ? "true" : "false";
     json += ",\"light_sleep\":"; json += m.light_sleep ? "true" : "false";
@@ -1602,7 +1605,7 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
     json += ",\"universal_command_on_mask\":"; json += m.universal_command_targets.on;
     json += ",\"module_cpu_load_pct\":"; json += m.module_cpu_load_pct;
     json += ",\"module_loop_max_ms\":"; json += m.module_loop_max_ms;
-    const bool module_ota_target = scheduler.moduleFirmwareUpdateActive() && scheduler.moduleFirmwareUpdateTarget() == m.addr;
+    const bool module_ota_target = master_read_scheduler().moduleFirmwareUpdateActive() && master_read_scheduler().moduleFirmwareUpdateTarget() == m.addr;
     json += ",\"led_status_valid\":"; json += (m.led_status_valid || module_ota_target) ? "true" : "false";
     json += ",\"led_ofe_event\":"; json += m.led_ofe_event;
     json += ",\"led_evt_event\":"; json += module_ota_target ? (uint8_t)OFE_LED_EVENT_FW_UPDATE : module_effective_led_event(m);
@@ -1774,15 +1777,25 @@ static void apply_ap_hostname() {
   apply_netif_hostname("WIFI_AP_DEF");
 }
 
-static void start_mdns_service() {
+static void stop_mdns_service() {
+  // Drain mDNS/lwIP work while every cached esp-netif handle is still valid.
   MDNS.end();
+  mdns_service_started = false;
+}
+
+static void start_mdns_service() {
+  // mDNS follows IP/link events itself. Restarting on every address change
+  // unnecessarily tears down multicast state on all interfaces.
+  if (mdns_service_started) return;
   if (MDNS.begin(master_hostname)) {
+    mdns_service_started = true;
     MDNS.addService(OFE_WEB_MDNS_SERVICE, "tcp", OFE_WEB_PUBLIC_PORT);
     MDNS.addServiceTxt(OFE_WEB_MDNS_SERVICE, "tcp", "ofe_uid", uid_hex(master_factory_uid()));
     Serial.print("mDNS " OFE_WEB_ORIGIN_PREFIX);
     Serial.print(master_hostname);
     Serial.println(".local/");
   } else {
+    stop_mdns_service();
     Serial.println("mDNS start failed");
   }
 }
@@ -2533,7 +2546,7 @@ body.mb-modal-open{overflow:hidden}
 <div class="footer"><span>Open Fume Extractor</span><span>MCU FW <span id="footer_fw">-</span></span></div>
 </main><script>
 const I18N={
-en:{connection_monitoring:'Connection monitoring',diagnostics:'Bus Diagnostics',alarm_center:'Alarm Center',no_active_alarms:'No active alarms',all_systems_ok:'All connected systems are operating normally',active_alarms:'active alarms',module_offline:'Module offline',station_disconnected:'JBC station disconnected',weller_disconnected:'Weller link disconnected',main_input_missing:'No main extractor input selected',main_output_missing:'No main extractor output selected',extractor_state:'Extraction',extraction_active:'Extraction active',ready:'Ready',not_ready:'Not ready',system:'System',status_overview:'Status Overview',status_intro:'Live status, modules and controls for Open Fume Extractor.',wifi:'Network/System',updates:'Updates',refresh:'Refresh',restart:'Restart',wifi_signal:'WiFi Signal',uptime:'Uptime',heap_free:'Free Heap',cpu_load:'CPU',output:'Output',requested_power:'Requested Power',afterrun:'Afterrun',modules:'Modules',roles:'Routing',suction_level:'Suction Level',custom_power:'Custom Power',delay_work:'Delay Work',error:'Error',output_feedback:'Output Feedback',fan_rpm:'Fan RPM',output_fault:'Output Fault',master_system:'MCU system',extraction_status:'Extraction status',connections_settings:'Connections and settings',main_signal_path:'Main signal path',main_signal_hint:'Choose what starts the extractor and which module provides its main output.',main_input:'Main input',main_signal:'Main path',additional_rules:'Additional rules',all_jbc:'All JBC modules',main_output:'Main extractor output',main_output_hint:'Select which module controls the extractor.',save_output:'Save Output',extractor_settings:'Extractor Settings',extractor_settings_hint:'Operating mode, power and afterrun.',custom_power_pct:'Custom Power (%)',delay_work_s:'Delay Work (s)',delay_stand_s:'Delay Stand (s)',stand_intakes:'Stand Intakes',save_settings:'Save Settings',input_routing:'Input Routing',routing_hint:'Choose an available input and the output it should control.',station_controls:'Station signals control extractor',then_output:'Then control output',jbc_controls:'JBC station controls extractor',scan_modules:'Scan Modules',address_bus:'Address Bus',role:'Role',type:'Type',name:'Name',serial_number:'Serial number',state:'State',offline_events:'Offline Events',state_refresh:'State refreshes automatically from',high:'High',medium:'Medium',low:'Low',custom:'Custom',on:'on',off:'off',auto:'Auto',jbc_inputs:'JBC Inputs',output_label:'Output',no_modules:'No modules',jbc_input:'JBC input',online:'online',offline:'offline',saving:'Saving...',saved:'Saved',active_routes:'Active routes',input_state:'Input state',connection_failed:'Connection failed',restart_confirm:'Restart MCU',rule:'Rule',when_input:'When input is on',controls:'controls',target_output:'Output',no_input:'No input',jbc_work_signal:'JBC work signal',no_output:'No output',extractor_output:'Extractor output',link:'Link',station:'Station',flags:'Flags',raw_flags:'Raw flags',device_id:'Device ID',fault:'Fault',fan:'Fan',light:'Light',reset_filter:'Reset Filter',filter:'Filter',runtime:'Runtime',filter_runtime:'Filter runtime',filter_lifetime:'Filter lifetime',reset_filter_runtime:'Reset filter runtime',fan_filter_runtime:'Filter operating time',fan_filter_lifetime:'Filter replacement interval',fan_filter_remaining:'Filter remaining time',fan_reset_filter_runtime:'Reset filter operating time',speed:'Speed',very_good:'very good',change_soon:'change soon',change_filter:'change filter',connected:'Connected',continuous:'Continuous',event:'Event',changed:'Changed',select_time:'Select time',brightness:'Brightness',language:'Language',theme:'Theme',screensaver:'Idle mode',disabled:'Disabled',minute:'minute',minutes:'minutes',apply:'Apply',hour:'hour',hours:'hours',day:'day',days:'days',datetime:'Date/Time',action:'Action',reboot_module:'Reboot',miss_counter:'Miss total / live',comm_quality:'Bus quality',last_timeout:'Last timeout',never:'never',comm_ok:'RS485 OK',comm_miss:'RS485 miss',comm_instable:'RS485 unstable',comm_offline:'RS485 offline',add_rule:'Add rule',remove:'Remove',filter_calibration:'Filter calibration',filter_calibration_hint:'Open only when a pressure sensor is installed in the air path.',pressure:'Pressure',pressure_sensor:'Pressure sensor',learn_zero:'Learn zero',learn_clean:'Learn clean',set_warn_full:'Set warn / full',advanced_thresholds:'Advanced thresholds',sensor_off:'Sensor off',sensor_ok:'Sensor OK',sensor_missing:'Sensor missing',calibrated:'calibrated',incomplete:'incomplete',not_calibrated:'not calibrated',enable_sensor:'Enable sensor',afterrun_power_enabled:'Afterrun Power',afterrun_power_pct:'Afterrun Power (%)',developer_mode:'Developer mode',main_input_alarm:'Main extractor input',logic_definition:'Logic definition',logic_blocks:'Blocks',logic_inputs:'Inputs',logic_outputs:'Outputs',logic_edit:'Edit',logic_empty:'No boolean definition stored',logic_status:'Status',logic_enabled:'enabled',logic_disabled:'disabled',logic_links:'Links',logic_sim_inputs:'simulation inputs',logic_real_inputs:'real inputs',logic_none:'none',logic_types:'Logic blocks',logic_slot:'Slot',logic_selected:'selected in editor',and_label:'AND',or_label:'OR',not_label:'NOT'},
+en:{connection_monitoring:'Connection monitoring',diagnostics:'Bus Diagnostics',alarm_center:'Alarm Center',no_active_alarms:'No active alarms',all_systems_ok:'All connected systems are operating normally',active_alarms:'active alarms',module_offline:'Module offline',station_disconnected:'JBC station disconnected',weller_disconnected:'Weller link disconnected',main_input_missing:'No main extractor input selected',main_output_missing:'No main extractor output selected',extractor_state:'Extraction',extraction_active:'Extraction active',ready:'Ready',not_ready:'Not ready',system:'System',status_overview:'Status Overview',status_intro:'Live status, modules and controls for Open Fume Extractor.',wifi:'Network/System',updates:'Updates',refresh:'Refresh',restart:'Restart',wifi_signal:'WiFi Signal',uptime:'Uptime',heap_free:'Free Heap',cpu_load:'CPU',output:'Output',requested_power:'Requested Power',afterrun:'Afterrun',modules:'Modules',roles:'Routing',suction_level:'Suction Level',custom_power:'Custom Power',delay_work:'Delay Work',error:'Error',output_feedback:'Output Feedback',fan_rpm:'Fan RPM',output_fault:'Output Fault',master_system:'MCU system',extraction_status:'Extraction status',connections_settings:'Connections and settings',main_signal_path:'Main signal path',main_signal_hint:'Choose what starts the extractor and which module provides its main output.',main_input:'Main input',main_signal:'Main path',additional_rules:'Additional rules',all_jbc:'All JBC modules',main_output:'Main extractor output',main_output_hint:'Select which module controls the master_read_extractor().',save_output:'Save Output',extractor_settings:'Extractor Settings',extractor_settings_hint:'Operating mode, power and afterrun.',custom_power_pct:'Custom Power (%)',delay_work_s:'Delay Work (s)',delay_stand_s:'Delay Stand (s)',stand_intakes:'Stand Intakes',save_settings:'Save Settings',input_routing:'Input Routing',routing_hint:'Choose an available input and the output it should control.',station_controls:'Station signals control extractor',then_output:'Then control output',jbc_controls:'JBC station controls extractor',scan_modules:'Scan Modules',address_bus:'Address Bus',role:'Role',type:'Type',name:'Name',serial_number:'Serial number',state:'State',offline_events:'Offline Events',state_refresh:'State refreshes automatically from',high:'High',medium:'Medium',low:'Low',custom:'Custom',on:'on',off:'off',auto:'Auto',jbc_inputs:'JBC Inputs',output_label:'Output',no_modules:'No modules',jbc_input:'JBC input',online:'online',offline:'offline',saving:'Saving...',saved:'Saved',active_routes:'Active routes',input_state:'Input state',connection_failed:'Connection failed',restart_confirm:'Restart MCU',rule:'Rule',when_input:'When input is on',controls:'controls',target_output:'Output',no_input:'No input',jbc_work_signal:'JBC work signal',no_output:'No output',extractor_output:'Extractor output',link:'Link',station:'Station',flags:'Flags',raw_flags:'Raw flags',device_id:'Device ID',fault:'Fault',fan:'Fan',light:'Light',reset_filter:'Reset Filter',filter:'Filter',runtime:'Runtime',filter_runtime:'Filter runtime',filter_lifetime:'Filter lifetime',reset_filter_runtime:'Reset filter runtime',fan_filter_runtime:'Filter operating time',fan_filter_lifetime:'Filter replacement interval',fan_filter_remaining:'Filter remaining time',fan_reset_filter_runtime:'Reset filter operating time',speed:'Speed',very_good:'very good',change_soon:'change soon',change_filter:'change filter',connected:'Connected',continuous:'Continuous',event:'Event',changed:'Changed',select_time:'Select time',brightness:'Brightness',language:'Language',theme:'Theme',screensaver:'Idle mode',disabled:'Disabled',minute:'minute',minutes:'minutes',apply:'Apply',hour:'hour',hours:'hours',day:'day',days:'days',datetime:'Date/Time',action:'Action',reboot_module:'Reboot',miss_counter:'Miss total / live',comm_quality:'Bus quality',last_timeout:'Last timeout',never:'never',comm_ok:'RS485 OK',comm_miss:'RS485 miss',comm_instable:'RS485 unstable',comm_offline:'RS485 offline',add_rule:'Add rule',remove:'Remove',filter_calibration:'Filter calibration',filter_calibration_hint:'Open only when a pressure sensor is installed in the air path.',pressure:'Pressure',pressure_sensor:'Pressure sensor',learn_zero:'Learn zero',learn_clean:'Learn clean',set_warn_full:'Set warn / full',advanced_thresholds:'Advanced thresholds',sensor_off:'Sensor off',sensor_ok:'Sensor OK',sensor_missing:'Sensor missing',calibrated:'calibrated',incomplete:'incomplete',not_calibrated:'not calibrated',enable_sensor:'Enable sensor',afterrun_power_enabled:'Afterrun Power',afterrun_power_pct:'Afterrun Power (%)',developer_mode:'Developer mode',main_input_alarm:'Main extractor input',logic_definition:'Logic definition',logic_blocks:'Blocks',logic_inputs:'Inputs',logic_outputs:'Outputs',logic_edit:'Edit',logic_empty:'No boolean definition stored',logic_status:'Status',logic_enabled:'enabled',logic_disabled:'disabled',logic_links:'Links',logic_sim_inputs:'simulation inputs',logic_real_inputs:'real inputs',logic_none:'none',logic_types:'Logic blocks',logic_slot:'Slot',logic_selected:'selected in editor',and_label:'AND',or_label:'OR',not_label:'NOT'},
 de:{connection_monitoring:'Verbindungsüberwachung',diagnostics:'Bus Diagnose',alarm_center:'Alarmzentrale',no_active_alarms:'Keine aktiven Alarme',all_systems_ok:'Alle verbundenen Systeme arbeiten normal',active_alarms:'aktive Alarme',module_offline:'Modul offline',station_disconnected:'JBC-Station getrennt',weller_disconnected:'Weller-Verbindung getrennt',main_input_missing:'Kein Haupteingang Absaugung gewählt',main_output_missing:'Kein Hauptausgang Absaugung gewählt',extractor_state:'Absaugung',extraction_active:'Absaugung aktiv',ready:'Bereit',not_ready:'Nicht bereit',system:'System',status_overview:'Statusübersicht',status_intro:'Live-Status, Module und Steuerung des Open Fume Extractor.',wifi:'Netzwerk/System',updates:'Updates',refresh:'Aktualisieren',restart:'Neustart',wifi_signal:'WLAN Signal',uptime:'Laufzeit',heap_free:'Freier Heap',cpu_load:'CPU',output:'Ausgang',requested_power:'Angeforderte Leistung',afterrun:'Nachlauf',modules:'Module',roles:'Signalwege',suction_level:'Absaugstufe',custom_power:'Benutzerleistung',delay_work:'Nachlauf Work',error:'Fehler',output_feedback:'Ausgang Rückmeldung',fan_rpm:'Lüfter RPM',output_fault:'Ausgang Fehler',master_system:'MCU-System',extraction_status:'Absaugstatus',connections_settings:'Verbindungen und Einstellungen',main_signal_path:'Hauptsignalweg',main_signal_hint:'Wählt, was die Absaugung startet und welches Modul den Hauptausgang bereitstellt.',main_input:'Haupteingang',main_signal:'Hauptsignalweg',additional_rules:'Zusatzregeln',all_jbc:'Alle JBC-Module',main_output:'Hauptausgang Absaugung',main_output_hint:'Wählt das Modul für den Hauptausgang der Absaugung.',save_output:'Ausgang speichern',extractor_settings:'Absaugung Einstellungen',extractor_settings_hint:'Betriebsart, Leistung und Nachlauf einstellen.',custom_power_pct:'Benutzerleistung (%)',delay_work_s:'Nachlauf Work (s)',delay_stand_s:'Nachlauf Stand (s)',stand_intakes:'Stand Intakes',save_settings:'Einstellungen speichern',input_routing:'Eingang Routing',routing_hint:'Verfügbaren Eingang wählen und dem gewünschten Ausgang zuordnen.',station_controls:'Stationssignale steuern Absaugung',then_output:'Dann Ausgang steuern',jbc_controls:'JBC Station steuert Absaugung',scan_modules:'Module scannen',address_bus:'Adressvergabe',role:'Rolle',type:'Typ',name:'Name',serial_number:'Seriennummer',state:'Status',offline_events:'Offline Events',state_refresh:'Status aktualisiert automatisch von',high:'Hoch',medium:'Mittel',low:'Niedrig',custom:'Benutzer',on:'an',off:'aus',auto:'Auto',jbc_inputs:'JBC Eingänge',output_label:'Ausgang',no_modules:'Keine Module',jbc_input:'JBC Eingang',online:'online',offline:'offline',saving:'Speichern...',saved:'Gespeichert',active_routes:'Aktive Signalwege',input_state:'Eingangsstatus',connection_failed:'Verbindung fehlgeschlagen',restart_confirm:'MCU wirklich neu starten',rule:'Regel',when_input:'Wenn Eingang an ist',controls:'steuert',target_output:'Ausgang',no_input:'Kein Eingang',jbc_work_signal:'JBC Work Signal',no_output:'Kein Ausgang',extractor_output:'Absaugung Hauptausgang',link:'Verbindung',station:'Station',flags:'Flags',raw_flags:'Raw Flags',device_id:'Device ID',fault:'Fehler',fan:'Lüfter',light:'Licht',reset_filter:'Filter reset',filter:'Filter',runtime:'Laufzeit',filter_runtime:'Filterlaufzeit',filter_lifetime:'Filterzeit',reset_filter_runtime:'Filterlaufzeit zurücksetzen',fan_filter_runtime:'Filterbetriebszeit',fan_filter_lifetime:'Filter-Wechselintervall',fan_filter_remaining:'Filter-Restlaufzeit',fan_reset_filter_runtime:'Filterbetriebszeit zurücksetzen',speed:'Drehzahl',very_good:'sehr gut',change_soon:'bald wechseln',change_filter:'Filter wechseln',connected:'Verbunden',continuous:'Continuous',event:'Event',changed:'Geändert',select_time:'Zeit wählen',brightness:'Helligkeit',language:'Sprache',theme:'Farbschema',screensaver:'Ruhemodus',disabled:'Aus',minute:'Minute',minutes:'Minuten',apply:'Übernehmen',hour:'Stunde',hours:'Stunden',day:'Tag',days:'Tage',datetime:'Datum/Zeit',action:'Aktion',reboot_module:'Neustart',miss_counter:'Miss Historie / live',comm_quality:'Busqualität',last_timeout:'Letzter Timeout',never:'nie',comm_ok:'RS485 OK',comm_miss:'RS485 Miss',comm_instable:'RS485 instabil',comm_offline:'RS485 offline',add_rule:'Regel hinzufügen',remove:'Entfernen',filter_calibration:'Filter kalibrieren',filter_calibration_hint:'Nur öffnen, wenn ein Drucksensor im Luftkanal verbaut ist.',pressure:'Druck',pressure_sensor:'Drucksensor',learn_zero:'Zero lernen',learn_clean:'Clean lernen',set_warn_full:'Warn / Full setzen',advanced_thresholds:'Erweiterte Schwellenwerte',sensor_off:'Sensor aus',sensor_ok:'Sensor OK',sensor_missing:'Sensor fehlt',calibrated:'kalibriert',incomplete:'unvollständig',not_calibrated:'nicht kalibriert',enable_sensor:'Sensor aktivieren',afterrun_power_enabled:'Nachlaufleistung',afterrun_power_pct:'Nachlaufleistung (%)',developer_mode:'Entwicklermodus',main_input_alarm:'Haupteingang Absaugung',logic_definition:'Boolesche Definition',logic_blocks:'Bausteine',logic_inputs:'Eingänge',logic_outputs:'Ausgänge',logic_edit:'Bearbeiten',logic_empty:'Keine boolesche Definition gespeichert',logic_status:'Status',logic_enabled:'aktiv',logic_disabled:'inaktiv',logic_links:'Verbindungen',logic_sim_inputs:'Simulationseingänge',logic_real_inputs:'echte Eingänge',logic_none:'keine',logic_types:'Logikbausteine',logic_slot:'Slot',logic_selected:'im Editor ausgewählt',and_label:'UND',or_label:'ODER',not_label:'NICHT'}
 };
 I18N.en.master_serial_number='Serial number';I18N.de.master_serial_number='Seriennummer';

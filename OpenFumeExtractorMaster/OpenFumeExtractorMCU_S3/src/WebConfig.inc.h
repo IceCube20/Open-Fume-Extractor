@@ -557,7 +557,7 @@ static void web_handle_wifi_scan() {
       }
       master_lan_wifi_policy.requestScan(millis());
       WiFi.setAutoReconnect(false);
-      if (!WiFi.mode(WIFI_STA)) {
+      if (!wifi_change_mode(WIFI_STA)) {
         master_lan_wifi_policy.releaseScan();
         Serial.println("[WiFi scan] station/radio initialization failed");
         web.send(503,"application/json","{\"status\":\"failed\"}"); return;

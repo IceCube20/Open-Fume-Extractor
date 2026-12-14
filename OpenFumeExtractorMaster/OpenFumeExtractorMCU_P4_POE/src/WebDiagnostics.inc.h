@@ -353,6 +353,14 @@ static void diagnostics_append_wifi_timing_json(OfePsramTextBuffer& json, uint8_
   json += F(",\"command\":"); json += stats.peak.command;
   json += F(",\"sequence\":"); json += stats.peak.sequence;
   json += F("}}");
+  const auto failures = master_display_wifi.sendFailures(addr);
+  json += F(",\"wifi_tx\":{\"failed\":"); json += failures.count;
+  json += F(",\"errno\":"); json += failures.error;
+  json += F(",\"kind\":"); json += failures.kind;
+  json += F(",\"command\":"); json += failures.command;
+  json += F(",\"sequence\":"); json += failures.sequence;
+  json += F(",\"age_ms\":"); json += failures.count ? uint32_t(millis() - failures.last_ms) : 0;
+  json += '}';
 }
 static void web_handle_diagnostics_state() {
   const bool include_length_records = web.hasArg("length_after");
@@ -3741,6 +3749,14 @@ function diagTimeoutProbeHtml(m){
   }
   return html;
 }
+function diagWifiSendHtml(m,developer){
+  const s=m.wifi_tx;
+  if(developer!==true||!s||m.transport!=='wifi')return '';
+  const failed=Number(s.failed||0),hex=v=>'0x'+Number(v||0).toString(16).padStart(2,'0').toUpperCase();
+  let html='<div class="diag-rate-muted" style="margin-top:5px">'+u('WLAN-Sendefehler seit MCU-Start','WiFi send failures since MCU start')+': '+failed;
+  if(failed)html+=' · errno '+Number(s.errno||0)+' · CMD '+hex(s.command)+' · SEQ '+hex(s.sequence)+' · '+fmtAge(Number(s.age_ms||0));
+  return html+'</div>';
+}
 function diagWifiTimingHtml(m,enabled,developer){
   const s=m.wifi_timing;
   if(developer!==true||!s||m.transport!=='wifi'||(!enabled&&!Number(s.rtt&&s.rtt.samples)))return '';
@@ -3828,6 +3844,7 @@ function diagRenderModules(d,sec){
     function lcAdd(label,value){value=Number(value||0);if(value)lc.push(label+' '+value+'ms')}
     lcAdd('Fast',m.latency_fast_max_ms);lcAdd('State',m.latency_state_max_ms);lcAdd('Tel',m.latency_telemetry_max_ms);lcAdd('I/O',m.latency_io_max_ms);lcAdd('Uni',m.latency_universal_max_ms);lcAdd('D-Stat',m.latency_display_status_max_ms);lcAdd('D-Cache',m.latency_display_cache_max_ms);
     body+='<div class="diag-rate-muted" style="margin-top:4px">'+u('Erfolgs-Latenz max','Successful latency max')+': '+(lc.length?lc.join(' · '):'—')+'</div></div>';
+    body+=diagWifiSendHtml(m,d.developer_mode===true);
     body+=diagWifiTimingHtml(m,!!d.wifi_timing_enabled,d.developer_mode===true);
     let deviceState=Number(m.device_link_state??-1),deviceClass=!m.online?'is-offline':(deviceState===1?'is-online':(deviceState===0?'is-warning':''));
     let deviceText=!m.online?'offline':(deviceState===1?u('bereit','ready'):(deviceState===0?u('getrennt','disconnected'):u('unbekannt','unknown')));

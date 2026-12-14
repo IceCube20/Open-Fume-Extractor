@@ -4,6 +4,16 @@
 // Included from the master sketch so route lambdas can call sketch-local handlers.
 #include "WebHomeAssistant.inc.h"
 
+static bool wifi_change_mode(wifi_mode_t mode) {
+  if (WiFi.getMode() == mode) return true;
+  // WIFI_OFF and AP/STA mode reductions destroy netifs. Stop mDNS first,
+  // not in a later disconnect event when its cached handles may be dangling.
+  stop_mdns_service();
+  const bool changed = WiFi.mode(mode);
+  if (master_network_ready() || (captive_active && (WiFi.getMode() & WIFI_AP))) start_mdns_service();
+  return changed;
+}
+
 static void master_time_service_tick(uint32_t now) {
   const bool blocked=master_update_active || scheduler.firmwareUpdateActive() || master_display_ble.active() || hosted_c6_busy();
   if (!master_time_sync.poll(now,master_network_ready(),uint32_t(master_network_ip()),
@@ -15,7 +25,7 @@ static void master_time_service_tick(uint32_t now) {
 
 static void wifi_start_setup_ap() {
   // A fallback portal must not permanently disable reconnection to saved WiFi.
-  WiFi.mode(wifi_ssid[0] ? WIFI_AP_STA : WIFI_AP);
+  wifi_change_mode(wifi_ssid[0] ? WIFI_AP_STA : WIFI_AP);
   WiFi.setSleep(false);
   apply_ap_hostname();
   if (strlen(master_ap_password) < 8) generate_setup_password(master_ap_password, sizeof(master_ap_password));
@@ -37,7 +47,7 @@ static void wifi_start_setup_ap() {
 
 static void wifi_start_sta_connect() {
   // Keep the recovery portal usable throughout background association attempts.
-  WiFi.mode(captive_active ? WIFI_AP_STA : WIFI_STA);
+  wifi_change_mode(captive_active ? WIFI_AP_STA : WIFI_STA);
   WiFi.setSleep(false);
   WiFi.setAutoReconnect(true);
   apply_sta_hostname();
@@ -66,6 +76,7 @@ static void wifi_pause_connection_for_scan() {
 static void wifi_on_sta_connected() {
   if (captive_active) {
     dns.stop();
+    stop_mdns_service();
     WiFi.softAPdisconnect(true);
   }
   wifi_sta_pending = false;
@@ -96,7 +107,7 @@ static void wifi_service_tick() {
   if (action==MasterLanWifiPolicy::SuspendWifi) {
     // Stop only WiFi; do not power down/reset the shared C6 or its BLE owner.
     WiFi.setAutoReconnect(false);
-    if (WiFi.mode(WIFI_OFF)) {
+    if (wifi_change_mode(WIFI_OFF)) {
       master_lan_wifi_policy.confirmSuspended();
       dns.stop(); captive_active=false; wifi_sta_pending=false; wifi_sta_was_connected=false;
       Serial.println("[Network] Ethernet ready; WiFi suspended");

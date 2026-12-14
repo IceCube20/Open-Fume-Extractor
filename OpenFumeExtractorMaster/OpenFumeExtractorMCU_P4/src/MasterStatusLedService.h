@@ -27,7 +27,10 @@ public:
   void setBrightness(uint8_t value) { set(0xFFU, 0, value); }
   uint8_t brightness() const { return state_.load() & 0xFFU; }
   void setEcoMode(bool active, uint8_t cap = 51) { set(0x1FF00U, 8, uint32_t(cap) | (uint32_t(active) << 8)); }
-  bool ecoMode() const { return state_.load() & (1U << 16); }
+  bool ecoMode() const {
+    const uint32_t state = state_.load();
+    return (state & (1U << 16)) && !(state & (1U << 25));
+  }
   void setBusOnline(bool active) { setBusEvent(active ? OFE_LED_EVENT_BUS_ONLINE : OFE_LED_EVENT_BUS_OFFLINE); }
   void setBusEvent(OfeLedEvent event) { if (event < OFE_LED_EVENT_COUNT) set(0x1E0000U, 17, event); }
   OfeLedEvent busEvent() const { return OfeLedEvent((state_.load() >> 17) & 0xFU); }
@@ -47,7 +50,8 @@ private:
   void render() {
     const uint32_t state = state_.load();
     renderer_.setBrightness(uint8_t(state));
-    renderer_.setEcoMode(state & (1U << 16), uint8_t(state >> 8));
+    // OTA is foreground activity even if another module has not ACKed wake yet.
+    renderer_.setEcoMode((state & (1U << 16)) && !(state & (1U << 25)), uint8_t(state >> 8));
     renderer_.setBusEvent(OfeLedEvent((state >> 17) & 0xFU));
     renderer_.setFirmwareUpdate(state & (1U << 25));
     renderer_.setModuleEvent(OfeLedEvent((state >> 21) & 0xFU));
