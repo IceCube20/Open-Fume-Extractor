@@ -76,9 +76,19 @@
 #define LV_LIMITS_INCLUDE       <limits.h>
 #define LV_STDARG_INCLUDE       <stdarg.h>
 
+#ifndef OFE_S3_WIDGET_POOL_KIB
+#define OFE_S3_WIDGET_POOL_KIB 512
+#endif
+#if OFE_S3_WIDGET_POOL_KIB != 512 && OFE_S3_WIDGET_POOL_KIB != 32
+#error "OFE_S3_WIDGET_POOL_KIB must be 512 or 32 (legacy)"
+#endif
+#if OFE_S3_WIDGET_POOL_KIB == 512 && !OFE_RGB_WIDGET_POOL_PSRAM
+#error "The 512 KiB S3 widget pool must be in PSRAM; use bundled build_opt.h"
+#endif
+
 #if LV_USE_STDLIB_MALLOC == LV_STDLIB_BUILTIN
     /** Size of memory available for `lv_malloc()` in bytes (>= 2kB) */
-    #define LV_MEM_SIZE (32 * 1024U)         /**< [bytes] */
+    #define LV_MEM_SIZE (OFE_S3_WIDGET_POOL_KIB * 1024U)         /**< [bytes] */
 
     /** Size of the memory expand for `lv_malloc()` in bytes */
     #define LV_MEM_POOL_EXPAND_SIZE 0

@@ -353,6 +353,8 @@ public:
   bool uidDiscoveryAcknowledged() const { return discovery_seen_session_ != 0; }
 
   void send(const Frame& frame);
+  // Network-only transactions must not silently fall back to the UART.
+  bool trySendNetwork(const Frame& frame);
   void sendPhysical(const Frame& frame);
   void sendWakePreamble(uint8_t bytes = 16);
   bool lastTxWasNetwork() const { return tx_network_; }

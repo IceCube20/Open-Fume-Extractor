@@ -1,6 +1,7 @@
 #pragma once
 #include "OfeDisplayTunnel.h"
 #include "OfeDisplayMemory.h"
+#include "OfeDisplayReplyRetry.h"
 #if defined(OFE_DISPLAY_OTA_TIMING) && OFE_DISPLAY_OTA_TIMING
 #include "OfeDisplayOtaTiming.h"
 #endif
@@ -164,6 +165,8 @@ private:
   uint8_t* address_=nullptr;
   uint64_t uid_=0,client_=0,server_=0;
   uint32_t tx_=0,rx_=0,seen_=0,hello_ms_=0,last_wired_ms_=0;
+  ofe_wifi::FrameOrder rx_order_;
+  ofe_wifi::ReplyRetry reply_retry_;
   uint32_t heartbeat_ms_=0;
   uint32_t socket_retry_ms_=0;
   int fd_=-1;
@@ -190,6 +193,7 @@ private:
   void resetSession(bool leave) {
     if (leave && connected_) send(ofe_wifi::LEAVE);
     connected_=false; client_=0; server_=0; tx_=rx_=0; hello_ms_=0;
+    rx_order_.reset(); reply_retry_.reset();
     timing_enabled_=false; timing_token_=0;
     timing_version_=1; timing_reply_version_=1; timing_rx_polls_.reset();
     bulk_last_request_=bulk_last_offset_=bulk_last_accepted_=0;
@@ -205,17 +209,35 @@ private:
     if (kind==KEEPALIVE && timing_enabled_) {
       p.length=3; p.body[0]='W'; p.body[1]='T'; p.body[2]=timing_version_;
     }
-    if (kind==DATA && frame && timing_token_ && frame->seq==timing_sequence_ &&
-        frame->cmd==uint8_t(timing_command_|0x80)) {
+    const bool timed=kind==DATA && frame && timing_token_ && frame->seq==timing_sequence_ &&
+        frame->cmd==uint8_t(timing_command_|0x80);
+    if (timed) {
       setTimedFrame(p,*frame,timing_token_,uint32_t(micros()-timing_received_us_),
                     timing_reply_version_,timing_request_poll_gap_us_);
-      timing_token_=0;
     }
-    return sendPacket(fd_,endpoint_,p,active_config_.key);
+    const bool sent=sendPacket(fd_,endpoint_,p,active_config_.key);
+    if (sent && timed) timing_token_=0;
+    return sent;
+  }
+  bool serviceReplyRetry(uint32_t now_ms) {
+    if (!reply_retry_.pending()) return false;
+    if (!connected_ || reply_retry_.expired(now_ms)) {
+      reply_retry_.reset(); timing_token_=0; return false;
+    }
+    if (reply_retry_.due(now_ms)) {
+      const bool sent=send(ofe_wifi::DATA,&reply_retry_.frame());
+      reply_retry_.attempted(now_ms,sent);
+      if (!reply_retry_.pending() && !sent) timing_token_=0;
+    }
+    return reply_retry_.pending();
   }
   static bool sendHook(void* self,const jbc_rs485::Frame& f) {
     auto* d=static_cast<OfeDisplayWifi*>(self);
-    if (d->network_origin_ && d->connected_) { d->send(ofe_wifi::DATA,&f); return true; }
+    if (d->network_origin_ && d->connected_) {
+      if (!d->send(ofe_wifi::DATA,&f) && f.dst==jbc_rs485::ADDR_MASTER && (f.cmd&0x80))
+        d->reply_retry_.stage(f,millis());
+      return true;
+    }
     if (!d->network_origin_ && (f.cmd==(jbc_rs485::CMD_PING|0x80) || f.cmd==(jbc_rs485::CMD_DISPLAY_CONFIG|0x80))) return false;
     if (d->connected_) return true;
     // Periodic joins must not leak from a wireless-only display onto RS485.
@@ -277,6 +299,9 @@ private:
       endpoint_.sin_port=htons(PORT); endpoint_.sin_addr.s_addr=ip;
     }
     if (connected_ && (uint32_t)(millis()-seen_)>5000) resetSession(false);
+    // Preserve the original reply and its timing token. Do not execute another
+    // network request while a bounded retry is pending; UART polling still runs.
+    if (serviceReplyRetry(millis())) return false;
     if (connected_ && (uint32_t)(millis()-heartbeat_ms_)>1000) {
       send(KEEPALIVE); heartbeat_ms_=millis();
     }
@@ -346,14 +371,17 @@ private:
         return false;
       }
       *address_=assigned_addr; connected_=true; seen_=millis(); tx_=rx_=0;
+      rx_order_.reset(); reply_retry_.reset();
       last_transport_wireless_.store(true, std::memory_order_relaxed);
       setActive(true); return false;
     }
-    if (!connected_ || !inSession(p,uid_,client_,server_,active_config_.mode,rx_)) return false;
+    if (!connected_ || !inSession(p,uid_,client_,server_,active_config_.mode,
+        (p.kind==DATA || p.kind==TIMED_DATA) ? 0 : rx_)) return false;
     if (p.kind==KEEPALIVE && (!p.length || timingOffer(p.body,p.length))) {
       timing_enabled_=timingOffer(p.body,p.length);
       timing_version_=timing_enabled_ ? p.body[2] : 1;
       if (!timing_enabled_) timing_rx_polls_.reset();
+      rx_order_.heartbeat(p.counter,millis());
       rx_=p.counter; seen_=millis(); return false;
     }
     if (p.kind==LEAVE) {
@@ -366,10 +394,13 @@ private:
         display_us==0 && (timing_version==1 || request_poll_gap==0)) :
         (p.kind==DATA && getFrame(p,frame))) || frame.src!=ADDR_MASTER ||
         (frame.dst!=*address_ && frame.dst!=ADDR_BROADCAST)) return false;
+    if (!rx_order_.accepts(p.counter,rx_,millis(),frame.cmd)) return false;
+    rx_order_.received(p.counter);
     timing_token_=timed ? token : 0;
     timing_reply_version_=timing_version; timing_request_poll_gap_us_=timing_rx_polls_.gap;
     timing_received_us_=received_us; timing_sequence_=frame.seq; timing_command_=frame.cmd;
-    rx_=p.counter; seen_=millis(); network_origin_=true;
+    if (p.counter>rx_) rx_=p.counter;
+    seen_=millis(); network_origin_=true;
     last_transport_wireless_.store(true, std::memory_order_relaxed);
     // OTA uses the same handlers after authentication/replay checks above.
     return true;

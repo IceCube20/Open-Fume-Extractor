@@ -18,13 +18,21 @@ The `*-merged.bin` files are complete images for an initial USB flash at address
 | Fan-IO-Pro | `1.1.80RC` | `FAN_IO_PRO` | [download](../firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.80RC.bin) | [download](../firmware/Fan-IO-Pro/Fan-IO-Pro-1.1.80RC-merged.bin) |
 | Weller-Zero-Smog | `1.1.89RC` | `WELLER_ZERO_SMOG` | [download](../firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.89RC.bin) | [download](../firmware/Weller-Zero-Smog/Weller-Zero-Smog-1.1.89RC-merged.bin) |
 | Display-320x480 | `1.4.48RC` | `DISPLAY_320X480` | [download](../firmware/Display-320x480/Display-320x480-1.4.48RC.bin) | [download](../firmware/Display-320x480/Display-320x480-1.4.48RC-merged.bin) |
-| Display-800x480 | `1.4.64RC` | `DISPLAY_800X480` | [download](../firmware/Display-800x480/Display-800x480-1.4.64RC.bin) | [download](../firmware/Display-800x480/Display-800x480-1.4.64RC-merged.bin) |
-| Display-P4-800x480 | `1.0.27RC` | `DISPLAY_P4_800X480` | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.27RC.bin) | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.27RC-merged.bin) |
+| Display-800x480 | `1.4.78RC` | `DISPLAY_800X480` | [download](../firmware/Display-800x480/Display-800x480-1.4.78RC.bin) | [download](../firmware/Display-800x480/Display-800x480-1.4.78RC-merged.bin) |
+| Display-P4-800x480 | `1.0.35RC` | `DISPLAY_P4_800X480` | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.35RC.bin) | [download](../firmware/Display-P4-800x480/Display-P4-800x480-1.0.35RC-merged.bin) |
 | Display-ST7796-320x480 | `1.0.58RC` | `DISPLAY_ST7796_320X480` | [download](../firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.58RC.bin) | [download](../firmware/Display-ST7796-320x480/Display-ST7796-320x480-1.0.58RC-merged.bin) |
 | Universal-RS232 | `1.0.85beta` | `UNIVERSAL_RS232` | [download](../firmware/Universal-RS232/Universal-RS232-1.0.85beta.bin) | [download](../firmware/Universal-RS232/Universal-RS232-1.0.85beta-merged.bin) |
 | Modbus-RTU | `1.0.72beta` | `MODBUS_RTU` | [download](../firmware/Modbus-RTU/Modbus-RTU-1.0.72beta.bin) | [download](../firmware/Modbus-RTU/Modbus-RTU-1.0.72beta-merged.bin) |
 
 ## SHA-256 checksums
+
+- `28d2f7ea24c4ac267ae6c7c314954af566bc6eabb5879fb0e435faeac8d5c24a`  `Display-P4-800x480-1.0.35RC.bin`
+- `d2a683a955cf856b06da4bb5d3d946251c54aa7877dd148bf0a20f1b23fa5efb`  `Display-P4-800x480-1.0.35RC-merged.bin`
+
+- `d54f855abe6b9620086088b0fc89642d7c376c8b4ed7ebacf4c50090cd9c39c7`  `Display-800x480-1.4.78RC.bin`
+- `3a8c35308d11d1bcd7a3bc89b1f2e6900d38568d76631027ca60a3a2ab96419f`  `Display-800x480-1.4.78RC-merged.bin`
+
+
 
 - `4ba1d0d5a754581e75ad31353d8347c311f3857a3213b234105931730782c667`  `OpenFumeExtractor-Master-2.1.82RC.bin`
 - `a912241b8bc94c711dacc02a686cca872e1c86ab97c6d3149e80139d1491a5c6`  `OpenFumeExtractor-Master-2.1.82RC-merged.bin`
@@ -44,10 +52,6 @@ The `*-merged.bin` files are complete images for an initial USB flash at address
 - `1ec3614e29621cccf0caf89765ed51eda4a1353ad3135e58df2dcdedfc868877`  `Weller-Zero-Smog-1.1.89RC-merged.bin`
 - `096ba81bc03c5394e0de10efb8a00cc36006d4691a8d6d2bd5ceb2d54b8a3193`  `Display-320x480-1.4.48RC.bin`
 - `d86ba8a9fd86ae4809128c5461b1c5810a268faf73641a57b1db42a95df981c1`  `Display-320x480-1.4.48RC-merged.bin`
-- `420a3cb99346d270bd277dfa9f838a3439f16a253bf65827d50ebc717799df4a`  `Display-800x480-1.4.64RC.bin`
-- `f23cdaa0e3fceed87c335bb2b3d66092605576dbf559c1517f0f20f886bec0d9`  `Display-800x480-1.4.64RC-merged.bin`
-- `c835714efb9b2c2f55226b70e284f7ce369c02b86e77faa6edc5bff114024f53`  `Display-P4-800x480-1.0.27RC.bin`
-- `83792f752812305a2c399c9384387f26e0a580dbaa586fb77db50f20b7726989`  `Display-P4-800x480-1.0.27RC-merged.bin`
 - `f67941f8eaf6c4a009459e6913ec2749c79851aa8f313c8f3b1292d58790dc92`  `Display-ST7796-320x480-1.0.58RC.bin`
 - `69759e0f5dac6279caf7008579055034f87cbd67a96600b17b84b0bd6dfe2a17`  `Display-ST7796-320x480-1.0.58RC-merged.bin`
 - `0be161d1f055cce764a65a378a6860d1f4d1099bcd36a405b6efbbba3c0b30b9`  `Universal-RS232-1.0.85beta.bin`

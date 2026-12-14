@@ -19,6 +19,7 @@ images, a browser-based USB flasher and English end-user documentation.
 
 ## Documentation
 
+- [RGB display update: S3 1.4.78RC / P4 1.0.35RC and render defaults](docs/Display-Render-Profiles.md)
 - [2.1.82 RC release notes / Release-Hinweise](docs/RELEASE-2.1.82RC.md)
 - [OFE Sound Editor: open in browser](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/) / [portable ZIP](tools/OFE-Sound-Editor.zip)
 - [P4 audio and custom sounds](docs/MCU-Audio-Import-2.1.79RC.md)

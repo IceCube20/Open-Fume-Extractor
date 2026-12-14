@@ -7,7 +7,15 @@ struct DisplayUniversalEntity;
 struct DisplayUniversalModuleCache;
 struct DisplayUniversalControlPending;
 
+#define OFE_RGB_FONT_CACHE 1
+#define OFE_RGB_DEFERRED_SYNC 1
+#define OFE_RGB_SCHEDULED_SYNC 1
+#define OFE_RGB_PIPELINED_SYNC 1
 #include <Arduino.h>
+#if !defined(CONFIG_SPIRAM_SPEED_80M) || CONFIG_SPIRAM_SPEED != 80 ||     !defined(CONFIG_ESPTOOLPY_FLASHFREQ_80M)
+#error "RGB renderer requires the normal 80 MHz PSRAM/Flash SDK"
+#endif
+
 #include "src/OfeDisplayCapacity.h"
 #if defined(OFE_REQUIRE_RGB_HIGH_PERF_SDK) && \
     (!defined(CONFIG_ESP32S3_DATA_CACHE_LINE_64B) || !defined(CONFIG_SPIRAM_XIP_FROM_PSRAM))
@@ -19,6 +27,8 @@ struct DisplayUniversalControlPending;
 #include "src/OfeDisplayEventMailbox.h"
 #include "src/OfeDisplayLocate.h"
 #include "src/OfeDisplayDetailExchange.h"
+#include "src/OfeDisplayStatusExchange.h"
+#include <new>
 #include "src/OfeDisplayUpdateExit.h"
 #include <Preferences.h>
 #include <Update.h>
@@ -72,10 +82,16 @@ static auto& display_firmware_writer = Update;
 #include <esp_lcd_panel_rgb.h>
 #include <esp32s3/rom/cache.h>
 #include <lvgl.h>
+#include "OfeS3RenderExperiment.h"
+#include "src/OfeS3FrameDiagnostics.h"
+#if LVGL_VERSION_MAJOR != 9 || LVGL_VERSION_MINOR != 6 || LVGL_VERSION_PATCH != 0
+#error "S3 native/triple experiment requires LVGL 9.6.0 (same as the tested P4 branch)"
+#endif
 #include "ofe_lv_profiler.h"
 #include "src/OfeRgbTileCopy.h"
+#include "src/OfeRgbTileTransfer.h"
 #include "src/OfeRgbFontCache.h"
-static_assert(LV_MEM_SIZE == 32U * 1024U, "Use the bundled build_opt.h and ofe_lv_conf.h for the RGB display");
+static_assert(LV_MEM_SIZE == OFE_S3_WIDGET_POOL_KIB * 1024U, "Use the bundled build_opt.h and ofe_lv_conf.h for the RGB display");
 static_assert(LV_OBJ_STYLE_CACHE == 1, "The RGB display requires the bundled LVGL style-cache configuration");
 #include "SolderIronIcon.h"
 #include "SproutIcon.h"
@@ -146,6 +162,16 @@ static const char* fan_io_alias_for(uint8_t addr, uint8_t slot, const char* fall
 #ifndef DISPLAY_ROTATION
 #define DISPLAY_ROTATION 2
 #endif
+
+static uint8_t render_mode = ofe_s3_render::reference;
+static bool render_native() { return ofe_s3_render::native(render_mode); }
+static bool render_hybrid() { return ofe_s3_render::hybrid(render_mode); }
+static bool render_guarded() { return ofe_s3_render::guarded(render_mode); }
+static uint8_t tile_requested = 0; // 0 = original automatic SRAM allocation
+static bool render_direct() { return ofe_s3_render::direct(render_mode); }
+static bool render_triple() { return ofe_s3_render::triple(render_mode); }
+static uint8_t render_rotation() { return ofe_s3_render::rotation(render_mode); }
+
 
 #ifndef DISPLAY_RGB_WIDTH
 #define DISPLAY_RGB_WIDTH 800
@@ -340,14 +366,8 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 64
-#if OFE_RGB_RENDER_DIAGNOSTICS
-#define OFE_MODULE_FW_SUFFIX "RC-Diag"
-#elif defined(OFE_RGB_SRAM_TRIAL) && OFE_RGB_SRAM_TRIAL
-#define OFE_MODULE_FW_SUFFIX "RC-SramTrial"
-#else
+#define OFE_MODULE_FW_PATCH 78
 #define OFE_MODULE_FW_SUFFIX "RC"
-#endif
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
 static const uint8_t FW_MAJOR = OFE_MODULE_FW_MAJOR;
@@ -548,7 +568,7 @@ static bool fw_update_buffer_append(const uint8_t* data, size_t len) {
 static uint8_t fw_update_last_draw_percent = 255;
 static uint8_t fw_update_last_draw_target = 255;
 static uint32_t fw_update_last_draw_ms = 0;
-static uint32_t last_master_ms = 0;
+static std::atomic<uint32_t> last_master_ms{0};
 static uint8_t join_announce_left = 0;
 static uint32_t next_join_announce_ms = 0;
 static bool discover_response_pending = false;
@@ -713,11 +733,10 @@ struct DisplayStatus {
   uint8_t jbc_station_count = 0;
 };
 
-static DisplayStatus* status_psram = nullptr;
-#define status (*status_psram)
+#define status (status_exchange.selected().value)
 static DisplayStatus* last_drawn_status_psram = nullptr;
-#define last_drawn_status (*last_drawn_status_psram)
-static bool have_drawn_status = false;
+#define last_drawn_status (status_exchange.inTransport() ? status_exchange.selected().previous : *last_drawn_status_psram)
+static std::atomic<bool> have_drawn_status{false};
 static uint8_t display_page = 0;
 static uint16_t last_touch_x = 0;
 static uint16_t last_touch_y = 0;
@@ -958,13 +977,17 @@ static String jbc_usb_core_detail_text(const DisplayModuleDetail& m);
 
 static uint8_t display_view_mode = DISPLAY_VIEW_HOME;
 static uint8_t display_view_arg = 0;
-static uint8_t module_total = 0;
-static DisplayModuleSummary* module_summaries = nullptr;
-static uint8_t expected_module_total = 0;
-static DisplayModuleSummary* expected_modules = nullptr;
+using DisplayStatusExchange = OfeDisplayStatusExchange<DisplayStatus, DisplayModuleSummary, DISPLAY_MODULE_CAPACITY>;
+static DisplayStatusExchange status_exchange;
+static DisplayStatusExchange::State* status_model = nullptr;
+static DisplayStatusExchange::State* status_gui = nullptr;
+#define module_total (status_exchange.selected().count)
+#define module_summaries (status_exchange.selected().modules)
+#define expected_module_total (status_exchange.selected().learned_count)
+#define expected_modules (status_exchange.selected().learned)
 static bool master_session_reset_pending = false;
-static bool master_uptime_valid = false;
-static uint32_t last_master_uptime_s = 0;
+#define master_uptime_valid (status_exchange.selected().uptime_valid)
+#define last_master_uptime_s (status_exchange.selected().uptime_s)
 static DisplayModuleDetail* selected_module_psram = nullptr;
 static OfeDisplayDetailExchange<DisplayModuleDetail> detail_exchange;
 #define selected_module (*detail_exchange.selected())
@@ -1019,6 +1042,15 @@ static void* alloc_cache(size_t item_size, size_t count, const char* label, bool
 static bool display_caches_ready = false;
 
 static bool init_psram_caches() {
+  if (!status_model) {
+    void* memory = alloc_cache(sizeof(DisplayStatusExchange::State), 1, "transport status snapshot", false);
+    if (memory) status_model = new (memory) DisplayStatusExchange::State();
+  }
+  if (!status_gui) {
+    void* memory = alloc_cache(sizeof(DisplayStatusExchange::State), 1, "GUI status snapshot HOT", true);
+    if (memory) status_gui = new (memory) DisplayStatusExchange::State();
+  }
+  if (!status_exchange.begin(status_model, status_gui)) return false;
   // Firmware staging is large/sequential and only active during an update -> PSRAM.
   if (!fw_update_write_buffer)
     fw_update_write_buffer = (uint8_t*)heap_caps_calloc(FW_UPDATE_WRITE_BUFFER_SIZE, 1,
@@ -1029,17 +1061,9 @@ static bool init_psram_caches() {
                                                         MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 
   // HOT: RS485 and LVGL touch these continuously.
-  if (!status_psram)
-    status_psram = (DisplayStatus*)alloc_cache(sizeof(DisplayStatus), 1, "status HOT", true);
   if (!last_drawn_status_psram)
     last_drawn_status_psram = (DisplayStatus*)alloc_cache(sizeof(DisplayStatus), 1,
                                                           "last_drawn_status HOT", true);
-  if (!module_summaries)
-    module_summaries = (DisplayModuleSummary*)alloc_cache(sizeof(DisplayModuleSummary), DISPLAY_MODULE_CAPACITY,
-                                                          "module_summaries HOT", true);
-  if (!expected_modules)
-    expected_modules = (DisplayModuleSummary*)alloc_cache(sizeof(DisplayModuleSummary), DISPLAY_MODULE_CAPACITY,
-                                                          "expected_modules HOT", true);
   // Detail records are consumed on data changes, not by the pixel renderer.
   // Leave this SRAM for LVGL tiles while preserving the radio/runtime reserve.
   if (!selected_module_psram)
@@ -1059,7 +1083,7 @@ static bool init_psram_caches() {
                 (unsigned)FW_UPDATE_WRITE_BUFFER_SIZE,
                 fw_update_write_buffer ? (fw_psram ? "PSRAM" : "internal RAM") : "FAILED");
   // OTA staging is optional; all directly referenced runtime caches are required.
-  return status_psram && last_drawn_status_psram && module_summaries && expected_modules &&
+  return last_drawn_status_psram &&
     selected_module_psram && detail_parse_scratch_psram && universal_module_cache &&
     detail_exchange.begin(selected_module_psram);
 }
@@ -1219,10 +1243,16 @@ private:
   size_t framebuffer_bytes_ = 0;
   bool auto_flush_ = true;
 };
+#if DISPLAY_ROTATION != 2 || DISPLAY_RGB_INVERT_COLORS || DISPLAY_LVGL_FULL_REFRESH || DISPLAY_PANEL_STATIC_TEST
+#error "S3 render CLI requires the bundled 180deg RGB565 PARTIAL reference configuration"
+#endif
+#include "src/OfeRgbFrameSync.h"
+#include "src/OfeRgbTripleOwnership.h"
+#include "src/OfeRgbHybridFrames.h"
 class OfeEspLcdRgbDisplay : public Arduino_GFX {
 public:
-  OfeEspLcdRgbDisplay(int16_t w, int16_t h, uint8_t rotation)
-      : Arduino_GFX(w, h) {
+  OfeEspLcdRgbDisplay(int16_t w, int16_t h, uint8_t rotation, bool triple = false)
+      : Arduino_GFX(w, h), triple_requested_(triple) {
     setRotation(rotation);
   }
 
@@ -1230,12 +1260,11 @@ public:
     (void)speed;
     if (panel_) return framebuffer_ != nullptr;
 
-    // Stable ESP32-S3 RGB topology:
-    //   one full RGB565 framebuffer in PSRAM
+    // Synchronized double-buffer topology (PARTIAL + explicit handoff):
+    //   two full RGB565 framebuffers in PSRAM
     //   + two small DMA bounce buffers in internal SRAM
     // LVGL itself keeps its tile/draw buffer in internal SRAM as well.
-    // A second PSRAM framebuffer is intentionally NOT allocated here because
-    // LVGL is using PARTIAL rendering, so it would not provide true page flipping.
+    // Each completed LVGL refresh is submitted once; dirty spans synchronize the released buffer.
     esp_lcd_rgb_panel_config_t panel_config = {
       .clk_src = LCD_CLK_SRC_PLL160M,
       .timings = {
@@ -1261,7 +1290,7 @@ public:
       },
       .data_width = 16,
       .bits_per_pixel = 16,
-      .num_fbs = 1,
+      .num_fbs = static_cast<uint8_t>(triple_requested_ ? 3 : 2),
       .bounce_buffer_size_px = DISPLAY_RGB_WIDTH * DISPLAY_RGB_BOUNCE_BUFFER_LINES,
       .sram_trans_align = 8,
       .psram_trans_align = 64,
@@ -1301,6 +1330,7 @@ public:
       Serial.printf("esp_lcd_panel_reset failed: 0x%X\n", (unsigned)err);
       return false;
     }
+    if (!sync_.attach(panel_)) return false;
     err = esp_lcd_panel_init(panel_);
     if (err != ESP_OK) {
       Serial.printf("esp_lcd_panel_init failed: 0x%X\n", (unsigned)err);
@@ -1308,22 +1338,32 @@ public:
     }
 
     void* fb0 = nullptr;
-    err = esp_lcd_rgb_panel_get_frame_buffer(panel_, 1, &fb0);
-    if (err != ESP_OK || !fb0) {
+    void* fb1 = nullptr;
+    void* fb2 = nullptr;
+    // IDF 2f7dcd862a reads one final va_arg even after the last FB.
+    // Pass an explicit nullptr sentinel in BOTH branches.
+    err = triple_requested_ ? esp_lcd_rgb_panel_get_frame_buffer(panel_, 3, &fb0, &fb1, &fb2, static_cast<void**>(nullptr))
+                            : esp_lcd_rgb_panel_get_frame_buffer(panel_, 2, &fb0, &fb1, static_cast<void**>(nullptr));
+    if (err != ESP_OK || !fb0 || !fb1 || fb0 == fb1 || (triple_requested_ && (!fb2 || fb2 == fb0 || fb2 == fb1))) {
       Serial.printf("RGB framebuffer lookup failed: 0x%X fb=%p\n", (unsigned)err, fb0);
       return false;
     }
 
-    framebuffer_ = static_cast<uint16_t*>(fb0);
+    third_framebuffer_ = static_cast<uint8_t*>(fb2);
+    sync_.begin(fb0);
+    framebuffer_ = static_cast<uint16_t*>(fb1);
     framebuffer_bytes_ = (size_t)DISPLAY_RGB_WIDTH * (size_t)DISPLAY_RGB_HEIGHT * sizeof(uint16_t);
-    Serial.printf("RGB panel: single PSRAM framebuffer=%p (%u bytes), bounce=%u lines (%u bytes internal total)\n",
-                  framebuffer_, (unsigned)framebuffer_bytes_,
+    Serial.printf("RGB panel: SYNC %s PSRAM framebuffer=%p (%u bytes), bounce=%u lines (%u bytes internal total)\n",
+                  triple_requested_ ? "triple" : "double", framebuffer_, (unsigned)framebuffer_bytes_,
                   (unsigned)DISPLAY_RGB_BOUNCE_BUFFER_LINES,
                   (unsigned)(2U * DISPLAY_RGB_WIDTH * DISPLAY_RGB_BOUNCE_BUFFER_LINES * sizeof(uint16_t)));
     return true;
   }
 
   void writePixelPreclipped(int16_t x, int16_t y, uint16_t color) override {
+    if (native_owned_) return;
+    if (!framebuffer_) return;
+    sync_.directDraw(framebuffer_);
     if (!framebuffer_) return;
     mapPoint(x, y);
     if ((uint16_t)x >= DISPLAY_RGB_WIDTH || (uint16_t)y >= DISPLAY_RGB_HEIGHT) return;
@@ -1341,7 +1381,10 @@ public:
   }
 
   void writeFillRectPreclipped(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t color) override {
+    if (native_owned_) return;
     if (!framebuffer_ || w <= 0 || h <= 0) return;
+    sync_.directDraw(framebuffer_);
+    if (!framebuffer_) return;
 
     if (_rotation == 2) {
       x = DISPLAY_RGB_WIDTH - x - w;
@@ -1375,7 +1418,132 @@ public:
   }
 
   void flush(bool force_flush = false) override {
-    if (framebuffer_ && force_flush) writeBack(framebuffer_, framebuffer_bytes_);
+    if (native_owned_) return;
+    if (framebuffer_ && force_flush) {
+      sync_.directDraw(framebuffer_);
+      if (!framebuffer_) return;
+      sync_.damage(0, 0, DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT);
+      sync_.present(panel_, framebuffer_);
+    }
+  }
+  void syncTile(int x, int y, int w, int h, bool last) {
+    if (native_owned_) return;
+    sync_.damage(x, y, w, h);
+    if (last) sync_.present(panel_, framebuffer_);
+  }
+  bool syncDrain() {
+    if (hybrid_.active()) return waitHybrid();
+    return triple_.active() ? waitNativeTriple() : sync_.acquire(framebuffer_);
+  }
+
+  // Transfer ownership only after the final GFX startup marker is repaired.
+  // In hybrid modes LVGL keeps a single independent SRAM tile; it never sees
+  // or writes a LCD framebuffer. The old double sync is boot-only here.
+  bool beginHybrid() {
+    if (!sync_.acquire(framebuffer_)) return false;
+    sync_.directDraw(framebuffer_);
+    uint16_t* front = sync_.frontBuffer();
+    if (!front || !framebuffer_ || front == framebuffer_ ||
+        (reinterpret_cast<uintptr_t>(front) % 64U) ||
+        (reinterpret_cast<uintptr_t>(framebuffer_) % 64U)) return false;
+    if (triple_requested_ && (!third_framebuffer_ ||
+        (reinterpret_cast<uintptr_t>(third_framebuffer_) % 64U))) return false;
+    hybrid_storage_ = static_cast<Hybrid::Storage*>(heap_caps_malloc(sizeof(Hybrid::Storage),
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!hybrid_storage_) return false;
+    if (triple_requested_) memcpy(third_framebuffer_, framebuffer_, framebuffer_bytes_);
+    if (!hybrid_.begin(hybrid_storage_, front, framebuffer_,
+        reinterpret_cast<uint16_t*>(third_framebuffer_))) return false;
+    native_owned_ = true;
+    Serial.printf("RGB HYBRID: damage map %u bytes in PSRAM, %u LCD buffers\n",
+        (unsigned)sizeof(Hybrid::Storage), triple_requested_ ? 3U : 2U);
+    return true;
+  }
+  bool hybridPending() const { return hybrid_.pending(); }
+  uint16_t* hybridBack() { return hybrid_.acquire(); }
+  bool hybridDamage(int x, int y, int w, int h) { return hybrid_.damage(x,y,w,h); }
+  bool hybridRepair(size_t& bytes) { return hybrid_.prepare(bytes); }
+  bool waitHybrid() {
+    if (!hybrid_.healthy()) return false;
+    for (;;) {
+      if (hybrid_.retire(ofe_rgb_completed())) return true;
+      if (!hybrid_.pending()) return false;
+      const TickType_t elapsed = xTaskGetTickCount() - hybrid_.tick();
+      const TickType_t limit = pdMS_TO_TICKS(150);
+      if (elapsed >= limit) return hybrid_.fail();
+      xSemaphoreTake(ofe_rgb_wake, limit - elapsed);
+    }
+  }
+  bool presentHybrid() {
+    const uint16_t* pixels = hybrid_.ready();
+    if (!pixels) return hybrid_.fail();
+    const esp_err_t error = esp_lcd_panel_draw_bitmap(panel_, 0, 0,
+        DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, pixels);
+    if (error != ESP_OK) return hybrid_.fail();
+    const uint32_t epoch = ofe_rgb_completed();
+    return hybrid_.submitted(epoch, xTaskGetTickCount());
+  }
+
+  bool waitNativeTriple() {
+    if (!triple_.active()) return false;
+    for (;;) {
+      if (triple_.retire(ofe_rgb_completed())) return true;
+      if (!triple_.pending()) return false;
+      const TickType_t elapsed = xTaskGetTickCount() - triple_.tick();
+      const TickType_t limit = pdMS_TO_TICKS(150);
+      if (elapsed >= limit) return triple_.fail();
+      // Same ISR/epoch as the proven double path. Semaphore is only a wake hint.
+      xSemaphoreTake(ofe_rgb_wake, limit - elapsed);
+    }
+  }
+
+  // Called after the final Arduino_GFX boot marker. LVGL buffer 1 must be
+  // the released (non-scanned) buffer, not necessarily IDF fb0.
+  bool nativeBuffers(uint8_t*& first, uint8_t*& second, uint8_t*& third) {
+    if (!sync_.acquire(framebuffer_)) return false;
+    sync_.directDraw(framebuffer_); // finish/repair the last boot marker
+    auto* front = sync_.frontBuffer();
+    if (!front || !framebuffer_ || front == framebuffer_ ||
+        (reinterpret_cast<uintptr_t>(front) % 64U) ||
+        (reinterpret_cast<uintptr_t>(framebuffer_) % 64U) ||
+        (framebuffer_bytes_ % 64U)) return false;
+    first = reinterpret_cast<uint8_t*>(framebuffer_);
+    second = reinterpret_cast<uint8_t*>(front);
+    third = nullptr;
+    if (triple_requested_) {
+      if (!third_framebuffer_ ||
+          reinterpret_cast<uintptr_t>(third_framebuffer_) % 64U ||
+          !triple_.begin(first, third_framebuffer_, second)) return false;
+      // Order: free A, free C, scanned B. LVGL rotates 1 -> 2 -> 3.
+      // Start both free buffers with the repaired boot image, while backlight is off.
+      memcpy(third_framebuffer_, first, framebuffer_bytes_);
+      third = second;
+      second = third_framebuffer_;
+    }
+    native_owned_ = true;
+    return true;
+  }
+  bool nativeBackIs(const uint8_t* pixels) const {
+    return native_owned_ && (triple_.active() ? triple_.canDraw(pixels) :
+      (framebuffer_ && pixels == reinterpret_cast<const uint8_t*>(framebuffer_)));
+  }
+  bool presentNative(const uint8_t* pixels) {
+    if (!nativeBackIs(pixels)) return false;
+    if (triple_.active()) {
+      // LVGL's flush-wait callback retires the previous submission before
+      // calling this flush. Never replace IDF cur_fb_index while queued.
+      if (!triple_.canSubmit(pixels)) return triple_.fail();
+      const esp_err_t error = esp_lcd_panel_draw_bitmap(panel_, 0, 0,
+          DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, pixels);
+      if (error != ESP_OK) return triple_.fail();
+      // Snapshot AFTER submit, as in OfeRgbFrameSync. A pre-submit IRQ cannot
+      // release the old front; an IRQ during submit may cost one extra scan.
+      const uint32_t epoch = ofe_rgb_completed();
+      return triple_.submitted(const_cast<uint8_t*>(pixels), epoch, xTaskGetTickCount());
+    }
+    // Do not sync the released buffer here: LVGL DIRECT owns area sync;
+    // FULL redraws the entire next buffer, including the background.
+    return sync_.present(panel_, framebuffer_, false);
   }
 
   void requestDmaResync() {
@@ -1388,7 +1556,11 @@ public:
     }
   }
 
-  uint16_t* getFramebuffer() const { return framebuffer_; }
+  uint16_t* getFramebuffer() {
+    if (native_owned_) return nullptr;
+    sync_.acquire(framebuffer_);
+    return framebuffer_;
+  }
 
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   esp_err_t requestDiagnosticClock(uint32_t hz) {
@@ -1421,7 +1593,10 @@ private:
   }
 
   void draw16bitRGBBitmapCopy(int16_t x, int16_t y, const uint16_t* bitmap, int16_t w, int16_t h) {
+    if (native_owned_) return;
     if (!framebuffer_ || !bitmap || w <= 0 || h <= 0) return;
+    sync_.directDraw(framebuffer_);
+    if (!framebuffer_) return;
 
     const int16_t src_stride = w;
     if ((x + w - 1) < 0 || (y + h - 1) < 0 || x > _max_x || y > _max_y) return;
@@ -1455,20 +1630,32 @@ private:
     }
 
     uint16_t* first = framebuffer_ + ((int32_t)y * DISPLAY_RGB_WIDTH) + x;
-    uint16_t* dst = first;
-    for (int16_t j = 0; j < h; ++j) {
-      memcpy(dst, src, (size_t)w * sizeof(uint16_t));
-      src += src_stride;
-      dst += DISPLAY_RGB_WIDTH;
+    if (x == 0 && w == DISPLAY_RGB_WIDTH && src_stride == DISPLAY_RGB_WIDTH) {
+      memcpy(first, src, (size_t)w * h * sizeof(uint16_t));
+    } else {
+      uint16_t* dst = first;
+      for (int16_t j = 0; j < h; ++j) {
+        memcpy(dst, src, (size_t)w * sizeof(uint16_t));
+        src += src_stride;
+        dst += DISPLAY_RGB_WIDTH;
+      }
     }
 
     const size_t span_pixels = (size_t)(h - 1) * DISPLAY_RGB_WIDTH + (size_t)w;
     writeBack(first, span_pixels * sizeof(uint16_t));
   }
 
+  OfeRgbFrameSync sync_;
   esp_lcd_panel_handle_t panel_ = nullptr;
   uint16_t* framebuffer_ = nullptr;
   size_t framebuffer_bytes_ = 0;
+  bool native_owned_ = false;
+  bool triple_requested_ = false;
+  uint8_t* third_framebuffer_ = nullptr;
+  OfeRgbTripleOwnership triple_;
+  using Hybrid = OfeRgbHybridFrames<DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT>;
+  Hybrid hybrid_;
+  Hybrid::Storage* hybrid_storage_ = nullptr; // allocated once; display lives until reboot
 };
 #if 0
 static Arduino_ESP32RGBPanel* rgbpanel = new Arduino_ESP32RGBPanel(
@@ -1483,7 +1670,49 @@ static Arduino_ESP32RGBPanel* rgbpanel = new Arduino_ESP32RGBPanel(
 static Arduino_RGB_Display* gfx_unused = new Arduino_RGB_Display(
   DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, rgbpanel, DISPLAY_ROTATION, true /* auto_flush */);
 #endif
-static OfeEspLcdRgbDisplay* gfx = new OfeEspLcdRgbDisplay(DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, DISPLAY_ROTATION);
+static OfeEspLcdRgbDisplay* gfx = nullptr;
+
+static constexpr char render_nvs_key[] = "render_profile";
+static constexpr char tile_nvs_key[] = "render_tile";
+static bool tile_store(uint8_t value) {
+  Preferences selection;
+  if (!selection.begin("display", false)) return false;
+  const bool ok = selection.putUChar(tile_nvs_key, value) == sizeof(uint8_t);
+  selection.end();
+  return ok;
+}
+static bool render_store(uint8_t value) {
+  Preferences selection;
+  if (!selection.begin("display", false)) return false;
+  const bool ok = selection.putUChar(render_nvs_key, value) == sizeof(uint8_t);
+  selection.end();
+  return ok;
+}
+static void render_load_at_boot() {
+  Preferences selection;
+  if (!selection.begin("display", false)) {
+    Serial.println("RENDER: NVS unavailable; using PARTIAL");
+    return;
+  }
+  const uint8_t stored = selection.getUChar(render_nvs_key, ofe_s3_render::defaultMode);
+  tile_requested = selection.getUChar(tile_nvs_key, ofe_s3_render::defaultTile);
+  if (!ofe_s3_render::validTile(tile_requested)) tile_requested = 0;
+  selection.end();
+  render_mode = ofe_s3_render::bootMode(stored);
+  if (!ofe_s3_render::valid(stored)) {
+    Serial.printf("RENDER: unconfirmed/invalid previous boot; fallback to %s\n", ofe_s3_render::name(render_mode));
+    if (!render_store(render_mode)) {
+      Serial.println("RENDER: could not clear NVS; using PARTIAL");
+      render_mode = 0;
+    }
+  }
+  if (render_guarded() && !render_store(ofe_s3_render::trial(render_mode))) {
+    Serial.println("RENDER: cannot arm boot guard; using PARTIAL");
+    render_mode = 0;
+  }
+}
+
+
 
 // NVS/flash operations can temporarily block the external-memory cache used by
 // the RGB bounce-buffer refill path. Request a clean DMA restart at the next
@@ -1514,6 +1743,62 @@ static uint8_t* lvgl_draw_buf = nullptr;
 static uint16_t* lvgl_transfer_scratch = nullptr;
 static uint32_t lvgl_transfer_scratch_pixels = 0;
 static bool lvgl_draw_buf_psram = false;
+static uint8_t* lvgl_native_second = nullptr;
+static uint8_t* lvgl_native_third = nullptr;
+static lv_draw_buf_t lvgl_native_third_desc = {};
+static uint64_t native_async_wait_us = 0;
+static uint32_t native_async_wait_max_us = 0, native_async_wait_calls = 0;
+static uint64_t native_rotation_us = 0, native_handoff_us = 0;
+static uint64_t hybrid_copy_us = 0, hybrid_repair_us = 0, hybrid_repair_bytes = 0;
+static uint32_t native_handoff_max_us = 0;
+static ofe_s3_diag::FrameDiagnostics native_frame_diag;
+static bool native_frame_measure = false;
+static uint32_t native_scan_epoch_start = 0;
+static bool native_presented = false;
+static bool native_boot_confirmed = false;
+static void backlight_off();
+static void native_render_fail(const char* reason) {
+  // Never acknowledge a failed handoff and allow LVGL to draw the scanned fb.
+  const uint8_t fallback = ofe_s3_render::fallback(render_mode);
+  Serial.printf("S3 RENDER STOP: %s; fallback to %s\n", reason, ofe_s3_render::name(fallback));
+  backlight_off();
+  // During the trial the persisted pending marker already enforces fallback.
+  // After boot persist the fallback before restarting; if NVS fails, stop drawing.
+  if (!native_boot_confirmed || render_store(fallback)) ESP.restart();
+  else Serial.println("RENDER: NVS fallback write failed; rendering stopped");
+  for (;;) vTaskDelay(pdMS_TO_TICKS(1000));
+}
+// GUI-task only. LVGL calls this before synchronizing DIRECT buffers or
+// submitting the next FULL frame. No framebuffer release from an arbitrary ISR.
+static void native_triple_wait_cb(lv_display_t*) {
+  const uint32_t started = micros();
+  if (!gfx || !gfx->waitNativeTriple()) native_render_fail("triple frame wait failed");
+  const uint32_t done = micros();
+  const uint32_t elapsed = done - started;
+  native_frame_diag.retire(done, native_frame_measure);
+  native_async_wait_us += elapsed;
+  ++native_async_wait_calls;
+  if (elapsed > native_async_wait_max_us) native_async_wait_max_us = elapsed;
+}
+static void hybrid_wait_cb() {
+  if (!gfx) native_render_fail("hybrid display unavailable");
+  if (!gfx->hybridPending()) return;
+  const uint32_t started = micros();
+  if (!gfx->waitHybrid()) native_render_fail("hybrid frame wait failed");
+  const uint32_t done = micros();
+  native_frame_diag.retire(done, native_frame_measure);
+  const uint32_t elapsed = done - started;
+  native_async_wait_us += elapsed;
+  ++native_async_wait_calls;
+  if (elapsed > native_async_wait_max_us) native_async_wait_max_us = elapsed;
+}
+static bool render_sync_drain() {
+  if (!gfx) return false;
+  if (render_hybrid()) { hybrid_wait_cb(); return gfx->syncDrain(); }
+  if (!render_triple()) return gfx->syncDrain();
+  native_triple_wait_cb(nullptr);
+  return true;
+}
 static uint32_t lvgl_buf_pixels = 0;
 static uint32_t lvgl_buf_bytes = 0;
 static bool system_psram_available = false;
@@ -1665,6 +1950,7 @@ static bool ui_needs_defer() {
 }
 
 static void ui_defer_flags(uint32_t flags) {
+  if (status_exchange.deferFlags(flags)) return;
   portENTER_CRITICAL(&ui_deferred_mux);
   ui_deferred_flags |= flags;
   portEXIT_CRITICAL(&ui_deferred_mux);
@@ -1691,14 +1977,14 @@ static void ui_defer_update_screen(uint8_t target, uint8_t progress, const char*
   ui_deferred_update_force = force;
   copy_deferred_text(ui_deferred_update_msg, sizeof(ui_deferred_update_msg), msg);
   copy_deferred_text(ui_deferred_update_name, sizeof(ui_deferred_update_name), target_name);
-  ui_deferred_flags |= UI_DEFER_UPDATE_SCREEN;
+  if (!status_exchange.deferFlags(UI_DEFER_UPDATE_SCREEN)) ui_deferred_flags |= UI_DEFER_UPDATE_SCREEN;
   portEXIT_CRITICAL(&ui_deferred_mux);
 }
 
 static void ui_defer_status_message(const char* msg) {
   portENTER_CRITICAL(&ui_deferred_mux);
   copy_deferred_text(ui_deferred_status_msg, sizeof(ui_deferred_status_msg), msg);
-  ui_deferred_flags |= UI_DEFER_STATUS_MSG;
+  if (!status_exchange.deferFlags(UI_DEFER_STATUS_MSG)) ui_deferred_flags |= UI_DEFER_STATUS_MSG;
   portEXIT_CRITICAL(&ui_deferred_mux);
 }
 
@@ -2161,13 +2447,13 @@ static bool get_touch_point(uint16_t& x, uint16_t& y) {
   const uint16_t raw_y = (uint16_t)point[3] << 8 | point[2];
   if (raw_x >= DISPLAY_RGB_WIDTH || raw_y >= DISPLAY_RGB_HEIGHT) return previous_point();
 
-#if DISPLAY_ROTATION == 2
-  x = DISPLAY_RGB_WIDTH - 1 - raw_x;
-  y = DISPLAY_RGB_HEIGHT - 1 - raw_y;
-#else
-  x = raw_x;
-  y = raw_y;
-#endif
+if (render_rotation() == 2) {
+    x = DISPLAY_RGB_WIDTH - 1 - raw_x;
+    y = DISPLAY_RGB_HEIGHT - 1 - raw_y;
+  } else {
+    x = raw_x;
+    y = raw_y;
+  }
   last_x = x;
   last_y = y;
   last_report_ms = millis();
@@ -2354,7 +2640,107 @@ static void lvgl_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px
   const uint32_t flush_start_us = micros();
   const int32_t w = lv_area_get_width(area);
   const int32_t h = lv_area_get_height(area);
-  if (!gfx || w <= 0 || h <= 0) {
+  if (render_hybrid()) {
+    const bool last = lv_display_flush_is_last(disp);
+    if (!gfx || !px_map || w <= 0 || h <= 0 || area->x1 < 0 || area->y1 < 0 ||
+        area->x2 >= DISPLAY_RGB_WIDTH || area->y2 >= DISPLAY_RGB_HEIGHT ||
+        (uint64_t)w*h > lvgl_buf_pixels) native_render_fail("invalid hybrid tile");
+    // Double: no free buffer until previous submit retires. Triple: copy
+    // tiles into the third buffer while scanout/pending handoff continues.
+    uint16_t* back = gfx->hybridBack();
+    if (!back) { hybrid_wait_cb(); back = gfx->hybridBack(); }
+    if (!back) native_render_fail("no writable hybrid framebuffer");
+    const uint16_t* pixels = reinterpret_cast<const uint16_t*>(px_map);
+    const uint32_t copy_started = micros();
+    int x = area->x1, y = area->y1;
+    if (render_rotation() == 2) {
+      x = DISPLAY_RGB_WIDTH - area->x2 - 1;
+      y = DISPLAY_RGB_HEIGHT - area->y2 - 1;
+      copy_rgb565_180_internal_direct(back, pixels, x, y, w, h, 0U);
+    } else if (!ofe_rgb::copy0Direct(back, DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT,
+                                    pixels, x, y, w, h, 0U)) {
+      native_render_fail("hybrid tile copy failed");
+    }
+    if (!gfx->hybridDamage(x, y, w, h)) native_render_fail("hybrid damage failed");
+    hybrid_copy_us += micros() - copy_started;
+    if (last) {
+      const uint32_t repair_started = micros();
+      size_t repaired = 0;
+      if (!gfx->hybridRepair(repaired)) native_render_fail("hybrid repair failed");
+      hybrid_repair_us += micros() - repair_started;
+      hybrid_repair_bytes += repaired;
+      // Repair source is the newest immutable image. Do not replace the
+      // queued IDF framebuffer until a newer completion epoch is observed.
+      hybrid_wait_cb();
+      const uint32_t submit_started = micros();
+      if (!gfx->presentHybrid()) native_render_fail("hybrid frame submit failed");
+      const uint32_t done = micros();
+      const uint32_t handoff = done - submit_started;
+      native_handoff_us += handoff;
+      if (handoff > native_handoff_max_us) native_handoff_max_us = handoff;
+      native_frame_diag.submit(done, true, native_frame_measure);
+      ++perf_frames; native_presented = true;
+    }
+    const uint32_t elapsed = micros() - flush_start_us;
+    ++perf_flush_calls;
+    perf_pixels += (uint64_t)w*h;
+    perf_flush_us += elapsed;
+    if (elapsed > perf_flush_max_us) perf_flush_max_us = elapsed;
+    // The SRAM tile was copied, so LVGL may immediately reuse it. LCD
+    // ownership is tracked separately, not by LVGL's flushing flag.
+    lv_display_flush_ready(disp);
+    return;
+  }
+  if (render_native()) {
+    const bool last = lv_display_flush_is_last(disp);
+    if (!gfx || !gfx->nativeBackIs(px_map) || w <= 0 || h <= 0 ||
+        area->x1 < 0 || area->y1 < 0 || area->x2 >= DISPLAY_RGB_WIDTH ||
+        area->y2 >= DISPLAY_RGB_HEIGHT) {
+      native_render_fail("invalid LVGL backbuffer/area");
+      return;
+    }
+    if (!render_direct()) {
+      if (!last || area->x1 != 0 || area->y1 != 0 || w != DISPLAY_RGB_WIDTH || h != DISPLAY_RGB_HEIGHT) {
+        native_render_fail("FULL did not provide a complete frame");
+        return;
+      }
+      if (render_rotation() == 2) {
+        // FULL redraws the released buffer next time. Unlike DIRECT, it is
+        // safe to reverse the completed image before presenting it.
+        rotate_rgb565_180_inplace(reinterpret_cast<uint16_t*>(px_map),
+            DISPLAY_RGB_WIDTH * DISPLAY_RGB_HEIGHT, 0U);
+      }
+    }
+    const uint32_t submit_start_us = micros();
+    native_rotation_us += submit_start_us - flush_start_us;
+    // DIRECT may flush several invalid areas; only submit the complete refresh.
+    // Double path blocks here. Triple path queues one immutable frame;
+    // LVGL's wait callback retires it before any second submit or DIRECT sync.
+    if (last && !gfx->presentNative(px_map)) {
+      native_render_fail("frame handoff failed");
+      return;
+    }
+    const uint32_t done_us = micros();
+    if (last) {
+      const uint32_t handoff_us = done_us - submit_start_us;
+      native_handoff_us += handoff_us;
+      if (handoff_us > native_handoff_max_us) native_handoff_max_us = handoff_us;
+    }
+    const uint32_t elapsed_us = done_us - flush_start_us;
+    ++perf_flush_calls;
+    perf_pixels += (uint64_t)w * h;
+    perf_flush_us += elapsed_us;
+    if (elapsed_us > perf_flush_max_us) perf_flush_max_us = elapsed_us;
+    if (last) {
+      native_frame_diag.submit(done_us, render_triple(), native_frame_measure);
+      ++perf_frames; native_presented = true;
+    }
+    // For a queued triple frame LVGL must keep flushing=true until wait_cb.
+    // Non-final DIRECT rectangles are never submitted and can finish immediately.
+    if (!last || !render_triple()) lv_display_flush_ready(disp);
+    return;
+  }
+  if (!gfx || !gfx->getFramebuffer() || w <= 0 || h <= 0) {
     lv_display_flush_ready(disp);
     return;
   }
@@ -2380,6 +2766,8 @@ static void lvgl_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px
     copy_rgb565_180_internal_direct(fb, pixels, dst_x, dst_y, w, h, xor_mask);
   }
 
+  gfx->syncTile(DISPLAY_RGB_WIDTH - area->x2 - 1,
+                DISPLAY_RGB_HEIGHT - area->y2 - 1, w, h, lv_display_flush_is_last(disp));
   const uint32_t flush_elapsed_us = micros() - flush_start_us;
   perf_flush_calls++;
   perf_pixels += (uint64_t)w * (uint64_t)h;
@@ -3323,6 +3711,7 @@ static void bus_update_touch() {
 }
 
 static void bus_update_clear_state() {
+  status_exchange.requestDismissUpdate();
   bus_update_remove_synthetic_module_row();
   status.update_active = false;
   status.update_target = 0;
@@ -3680,6 +4069,7 @@ static bool lv_update_master_link_ui(bool force = false) {
   const uint8_t old_state = ui_header_link_draw_state;
   if (state == 2) master_session_reset_pending = true;
   if (state == 1 && master_session_reset_pending) {
+    status_exchange.requestSessionReset();
     reset_expected_modules();
     master_uptime_valid = false;
     master_session_reset_pending = false;
@@ -6138,7 +6528,56 @@ static void render_diagnostics_report(uint32_t now) {
 #endif
 }
 
+struct S3BenchmarkDetail {
+  bool valid = false;
+  uint8_t mode = 0;
+  uint32_t elapsed_ms = 0, frames = 0, flush_calls = 0, scan_callbacks = 0, gap = 0, tile_lines = 0;
+  uint64_t handler_us = 0, flush_us = 0, pre_us = 0, handoff_us = 0, wait_us = 0;
+  uint64_t tile_copy_us = 0, repair_us = 0, repair_bytes = 0;
+  uint32_t handoff_max = 0, wait_max = 0, waits = 0;
+  ofe_s3_diag::Intervals submitted{}, confirmed{};
+};
+static S3BenchmarkDetail s3_last_benchmark;
+static void s3_print_benchmark_detail() {
+  const auto& b = s3_last_benchmark;
+  if (!b.valid) { debug_println("S3 BENCH: no completed benchmark"); return; }
+  const double scale = 1000.0 * b.frames;
+  debug_printf("S3 BENCH DETAIL: mode=%u frames=%u time=%u ms fps=%.2f MCU_gap=%u ms tile=B%u\n",
+    (unsigned)b.mode, (unsigned)b.frames, (unsigned)b.elapsed_ms, 1000.0*b.frames/b.elapsed_ms, (unsigned)b.gap, (unsigned)b.tile_lines);
+  debug_printf("S3 BENCH TIME ms/frame: handler=%.2f flush=%.2f handler-minus-flush=%.2f flush_calls=%.2f\n",
+    b.handler_us/scale, b.flush_us/scale,
+    (double(b.handler_us)-double(b.flush_us))/scale, double(b.flush_calls)/b.frames);
+  debug_printf("S3 BENCH FRAMES: mode=%u LVGL=%u scan_callbacks=%u callback_hz=%.2f\n",
+    (unsigned)b.mode, (unsigned)b.frames, (unsigned)b.scan_callbacks, 1000.0*b.scan_callbacks/b.elapsed_ms);
+  if (!ofe_s3_render::guarded(b.mode)) {
+    debug_println("S3 BENCH HANDOFFS: independent native handoff counts unavailable in PARTIAL"); return;
+  }
+  if (ofe_s3_render::hybrid(b.mode)) {
+    debug_printf("S3 HYBRID BENCH ms/frame: copy+damage=%.2f repair=%.2f submit+metadata=%.2f deferred_wait=%.2f wait_max=%.2f waits=%u repaired=%.0f B/frame\n",
+        b.tile_copy_us/scale,b.repair_us/scale,b.handoff_us/scale,b.wait_us/scale,b.wait_max/1000.0,
+        (unsigned)b.waits,double(b.repair_bytes)/b.frames);
+  } else {
+    debug_printf("S3 NATIVE BENCH: pre-submit incl. rotation=%.2f ms/frame handoff=%.2f ms/frame max=%.2f ms\n",
+      b.pre_us/scale, b.handoff_us/scale, b.handoff_max/1000.0);
+    if (ofe_s3_render::triple(b.mode))
+      debug_printf("S3 TRIPLE BENCH: submit=%.2f ms/frame deferred_wait=%.2f ms/frame wait_max=%.2f ms waits=%u (includes final drain)\n",
+        b.handoff_us/scale,b.wait_us/scale,b.wait_max/1000.0,(unsigned)b.waits);
+  }
+  debug_printf("S3 BENCH HANDOFFS: submitted=%u confirmed=%u confirmed_hz=%.2f outstanding=%u\n",
+    (unsigned)b.submitted.count,(unsigned)b.confirmed.count,1000.0*b.confirmed.count/b.elapsed_ms,
+    (unsigned)(b.submitted.count-b.confirmed.count));
+  debug_printf("S3 BENCH PACING submit ms: avg=%.2f min=%.2f max=%.2f >25ms=%u >35ms=%u\n",
+    b.submitted.avgMs(), b.submitted.min_us/1000.0,b.submitted.max_us/1000.0,(unsigned)b.submitted.over25ms,(unsigned)b.submitted.over35ms);
+  debug_printf("S3 BENCH PACING confirmed-observed ms: avg=%.2f min=%.2f max=%.2f >25ms=%u >35ms=%u\n",
+    b.confirmed.avgMs(),b.confirmed.min_us/1000.0,b.confirmed.max_us/1000.0,(unsigned)b.confirmed.over25ms,(unsigned)b.confirmed.over35ms);
+}
 static void display_benchmark_reset_counters(uint32_t now) {
+  native_frame_diag.resetWindow();
+  native_frame_measure = display_benchmark.active;
+  native_scan_epoch_start = ofe_rgb_completed();
+  native_rotation_us = native_handoff_us = native_async_wait_us = 0;
+  hybrid_copy_us = hybrid_repair_us = hybrid_repair_bytes = 0;
+  native_handoff_max_us = native_async_wait_max_us = native_async_wait_calls = 0;
   perf_window_ms = now;
   perf_frames = 0;
   perf_flush_calls = 0;
@@ -6152,6 +6591,15 @@ static void display_benchmark_reset_counters(uint32_t now) {
 
 static void display_benchmark_finish(uint32_t now) {
   if (!display_benchmark.active) return;
+  if (!render_sync_drain()) {
+    display_benchmark.active = false;
+    native_frame_measure = false;
+    Serial.println("DISPLAY BENCHMARK INVALID: RGB handoff failed");
+    return;
+  }
+  now = millis();
+  const uint32_t scan_callbacks = ofe_rgb_completed() - native_scan_epoch_start;
+  native_frame_measure = false;
   display_benchmark.active = false;
   const uint32_t elapsed_ms = now - display_benchmark.started_ms;
   const float seconds = elapsed_ms ? elapsed_ms / 1000.0f : 1.0f;
@@ -6176,18 +6624,41 @@ static void display_benchmark_finish(uint32_t now) {
     String(display_benchmark.master_gap_max_ms) + " ms";
   lv_set_text(ui_benchmark_status, tr("Benchmark complete", "Benchmark abgeschlossen"));
   lv_set_text(ui_benchmark_result, result);
-  Serial.printf("DISPLAY BENCHMARK: %.1f LVGL fps, %.1f Hz scan, %.1f tiles/frame, buffer %u lines, %.2f MPix/s, "
+  debug_printf("DISPLAY BENCHMARK: %.1f LVGL fps, %.1f Hz scan, %.1f tiles/frame, buffer %u lines, %.2f MPix/s, "
                 "handler %.1f/%.1f ms, copy %.1f/%.1f ms, CPU %u%%, MCU gap %u ms\n",
     lvgl_fps, scan_hz, tiles_per_frame, (unsigned)benchmark_buf_lines, mpix_s,
     handler_avg_ms, perf_handler_max_us / 1000.0f,
     flush_avg_ms, perf_flush_max_us / 1000.0f, (unsigned)display_benchmark.cpu_peak,
     (unsigned)display_benchmark.master_gap_max_ms);
+  s3_last_benchmark.valid = perf_frames != 0 && elapsed_ms != 0;
+  s3_last_benchmark.mode = render_mode;
+  s3_last_benchmark.tile_lines = benchmark_buf_lines;
+  s3_last_benchmark.tile_copy_us = hybrid_copy_us;
+  s3_last_benchmark.repair_us = hybrid_repair_us;
+  s3_last_benchmark.repair_bytes = hybrid_repair_bytes;
+  s3_last_benchmark.elapsed_ms = elapsed_ms;
+  s3_last_benchmark.frames = perf_frames;
+  s3_last_benchmark.flush_calls = perf_flush_calls;
+  s3_last_benchmark.scan_callbacks = scan_callbacks;
+  s3_last_benchmark.gap = display_benchmark.master_gap_max_ms;
+  s3_last_benchmark.handler_us = perf_handler_us;
+  s3_last_benchmark.flush_us = perf_flush_us;
+  s3_last_benchmark.pre_us = native_rotation_us;
+  s3_last_benchmark.handoff_us = native_handoff_us;
+  s3_last_benchmark.handoff_max = native_handoff_max_us;
+  s3_last_benchmark.wait_us = native_async_wait_us;
+  s3_last_benchmark.wait_max = native_async_wait_max_us;
+  s3_last_benchmark.waits = native_async_wait_calls;
+  s3_last_benchmark.submitted = native_frame_diag.submitted;
+  s3_last_benchmark.confirmed = native_frame_diag.confirmed;
+  s3_print_benchmark_detail();
   render_diagnostics_report(now);
   display_benchmark_reset_counters(now);
 }
 
 static void display_benchmark_start_event(lv_event_t*) {
   if (!status.developer_mode || !ui_benchmark_list) return;
+  if (!render_sync_drain()) return;
   render_diagnostics_cancel();
   const uint32_t now = millis();
   display_benchmark = DisplayBenchmarkState();
@@ -8139,8 +8610,20 @@ static void reserve_lvgl_draw_buffer_early(uint32_t screen_w) {
   (void)screen_w;
   return;
 #else
-  if (lvgl_draw_buf || !screen_w) return;
-
+  if (render_native() || lvgl_draw_buf || !screen_w) return;
+  if (tile_requested) {
+    const uint32_t pixels = screen_w * tile_requested;
+    const uint32_t bytes = pixels * sizeof(uint16_t);
+    lvgl_draw_buf = ofe_display_memory::allocateDraw(bytes, display_wifi.drawBufferReserve());
+    if (lvgl_draw_buf) {
+      lvgl_buf_pixels = pixels; lvgl_buf_bytes = bytes; lvgl_draw_buf_psram = false;
+      Serial.printf("TILE: requested B%u allocated in SRAM (%u bytes)\n", (unsigned)tile_requested, (unsigned)bytes);
+      return;
+    }
+    Serial.printf("TILE: requested B%u unavailable%s\n", (unsigned)tile_requested,
+        render_hybrid() ? "; hybrid trial will fall back" : "; using original automatic allocation");
+    if (render_hybrid()) return;
+  }
   const uint16_t lines_try[] = {
     LVGL_DRAW_BUFFER_LINES_FAST, 44, 40, 36, 32, 28, 24, 20, 16, 12, 8
   };
@@ -8165,7 +8648,7 @@ static void reserve_lvgl_draw_buffer_early(uint32_t screen_w) {
 
 static void prepare_large_lvgl_tiles(uint32_t screen_w) {
 #if DISPLAY_LVGL_LARGE_TILES && !DISPLAY_LVGL_FULL_REFRESH && DISPLAY_ROTATION == 2
-  if (!screen_w || !lvgl_draw_buf || lvgl_draw_buf_psram || lvgl_transfer_scratch) return;
+  if (render_native() || render_hybrid() || tile_requested || !screen_w || !lvgl_draw_buf || lvgl_draw_buf_psram || lvgl_transfer_scratch) return;
   constexpr uint32_t render_lines = 96;
   const uint32_t render_pixels = screen_w * render_lines;
   const uint32_t render_bytes = render_pixels * sizeof(uint16_t);
@@ -8204,9 +8687,9 @@ static void lvgl_init_ui() {
 #else
   Serial.println("LVGL font cache: OFF (original font path)");
 #endif
-  // Addressed Home cards and 32-entity detail controls coexist with all screens.
-  // Use 384 KiB total; the extra 192 KiB resides only in PSRAM.
-  // TLSF limits each added pool to LV_MEM_SIZE with our no-expansion config.
+  // Legacy A/B build only. In the default build LVGL already owns a single
+  // 512 KiB PSRAM region from lv_init(); do not allocate eleven more pools.
+#if OFE_S3_WIDGET_POOL_KIB == 32
   static void* widget_pools[11] = {};
   constexpr size_t pool_bytes = LV_MEM_SIZE;
   for (size_t i = 0; i < 11; ++i) {
@@ -8225,9 +8708,21 @@ static void lvgl_init_ui() {
   }
   Serial.printf("LVGL widget pools: %u bytes %s + 11 x %u bytes PSRAM\n", (unsigned)LV_MEM_SIZE,
                 OFE_RGB_WIDGET_POOL_PSRAM ? "PSRAM" : "internal", (unsigned)pool_bytes);
+#else
+  Serial.printf("LVGL widget pool: 1 x %u bytes PSRAM (contiguous TLSF region)\n", (unsigned)LV_MEM_SIZE);
+#endif
   lv_tick_set_cb(lvgl_millis_cb);
   const uint32_t screen_w = gfx->width();
   const uint32_t screen_h = gfx->height();
+  if (render_native()) {
+    lvgl_buf_pixels = screen_w * screen_h;
+    lvgl_buf_bytes = lvgl_buf_pixels * sizeof(uint16_t);
+    if (!gfx->nativeBuffers(lvgl_draw_buf, lvgl_native_second, lvgl_native_third))
+      native_render_fail("LCD framebuffer unavailable or not 64B aligned");
+    lvgl_draw_buf_psram = true;
+  } else {
+  if (render_hybrid() && tile_requested && !lvgl_draw_buf)
+    native_render_fail("requested SRAM tile unavailable");
   const uint16_t draw_buf_lines_try[] = {
 #if DISPLAY_LVGL_FULL_REFRESH
     (uint16_t)screen_h
@@ -8278,6 +8773,9 @@ static void lvgl_init_ui() {
   }
 
   prepare_large_lvgl_tiles(screen_w);
+  if (render_hybrid() && (lvgl_draw_buf_psram || !gfx->beginHybrid()))
+    native_render_fail("hybrid SRAM tile/PSRAM ownership setup failed");
+  } // PARTIAL allocations
 
   const uint32_t selected_lines = screen_w ? (lvgl_buf_pixels / screen_w) : 0;
   Serial.printf("LVGL draw buffer: %u lines, %u pixels / %u bytes in %s, 64B aligned\n",
@@ -8285,7 +8783,12 @@ static void lvgl_init_ui() {
                 (unsigned)lvgl_buf_pixels,
                 (unsigned)lvgl_buf_bytes,
                 lvgl_draw_buf_psram ? "PSRAM" : "internal RAM");
-  if (lvgl_transfer_scratch) {
+  if (render_native()) {
+    Serial.println("LVGL native LCD buffers: no independent SRAM tile");
+  } else if (render_hybrid()) {
+    Serial.printf("LVGL hybrid: %s, rotation=%u deg, B%u SRAM tile\n",
+        ofe_s3_render::name(render_mode), (unsigned)render_rotation()*90U, (unsigned)selected_lines);
+  } else if (lvgl_transfer_scratch) {
     Serial.printf("LVGL 180deg rotation: STAGED via %u internal bytes; RGB buffers unchanged\n",
                   (unsigned)(lvgl_transfer_scratch_pixels * sizeof(uint16_t)));
   } else {
@@ -8293,9 +8796,36 @@ static void lvgl_init_ui() {
   }
 
   lvgl_disp = lv_display_create(screen_w, screen_h);
+  if (!lvgl_disp) {
+    if (render_guarded()) native_render_fail("LVGL display creation failed");
+    return;
+  }
   lv_display_set_color_format(lvgl_disp, LV_COLOR_FORMAT_RGB565);
   lv_display_set_flush_cb(lvgl_disp, lvgl_flush_cb);
-  lv_display_set_buffers(lvgl_disp, lvgl_draw_buf, NULL, lvgl_buf_bytes, DISPLAY_LVGL_FULL_REFRESH ? LV_DISPLAY_RENDER_MODE_FULL : LV_DISPLAY_RENDER_MODE_PARTIAL);
+  if (render_native()) {
+    lv_display_set_buffers(lvgl_disp, lvgl_draw_buf, lvgl_native_second, lvgl_buf_bytes,
+        render_direct() ? LV_DISPLAY_RENDER_MODE_DIRECT : LV_DISPLAY_RENDER_MODE_FULL);
+    if (render_triple()) {
+      if (!lvgl_native_third || lv_draw_buf_init(&lvgl_native_third_desc, screen_w, screen_h,
+          LV_COLOR_FORMAT_RGB565, DISPLAY_RGB_WIDTH * sizeof(uint16_t),
+          lvgl_native_third, lvgl_buf_bytes) != LV_RESULT_OK ||
+          lvgl_native_third_desc.data != lvgl_native_third) {
+        native_render_fail("third LVGL draw buffer setup failed");
+      }
+      lv_display_set_3rd_draw_buffer(lvgl_disp, &lvgl_native_third_desc);
+      lv_display_set_flush_wait_cb(lvgl_disp, native_triple_wait_cb);
+    }
+    // Check ownership before LVGL can sync or draw, as well as at flush time.
+    lv_display_add_event_cb(lvgl_disp, [](lv_event_t*) {
+      const lv_draw_buf_t* active = lv_display_get_buf_active(lvgl_disp);
+      if (!active || active->header.stride != DISPLAY_RGB_WIDTH * sizeof(uint16_t) ||
+          !gfx->nativeBackIs(active->data)) native_render_fail("unsafe active LVGL buffer");
+    }, LV_EVENT_REFR_START, nullptr);
+    Serial.printf("S3 render profile %d: native %s %s, rotation %d, no SRAM tile\n",
+        render_mode, render_triple() ? "triple" : "double", render_direct() ? "DIRECT" : "FULL", render_rotation());
+  } else {
+    lv_display_set_buffers(lvgl_disp, lvgl_draw_buf, NULL, lvgl_buf_bytes, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  }
 
   // IMPORTANT: lv_timer_handler() can run every 5 ms while LVGL still keeps its
   // own display refresh timer at the library default (typically much slower).
@@ -9090,7 +9620,7 @@ static void parse_display_extension(const Frame& req) {
       if (suffix_copy) memcpy(m.fw_suffix, req.payload + p, suffix_copy);
       m.fw_suffix[suffix_copy] = 0;
       p += suffix_len;
-      if (p + 8 > req.len) break;
+      if (p + 9 > req.len) break;
       m.caps = get_u32_le(req.payload + p); p += 4;
       m.uptime_s = get_u32_le(req.payload + p); p += 4;
       const uint8_t wire_name_len = req.payload[p++];
@@ -10104,11 +10634,31 @@ static void handle_display_alarms(const Frame& req) {
   else lv_update_app_values();
 }
 
+static bool valid_display_module_list(const Frame& req) {
+  if (req.len < 4 || req.len > MAX_PAYLOAD || req.payload[0] != 1) return false;
+  if (uint16_t(req.payload[2]) + req.payload[3] > req.payload[1]) return false;
+  uint16_t p = 4;
+  for (uint16_t i = 0; i < req.payload[3]; ++i) {
+    if (p + 7 > req.len) return false;
+    const uint8_t suffix_len = req.payload[p + 6];
+    p += 7;
+    if (p + suffix_len + 9 > req.len) return false;
+    p += suffix_len;
+    const uint8_t name_len = req.payload[p + 8];
+    p += 9;
+    if (p + name_len > req.len) return false;
+    p += name_len;
+  }
+  return p == req.len;
+}
+
 static void handle_display_module_list(const Frame& req) {
   if (req.len < 4 || req.payload[0] != 1) {
     send_status_response(req, req.len < 4 ? STATUS_BAD_LEN : STATUS_BAD_VALUE);
     return;
   }
+  // Reject the whole page before publishing any entry or changing list cursors.
+  if (!valid_display_module_list(req)) { send_status_response(req, STATUS_BAD_LEN); return; }
   uint16_t p = 1;
   const uint8_t old_total = module_total;
   const uint8_t raw_total = req.payload[p++];
@@ -10149,7 +10699,7 @@ static void handle_display_module_list(const Frame& req) {
     if (suffix_copy) memcpy(m.fw_suffix, req.payload + p, suffix_copy);
     m.fw_suffix[suffix_copy] = 0;
     p += suffix_len;
-    if (p + 8 > req.len) break;
+    if (p + 9 > req.len) break;
     m.caps = get_u32_le(req.payload + p); p += 4;
     m.uptime_s = get_u32_le(req.payload + p); p += 4;
     const uint8_t wire_name_len = req.payload[p++];
@@ -10832,6 +11382,7 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 static void handle_frame(const Frame& req) {
+  DisplayStatusExchange::TransportGuard status_guard(status_exchange);
   OfeDisplayDetailExchange<DisplayModuleDetail>::TransportGuard detail_guard(detail_exchange,
     req.cmd == CMD_DISPLAY_STATUS || req.cmd == CMD_DISPLAY_UPDATE ||
     req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE);
@@ -11026,6 +11577,9 @@ static void serial_cli_print_help() {
   debug_println("  heap     - internal RAM and PSRAM");
   debug_println("  tasks    - FreeRTOS stack reserves");
   debug_println("  perf     - current LVGL/RGB counters");
+  debug_println("  perf detail|sync|frames - last completed benchmark (RAM only)");
+  debug_println("  render [0|1|2|3|4|5|6|7|8|reset] - select renderer, reboot");
+  debug_println("  tile [10|16|20|24|32|40|reset] - select SRAM tile for PARTIAL, reboot");
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   debug_println("  wifidiag - actual driver power-save state (read only)");
   debug_println("  rgbprobe - query nonpersistent RGB/WiFi OTA probe");
@@ -11043,6 +11597,7 @@ static void serial_cli_print_heap() {
     (unsigned)ESP.getFreeHeap());
   debug_printf("PSRAM free=%u B / total=%u B\n",
     (unsigned)ESP.getFreePsram(), (unsigned)ESP.getPsramSize());
+  debug_printf("LVGL POOL configured=%u x %u KiB (PSRAM)\n", OFE_S3_WIDGET_POOL_KIB == 32 ? 12U : 1U, (unsigned)OFE_S3_WIDGET_POOL_KIB);
   if (lvgl_ready) {
     lv_mem_monitor_t memory;
     lv_mem_monitor(&memory);
@@ -11076,6 +11631,7 @@ static void serial_cli_print_status() {
     (unsigned)cpu_load_pct,
     (unsigned)loop_max_ms,
     (unsigned)buf_lines);
+  debug_printf("RENDER active=%u (%s)\n", (unsigned)render_mode, ofe_s3_render::name(render_mode));
   serial_cli_print_heap();
 }
 
@@ -11108,6 +11664,83 @@ static void serial_cli_print_wifi_driver() {
 }
 #endif
 
+static void serial_cli_print_render() {
+  debug_printf("RENDER active=%u (%s), rotation=%u deg, LVGL=%s, tile=%s\n",
+      (unsigned)render_mode, ofe_s3_render::name(render_mode),
+      (unsigned)render_rotation() * 90U, lvgl_ready ? "ready" : "not ready",
+      render_native() ? "none (LCD PSRAM buffers)" : (render_hybrid() ? "HYBRID SRAM" : "PARTIAL"));
+  debug_printf("TILE requested=%u (0=auto), actual=%u lines, memory=%s\n",
+      (unsigned)tile_requested, (unsigned)(lvgl_buf_pixels / DISPLAY_RGB_WIDTH),
+      render_native() ? "LCD buffers" : (!lvgl_draw_buf ? "not ready" : (lvgl_draw_buf_psram ? "PSRAM" : "SRAM")));
+}
+
+static void serial_cli_render(const char* arg) {
+  while (*arg == ' ' || *arg == '\t') ++arg;
+  if (!*arg) {
+    serial_cli_print_render();
+    debug_println("  0 PARTIAL 180deg (reference)");
+    debug_println("  1 DOUBLE_FULL 180deg");
+    debug_println("  2 DOUBLE_DIRECT 0deg (turn panel 180deg)");
+    debug_println("  3 DOUBLE_FULL 0deg (turn panel 180deg)");
+    debug_println("  4 TRIPLE_DIRECT 0deg (experimental)");
+    debug_println("  5 TRIPLE_FULL 0deg (experimental async)");
+    debug_println("  6 DOUBLE_PARTIAL 0deg (hybrid SRAM tile)");
+    debug_println("  7 TRIPLE_PARTIAL 0deg (hybrid SRAM tile)");
+    debug_println("  8 TRIPLE_PARTIAL 180deg (hybrid SRAM tile)");
+    debug_println("  render reset = 0; selection survives reboot");
+    return;
+  }
+  uint8_t requested = 0;
+  if (!ofe_s3_render::parse(arg, requested)) {
+    debug_println("Usage: render [0|1|2|3|4|5|6|7|8|reset]");
+    return;
+  }
+  if (fw_update_active || fw_update_reboot_ms.load() || status.update_active || display_benchmark.active) {
+    debug_println("RENDER: update or benchmark active; retry when finished");
+    return;
+  }
+  // GUI diagnostic mutex is held by the caller. Drain queued PARTIAL frames
+  // and any queued triple native frame. Hide the panel during NVS/flash writes.
+  if (gfx && lvgl_ready && !render_sync_drain()) {
+    debug_println("RENDER: could not drain RGB handoff");
+    return;
+  }
+  backlight_off();
+  if (!render_store(requested)) {
+    debug_println("RENDER: NVS write failed; unchanged, no restart");
+    if (gfx) gfx->requestDmaResync();
+    delay(60);
+    apply_backlight();
+    return;
+  }
+  debug_printf("RENDER saved=%u (%s); restarting\n", (unsigned)requested, ofe_s3_render::name(requested));
+  delay(100);
+  ESP.restart();
+}
+
+static void serial_cli_tile(const char* arg) {
+  while (*arg == ' ' || *arg == '\t') ++arg;
+  if (!*arg) { serial_cli_print_render(); return; }
+  uint8_t requested = 0;
+  if (!ofe_s3_render::parseTile(arg, requested)) {
+    debug_println("Usage: tile [10|16|20|24|32|40|reset]"); return;
+  }
+  if (fw_update_active || fw_update_reboot_ms.load() || status.update_active || display_benchmark.active) {
+    debug_println("TILE: update or benchmark active; retry when finished"); return;
+  }
+  if (gfx && lvgl_ready && !render_sync_drain()) {
+    debug_println("TILE: could not drain RGB handoff"); return;
+  }
+  backlight_off();
+  if (!tile_store(requested)) {
+    debug_println("TILE: NVS write failed; unchanged, no restart");
+    if (gfx) gfx->requestDmaResync();
+    delay(60); apply_backlight(); return;
+  }
+  debug_printf("TILE saved=%u (0=auto); restarting; applies to PARTIAL modes\n", (unsigned)requested);
+  delay(100); ESP.restart();
+}
+
 static void serial_cli_execute(char* command) {
   if (!command) return;
   while (*command == ' ' || *command == '\t') ++command;
@@ -11118,7 +11751,10 @@ static void serial_cli_execute(char* command) {
   }
   if (!*command) return;
 
-  const bool ui_diagnostic = !strcmp(command, "status") || !strcmp(command, "heap") ||
+  const bool render_command = !strcmp(command, "render") || !strncmp(command, "render ", 7) || !strncmp(command, "render\t", 7);
+  const bool tile_command = !strcmp(command, "tile") || !strncmp(command, "tile ", 5) || !strncmp(command, "tile\t", 5);
+  const bool bench_command = !strcmp(command, "perf detail") || !strcmp(command, "perf sync") || !strcmp(command, "perf frames");
+  const bool ui_diagnostic = render_command || tile_command || bench_command || !strcmp(command, "status") || !strcmp(command, "heap") ||
     !strcmp(command, "perf") || !strcmp(command, "qspibench") || !strcmp(command, "qspi");
   OfeDisplayGuiTask::DiagnosticLock ui_lock(display_gui, ui_diagnostic);
   if (!ui_lock) { debug_println("GUI busy; retry diagnostic command"); return; }
@@ -11127,7 +11763,11 @@ static void serial_cli_execute(char* command) {
   else if (!strcmp(command, "status")) serial_cli_print_status();
   else if (!strcmp(command, "heap")) serial_cli_print_heap();
   else if (!strcmp(command, "tasks") || !strcmp(command, "stack")) serial_cli_print_tasks();
-  else if (!strcmp(command, "perf")) serial_cli_print_perf();
+  else if (!strcmp(command, "perf")) { serial_cli_print_render(); serial_cli_print_perf(); }
+  else if (bench_command) s3_print_benchmark_detail();
+  else if (render_command) serial_cli_render(command + 6);
+  else if (tile_command) serial_cli_tile(command + 4);
+
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
   else if (!strcmp(command, "wifidiag")) serial_cli_print_wifi_driver();
   else if (!strcmp(command, "rgbprobe") || !strncmp(command, "rgbprobe ", 9)) {
@@ -11194,6 +11834,8 @@ static void serial_cli_tick() {
 }
 
 static void process_display_ui_once() {
+  if (!status_exchange.tryPull()) return;
+  ui_defer_flags(status_exchange.takeFlags());
   detail_exchange.requestIfChanged(display_view_mode == DISPLAY_VIEW_MODULE_DETAIL ? display_view_arg : 0);
   if (detail_exchange.tryPull()) ui_defer_flags(UI_DEFER_MODULE_DETAIL | UI_DEFER_APP_VALUES);
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
@@ -11279,10 +11921,14 @@ void setup() {
   debug_println("[CLI] ready. Type 'help' for commands.");
   serial_cli_prompt();
   backlight_off();
+  render_load_at_boot();
+  static OfeEspLcdRgbDisplay display_gfx(DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, render_rotation(), render_triple());
+  gfx = &display_gfx;
+  debug_printf("RENDER active=%u (%s)\n", (unsigned)render_mode, ofe_s3_render::name(render_mode));
 
   Serial.printf("Display mode: RGB 800x480 SYNCFIX-v20 JC8048W550 BOUNCE8 PROFILER-LIGHT LIVE-HOME-MODULES, %u-line internal bounce, %s LVGL flush, PCLK %u Hz, H/V idle-low=1, lv_color_t %u B\n",
                 (unsigned)DISPLAY_RGB_BOUNCE_BUFFER_LINES,
-                DISPLAY_LVGL_FULL_REFRESH ? "full" : "partial",
+                render_native() ? (render_direct() ? "native DIRECT" : "native FULL") : (render_hybrid() ? "hybrid PARTIAL" : "partial"),
                 (unsigned)DISPLAY_RGB_PCLK_HZ,
                 (unsigned)sizeof(lv_color_t));
 
@@ -11290,10 +11936,12 @@ void setup() {
   // application caches. This guarantees that application state cannot starve
   // the RGB driver of contiguous internal SRAM.
   const bool display_ok = gfx->begin();
+  if (!display_ok && render_guarded()) native_render_fail("RGB begin failed");
   display_wifi.prepareRadio();
 
   display_caches_ready = init_psram_caches();
   if (!display_caches_ready) {
+    if (render_guarded()) native_render_fail("display cache allocation failed");
     debug_println("BOOT ERROR: required display cache allocation failed; UI/bus disabled");
     if (display_ok) {
       gfx->fillScreen(RGB565(120, 0, 0));
@@ -11343,7 +11991,7 @@ void setup() {
     Serial.println("RGB display begin failed");
     gfx->fillScreen(RGB565(120, 0, 0));
   }
-  backlight_on();
+  if (!render_guarded()) backlight_on();
 
   touch_reset_f1atb_sequence();
 #if DISPLAY_PANEL_STATIC_TEST
@@ -11393,6 +12041,17 @@ void setup() {
     lv_create_status_screen();
     lv_create_screensaver_screen();
   }
+  if (render_guarded()) {
+    if (!lvgl_ready || !native_presented) native_render_fail("LVGL startup/first frame failed");
+    if ((render_triple() || render_hybrid()) && !render_sync_drain()) native_render_fail("first async frame handoff failed");
+    // Confirm only after the first safe frame and all application screens exist.
+    if (!render_store(render_mode)) native_render_fail("cannot confirm native boot");
+    native_boot_confirmed = true;
+    // A boot-only flash write may stall the bounce refill; resync while dark.
+    gfx->requestDmaResync();
+    delay(60); // more than two 39 Hz scan periods
+    debug_println(render_hybrid() ? "RENDER: hybrid boot confirmed" : "RENDER: native boot confirmed");
+  }
   RS485.begin(RS485_BAUD, SERIAL_8N1, RS485_RX_PIN, RS485_TX_PIN);
   apply_backlight();
   last_user_activity_ms = millis();
@@ -11416,7 +12075,7 @@ void setup() {
 
 void loop() {
   // setup() may have stopped before starting any cache consumers.
-  if (!display_caches_ready) { delay(100); return; }
+  if (!display_caches_ready) { serial_cli_tick(); delay(100); return; }
   const bool bus_online = last_master_ms && (uint32_t)(millis() - last_master_ms) <= OFE_STATUS_LED_MASTER_TIMEOUT_MS;
   ofe_status_leds.setBusOnline(bus_online);
   ofe_status_leds.setFirmwareUpdate(fw_update_active);

@@ -57,9 +57,9 @@ class P4Preparation(unittest.TestCase):
         self.assertNotIn('Serial.printf("DISPLAY BENCHMARK:', source)
 
     def test_generated_port_matches_source_and_templates(self):
-        for name, data in PREPARE["generated_files"]().items():
-            with self.subTest(file=name):
-                self.assertEqual((P4 / name).read_bytes(), data)
+        PREPARE["check_render_profile"]()
+        with self.assertRaisesRegex(ValueError, "maintained independently"):
+            PREPARE["generated_files"]()
 
     def test_hostname_uses_p4_factory_mac_before_hosted_wifi_starts(self):
         wifi = (P4 / "src/OfeDisplayWifi.h").read_text()

@@ -4,7 +4,7 @@
 #if OFE_RGB_WIDGET_POOL_PSRAM
 #include <esp_heap_caps.h>
 
-// One boot-lifetime pool. Keep TLSF, block sizes and total widget capacity intact.
+// One boot-lifetime base pool in PSRAM, sized by the same LVGL config as TLSF.
 static void* widget_pool = nullptr;
 
 int ofe_rgb_widget_pool_prepare(void) {

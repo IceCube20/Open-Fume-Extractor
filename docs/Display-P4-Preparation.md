@@ -1,5 +1,13 @@
 # ELECROW 5-Inch ESP32-P4 Preparation
 
+## Current Render Profiles
+
+As of 1.0.35RC the P4 render profile is maintained independently of the S3
+renderer. See [Display Render Profiles](Display-Render-Profiles.md) for current
+defaults and build instructions. The legacy generator no longer overwrites
+the sketch; `--check` verifies its reviewed manifest. Bring-up notes below are
+historical, not the current release status.
+
 ## Hostname Identity Fix (1.0.8alpha-P4Prep)
 
 The local P4 sketch now uses `esp_efuse_mac_get_default()` for the hostname
@@ -52,7 +60,7 @@ or replaced, and no C6 firmware update is requested automatically.
 | Area | Preparation |
 | --- | --- |
 | OFE interface | Copied from the current stable 800x480 UI, including original fonts, icons, layouts and Home cadence |
-| Display | P4 `esp_lcd` RGB driver; manufacturer pinout/timings; RGB565 single PSRAM framebuffer with internal bounce buffers |
+| Display | P4 `esp_lcd` RGB driver; manufacturer pinout/timings; synchronized double RGB565 PSRAM framebuffers with internal bounce buffers |
 | Touch | GT911 over shared I2C; factory orientation, address probing, existing touch behavior |
 | Backlight | STC8 I2C power/PWM registers, including screensaver dimming and automatic light-off logic |
 | OFE bus | Existing protocol and display commands, UART RX48/TX47 |
@@ -239,39 +247,40 @@ wiring; do not assume it matches the existing S3 connector mechanically.
 ## Initial Driver Settings
 
 - 800x480 RGB565, rotation 0, non-inverted colors (manufacturer orientation).
-- Requested PCLK 16 MHz, matching the board owner's artifact-free RNG test sketch
-  (previous preparation: 18 MHz). H timing: pulse 4, back 8, front 8; V timing: pulse 4,
+- Requested PCLK 24 MHz, retaining the confirmed P4 performance profile.
+  H timing: pulse 4, back 8, front 8; V timing: pulse 4,
   back 16, front 16. Reported scan estimates use these timings, not the S3's.
 - HSYNC/VSYNC idle-low flags 0, PCLK negative-edge flag 1, PCLK idle-high 1,
   matching the manufacturer's bundled `BusRGB` conversion defaults.
-- One 768,000-byte PSRAM framebuffer and two 20-line internal bounce buffers:
-  64,000 bytes of internal RAM in total (previous preparation: 32,000 bytes).
-- Original partial LVGL renderer with up to 48 internal draw lines; existing
-  SRAM allocation reserves retained. No PSRAM-widget trial or font cache enabled.
-- No explicit PSRAM writeback is added to the bounce path. This initial topology
-  is a conservative port, not a completed P4 performance optimization.
+- Two 768,000-byte PSRAM framebuffers and two 20-line internal bounce buffers:
+  64,000 bytes of internal RAM for the bounce buffers.
+- PARTIAL LVGL rendering with up to 60 internal draw lines and descending
+  fallbacks; existing SRAM allocation reserves remain intact. The widget base
+  pool and the original-font A8 cache are in PSRAM.
+- A confirmed bounce-boundary handoff protects the visible and queued buffers.
+  The GUI may draw its next independent SRAM tile while a handoff is pending.
+  Exact deferred damage tracking repairs only stale pixels not redrawn by LVGL.
+- With the PPA renderer, accepted fills up to 65536 clipped pixels use CPU;
+  eligible images retain PPA acceleration. The fixed policy has no trial counters
+  or runtime test commands. Extra `P4 TIME` profiling stays in the separate trial.
 
 The P4 base pool, renderer and copy path need measurement with real bus/WLAN
 traffic. Do not extrapolate Espressif reference FPS to OFE's UI.
 
-The owner's supplied RNG test folder reports artifact-free output without a newly
-built high-performance SDK. Its `HighPerfSDK/` directory contains builder helpers
-and a configuration fragment, **not prebuilt SDK binaries**. The current installed
-`esp32p4_es-libs/3.3.12` configuration uses 128 KiB L2 / 64-byte lines and 200 MHz
-PSRAM. Startup now logs the actual compiled L2 configuration. No installed SDK is
-replaced by preparing the sketch; do not apply the S3 high-performance SDK to P4.
-
-An additional, separate **PRE-V3 cache-performance build recipe** is prepared in
-[`tools/boards/p4_high_perf_sdk`](../tools/boards/p4_high_perf_sdk/README.md).
-It targets 256 KiB L2 / 128-byte lines while retaining the current source and
-component versions, CPU/PSRAM clocks and compiler policy. Preparation and candidate
-validation are tested; the performance SDK itself has **not** been built, installed
-or measured on hardware. This is not part of the default firmware build.
+The confirmed PRE-V3 performance profile uses the installed OFE P4 SDK:
+Arduino 3.3.12, IDF 5.5.5 (`b774170ff46`), CPU 360 MHz, PSRAM 200 MHz,
+256 KiB L2 / 128-byte lines and renderer `ppaimage`. Its FQBN is
+`ofep4:esp32:ofep4:Renderer=ppaimage,UploadSpeed=921600`.
+See [`tools/boards/p4_high_perf_sdk`](../tools/boards/p4_high_perf_sdk/README.md).
+The ordinary RGB source now carries these confirmed rendering improvements as
+`1.0.34RC`. Preparing the sketch does not install or replace an SDK or library.
+Do not apply the S3 high-performance SDK to P4. See [RGB rendering](RGB-Rendering.md)
+for the separate S3 profile and validation limits.
 
 ## Arduino Preparation
 
 Use the installed **Arduino-ESP32 3.3.12** with P4/ESP-Hosted support,
-the existing LVGL 9.6.x and Arduino_GFX libraries. No S3 High Performance SDK is
+the existing LVGL 9.6.0 and Arduino_GFX libraries. No S3 High Performance SDK is
 used by this sketch. Keep the bundled `build_opt.h` and `ofe_lv_conf.h` together.
 Review/remove the version-pinned ECC backport before upgrading to a newer core.
 Do not replace the working libraries or clear their caches for this preparation.
@@ -306,7 +315,7 @@ test item; this port never requests updating that firmware itself.
    reference if the factory behavior or hosted connection is uncertain.
 3. Build the OFE P4 preparation for the confirmed chip variant and upload over
    the correct USB port first. Never upload an S3 image.
-4. Check `1.0.5alpha-P4Prep`, the P4 startup banner, PSRAM size/speed, GT911 touch
+4. Check `1.0.34RC` (or the explicitly selected trial), the P4 startup banner, PSRAM size/speed, GT911 touch
    coordinates and brightness (off/10/30/100%) before connecting controlled loads.
 5. Verify RS485 discovery, addresses, Home updates, module details and controls,
    then manual/RS485 WLAN provisioning and reconnect behavior.

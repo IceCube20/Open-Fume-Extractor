@@ -110,26 +110,26 @@
     {
         "id":  "Display-800x480",
         "label":  "Display 800x480",
-        "version":  "1.4.64RC",
+        "version":  "1.4.78RC",
         "signatureTarget":  "DISPLAY_800X480",
         "chipFamily":  "ESP32-S3",
         "flashSize":  "16 MB",
         "manifest":  "flasher/manifests/Display-800x480.json",
-        "merged":  "firmware/Display-800x480/Display-800x480-1.4.64RC-merged.bin",
-        "ota":  "firmware/Display-800x480/Display-800x480-1.4.64RC.bin",
-        "mergedSha256":  "f23cdaa0e3fceed87c335bb2b3d66092605576dbf559c1517f0f20f886bec0d9"
+        "merged":  "firmware/Display-800x480/Display-800x480-1.4.78RC-merged.bin",
+        "ota":  "firmware/Display-800x480/Display-800x480-1.4.78RC.bin",
+        "mergedSha256":  "3a8c35308d11d1bcd7a3bc89b1f2e6900d38568d76631027ca60a3a2ab96419f"
     },
     {
         "id":  "Display-P4-800x480",
         "label":  "Display P4 800x480 (PRE-V3)",
-        "version":  "1.0.27RC",
+        "version":  "1.0.35RC",
         "signatureTarget":  "DISPLAY_P4_800X480",
         "chipFamily":  "ESP32-P4",
         "flashSize":  "16 MB",
         "manifest":  "flasher/manifests/Display-P4-800x480.json",
-        "merged":  "firmware/Display-P4-800x480/Display-P4-800x480-1.0.27RC-merged.bin",
-        "ota":  "firmware/Display-P4-800x480/Display-P4-800x480-1.0.27RC.bin",
-        "mergedSha256":  "83792f752812305a2c399c9384387f26e0a580dbaa586fb77db50f20b7726989"
+        "merged":  "firmware/Display-P4-800x480/Display-P4-800x480-1.0.35RC-merged.bin",
+        "ota":  "firmware/Display-P4-800x480/Display-P4-800x480-1.0.35RC.bin",
+        "mergedSha256":  "d2a683a955cf856b06da4bb5d3d946251c54aa7877dd148bf0a20f1b23fa5efb"
     },
     {
         "id":  "Display-ST7796-320x480",
