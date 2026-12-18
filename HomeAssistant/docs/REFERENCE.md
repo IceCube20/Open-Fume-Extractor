@@ -25,13 +25,25 @@ identities; changing an alias or bus address does not create new entities.
 
 ## Included entities and controls
 
+With MCU 2.1.86RC or newer, supported modules expose **Locating**
+(**Lokalisierung**) and **Connection monitoring** (**Verbindungsüberwachung**)
+switches. Locating can be started and stopped, including on displays; connection
+monitoring is offered only for modules with the corresponding peripheral link.
+Both use MCU readback and are unavailable while the OFE module is offline.
+They appear under **Diagnostics**, like Restart, without additional polling.
+In OFE cards they are visible only with **Show diagnostics** enabled.
+Disabling connection monitoring mutes optional link warnings, not errors on a
+required main output or unrelated faults. Earlier MCU firmware keeps its
+existing entities without these new switches.
+
 - Master power, output feedback, activity, alarms, afterrun and power-saving status.
 - Suction level, custom power, work/stand afterrun, stand intakes and Continuous.
 - Main input/output selection and global status-LED enable/brightness controls.
 - One master device and child devices for modules, with connection, firmware,
   CPU, uptime and transport diagnostics. Heap (KiB), minimum heap and maximum
   loop time are exposed only while the master's developer mode is enabled.
-- Display brightness, language, theme, screensaver and master/module restart.
+- Display brightness, language, theme, screensaver, supported 0/180-degree
+  orientation and master/module restart.
 - JBC FAE station connection, work/stand and identity.
 - JBC USB station identity/error, connection mode and class-specific port values:
   soldering temperatures/power/sleep countdown, hot-air flow/stop countdown,
@@ -299,8 +311,10 @@ or profile values. Click a value to open its HA more-info dialog. A power bar
 is shown directly below the power value when a valid percentage is available.
 Compact device headers and separated summary values follow HA's light/dark theme.
 OFE and EVT indicators mirror the master's LED event colors/effects, including
-the white/purple OFE power-saving effect. Two read-only LED sensors per device
-also expose the event as text, with color/effect metadata for dashboards and
+the white/purple OFE power-saving effect. Module location (event 14) alternates
+the EVT indicator blue/white every 300 ms, using the firmware's 600 ms cycle.
+No additional polling is required. Two read-only LED sensors per device also
+expose the event as text, with color/effect metadata for dashboards and
 automations. These sensors do not require developer mode. Missing/invalid LED
 telemetry and offline devices are shown without animation; global LED disable
 turns the indicators off. Click an indicator to open the corresponding sensor.

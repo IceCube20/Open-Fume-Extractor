@@ -52,7 +52,7 @@ class RenderProfilePromotionTests(unittest.TestCase):
             self.assertIn("mode = reference; return true;", header)
 
     def test_versions_and_diagnostics(self):
-        for target, patch in (("s3", 78), ("p4", 35)):
+        for target, patch in (("s3", 88), ("p4", 48)):
             self.assertIn(f"#define OFE_MODULE_FW_PATCH {patch}\n", self.source(target))
             self.assertIn("-DOFE_RGB_RENDER_DIAGNOSTICS=0", self.source(target, "build_opt.h"))
             self.assertIn("WIDGET_POOL_KIB=512", self.source(target, "build_opt.h"))

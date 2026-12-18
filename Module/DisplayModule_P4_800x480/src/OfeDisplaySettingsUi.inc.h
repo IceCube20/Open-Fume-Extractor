@@ -31,9 +31,9 @@ static void lv_create_display_settings(lv_obj_t* parent, int16_t width) {
   const int16_t column = wide ? (width - gap) / 2 : width;
   const int16_t field = (column - ofe_display_ui::GAP) / 2;
 #if defined(ST7796_PERCEPTUAL_BACKLIGHT)
-  const int16_t appearance_height = 280;
+  const int16_t appearance_height = 368;
 #else
-  const int16_t appearance_height = 192;
+  const int16_t appearance_height = 280;
 #endif
   lv_obj_t* appearance = lv_settings_group(parent, 0, 0, column, appearance_height,
                                            tr("Display", "Anzeige"));
@@ -61,6 +61,15 @@ static void lv_create_display_settings(lv_obj_t* parent, int16_t width) {
     0, 200, column, lv_st7796_color_profile_event);
   lv_dropdown_set_selected(ui_system_color_profile, display_color_profile > 2 ? 2 : display_color_profile);
 #endif
+  ui_system_rotation = lv_settings_dropdown(appearance, tr("Orientation", "Ausrichtung"),
+    "0\302\260\n180\302\260", 0,
+#if defined(ST7796_PERCEPTUAL_BACKLIGHT)
+    288,
+#else
+    200,
+#endif
+    column, lv_rotation_event);
+  lv_dropdown_set_selected(ui_system_rotation, display_orientation.selected() == 180 ? 1 : 0);
 
   const int16_t rest_y = wide ? 0 : appearance_height + gap;
   lv_obj_t* rest = lv_settings_group(parent, wide ? column + gap : 0, rest_y,
@@ -71,7 +80,7 @@ static void lv_create_display_settings(lv_obj_t* parent, int16_t width) {
   lv_dropdown_set_selected(ui_system_screensaver, screensaver_selection_from_timeout(screensaver_timeout_min));
   lv_create_backlight_controls(rest, column, 112);
 
-  const int16_t bottom = rest_y + 280;
+  const int16_t bottom = wide ? (appearance_height > 280 ? appearance_height : 280) : rest_y + 280;
   lv_obj_t* divider = lv_obj_create(parent);
   lv_obj_set_pos(divider, 0, bottom + 8);
   lv_obj_set_size(divider, width, 1);

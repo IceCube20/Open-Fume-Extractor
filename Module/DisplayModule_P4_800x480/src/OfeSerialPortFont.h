@@ -1,5 +1,6 @@
 #pragma once
 #include <lvgl.h>
+#include "OfeDisplayWifiSignalFont.h"
 
 // User-provided serial-port.svg, viewBox 0 0 24 24; cropped to its 14x19 ink bounds.
 #define OFE_SYMBOL_SERIAL_PORT "\xEE\x80\x80"
@@ -31,7 +32,7 @@ inline const lv_font_t* font(const lv_font_t* fallback) {
     f.dsc=&descriptor;
     return f;
   }();
-  value.fallback=fallback;
+  value.fallback=ofe_wifi_signal::font(fallback);
   return &value;
 }
 inline void center_icon(lv_obj_t* label, bool wireless) {

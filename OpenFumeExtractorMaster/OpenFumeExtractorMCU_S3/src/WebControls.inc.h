@@ -608,7 +608,16 @@ static void web_handle_display_set() {
     if (i) backlight_timeout = (uint8_t)value;
     else backlight_mode = (uint8_t)value;
   }
-  if (!master_cmd_set_display_settings(addr, brightness, language, theme, screensaver, backlight_mode, backlight_timeout)) {
+  uint8_t rotation = 0xFF;
+  if (web.hasArg("rotation")) {
+    const String value = web.arg("rotation");
+    if (value != "0" && value != "180") {
+      web.send(400, "text/plain; charset=utf-8", "invalid display rotation");
+      return;
+    }
+    rotation = value == "180" ? 180 : 0;
+  }
+  if (!master_cmd_set_display_settings(addr, brightness, language, theme, screensaver, backlight_mode, backlight_timeout, rotation)) {
     web.send(500, "text/plain; charset=utf-8", "display settings failed");
     return;
   }
@@ -975,6 +984,16 @@ static void web_handle_io_config() {
     payload[12] = (uint8_t)min_power;
     payload[13] = (uint8_t)max_power;
     len = 14;
+    if (web.hasArg("min_rpm")) {
+      const String text = web.arg("min_rpm");
+      char* end = nullptr;
+      const long min_rpm = strtol(text.c_str(), &end, 10);
+      if (!text.length() || !end || *end || min_rpm < 0 || min_rpm > 65535) {
+        web.send(400, "text/plain; charset=utf-8", "minimum RPM must be 0..65535"); return;
+      }
+      put_u16_le(payload + 14, (uint16_t)min_rpm);
+      len = 16;
+    }
   } else if (kind == "filter" && rec->type == MODULE_FAN_IO_PRO) {
     payload[0] = IO_CONFIG_FILTER;
     payload[1] = (uint8_t)constrain(web.arg("mode").toInt(), 0, 3);

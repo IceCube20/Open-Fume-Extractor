@@ -32,6 +32,27 @@ class MasterNetworkStatusTests(unittest.TestCase):
         self.assertNotIn("mqtt_client.disconnect()", self.source("WebServer.inc.h"))
         self.assertIn("mqtt_network_reconnect_requested.exchange(false)", self.source("MasterMqtt.inc.h"))
 
+    def test_mdns_is_stopped_before_wifi_netifs_are_destroyed(self):
+        source = self.source("WebServer.inc.h")
+        begin = source.index("static bool wifi_change_mode(wifi_mode_t mode)")
+        wrapper = source[begin:source.index("\n}\n", begin)]
+        self.assertLess(wrapper.index("stop_mdns_service();"), wrapper.index("WiFi.mode(mode)"))
+        self.assertEqual(source.count("WiFi.mode("), 1)
+        connected = source[source.index("static void wifi_on_sta_connected()") :]
+        connected = connected[:connected.index("\n}\n")]
+        self.assertLess(connected.index("stop_mdns_service();"), connected.index("WiFi.softAPdisconnect(true)"))
+        self.assertIn("wifi_change_mode(WIFI_STA)", self.source("WebConfig.inc.h"))
+        self.assertNotIn("WiFi.mode(", self.source("WebConfig.inc.h"))
+
+    def test_mdns_start_is_idempotent_and_cleans_up_failed_begin(self):
+        source = self.source("WebStatus.inc.h")
+        function = source[source.index("static void start_mdns_service()") :]
+        function = function[:function.index("\n}\n")]
+        self.assertLess(function.index("if (mdns_service_started) return;"), function.index("MDNS.begin("))
+        self.assertNotIn("MDNS.end()", function)
+        self.assertIn("mdns_service_started = true;", function)
+        self.assertIn("stop_mdns_service();", function)
+
     def test_config_redirect_prefers_actual_ethernet_ip(self):
         source=self.source("WebConfig.inc.h")
         self.assertIn("const IPAddress redirect_ip=master_ethernet_ready()",source)

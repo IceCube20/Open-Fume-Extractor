@@ -16,6 +16,13 @@ static unsigned category(uint8_t type) {
   return type == MODULE_WELLER_ZERO_SMOG ? 2 : type == MODULE_UNIVERSAL_RS232 ? 3 :
     type == MODULE_MODBUS_RTU ? 4 : 1;
 }
+static bool before(const DisplayModuleSummary& a, const DisplayModuleSummary& b, uint8_t output_addr) {
+  const bool a_main = output_addr && a.addr == output_addr;
+  const bool b_main = output_addr && b.addr == output_addr;
+  if (a_main != b_main) return a_main;
+  if (category(a.type) != category(b.type)) return category(a.type) < category(b.type);
+  return a.type != b.type ? a.type < b.type : a.addr < b.addr;
+}
 static int measure(lv_obj_t* label) {
   lv_point_t size;
   const int width = lv_obj_get_style_width(label, LV_PART_MAIN);
@@ -186,6 +193,9 @@ static void lv_create_bridge_home_cards() {
   for (unsigned i = 5; i < 22; ++i) ofe_home_activity::fans[i] = {};
 }
 static void lv_update_bridge_home_cards(bool master_ok) {
+  static uint8_t previous_output = 0;
+  const bool output_changed = previous_output != status.output_addr;
+  previous_output = status.output_addr;
   auto jbc_severity = ofe_module_cards::Normal;
   bool jbc_updating = false;
   for (uint8_t i = 0; i < module_total && i < DISPLAY_MODULE_CAPACITY; ++i) {
@@ -201,15 +211,14 @@ static void lv_update_bridge_home_cards(bool master_ok) {
     const auto& module = module_summaries[i];
     if (!module.valid || !ofe_module_home::supported(module.type)) continue;
     unsigned at = count;
-    while (at && (ofe_module_home::category(sorted[at - 1]->type) > ofe_module_home::category(module.type) ||
-        (ofe_module_home::category(sorted[at - 1]->type) == ofe_module_home::category(module.type) &&
-         (sorted[at - 1]->type > module.type ||
-          (sorted[at - 1]->type == module.type && sorted[at - 1]->addr > module.addr))))) {
+    while (at && ofe_module_home::before(module, *sorted[at - 1], status.output_addr)) {
       sorted[at] = sorted[at - 1]; --at;
     }
     sorted[at] = &module; ++count;
   }
   ofe_module_home::count = uint8_t(count);
+  if (output_changed && ui_home_module_content != ui_home_content)
+    lv_obj_scroll_to_y(ui_home_module_content, 0, LV_ANIM_OFF);
   for (unsigned i = 0; i < DISPLAY_MODULE_CAPACITY; ++i) {
     auto& card = ofe_module_home::cards[i];
     if (i < count) {

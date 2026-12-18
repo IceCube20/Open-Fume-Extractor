@@ -8,7 +8,7 @@ PROMOTION = runpy.run_path(str(ROOT / 'tools/boards/rgb_rendering_promotion.py')
 
 class ProductionRgbTests(unittest.TestCase):
     def test_confirmed_renderer_is_enabled_without_trial_instrumentation(self):
-        for folder, version in (('DisplayModule_800x480', 78), ('DisplayModule_P4_800x480', 35)):
+        for folder, version in (('DisplayModule_800x480', 88), ('DisplayModule_P4_800x480', 48)):
             path = ROOT / 'Module' / folder
             source = (path / (folder + '.ino')).read_text(encoding='utf-8')
             self.assertIn('#define OFE_MODULE_FW_PATCH ' + str(version), source)

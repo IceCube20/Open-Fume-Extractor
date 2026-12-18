@@ -22,6 +22,10 @@ struct Registry {
   uint8_t count() const { return uint8_t(records.size()); }
   ModuleRecord& at(uint8_t i) { return records.at(i); }
   const ModuleRecord& at(uint8_t i) const { return records.at(i); }
+  ModuleRecord* find(uint8_t addr) {
+    for (auto& m : records) if (m.addr == addr) return &m;
+    return nullptr;
+  }
 };
 struct Extractor {
   bool running = false, continuous_mode = false, external = false;
@@ -48,6 +52,7 @@ struct MasterScheduler {
   std::array<bool,256> physical_eco{};
   std::array<uint8_t,256> errors{};
   bool automationEcoInhibited() const { return inhibited; }
+  void serviceDelay(uint32_t delay) { clock_ms += delay; }
   bool request(uint8_t addr, uint8_t cmd, const uint8_t* data, uint8_t len, Frame& resp, uint32_t timeout) {
     assert(cmd == CMD_POWER_SAVE && len == 3 && timeout == 160);
     assert(data[1] == 20 && data[2] == 0); // No real Light Sleep or broadcast ACK storm.
@@ -62,6 +67,7 @@ struct MasterScheduler {
   }
   bool setModulePowerSave(ModuleRecord&, bool);
   bool wakeModule(ModuleRecord&);
+  bool wakeFirmwareTarget(uint8_t);
   void wakeAllModules();
   void refreshPowerSaveActive();
   bool powerSaveIdle() const;
@@ -231,6 +237,39 @@ static void test_real_activity_still_wakes_during_background_scan() {
   }
 }
 
+static void test_firmware_target_wakes_before_ota_ownership() {
+  for (uint8_t error : {0,1,2,3,4,5}) {
+    MasterScheduler s;
+    ModuleRecord m;m.addr=0x20;m.eco_mode=true;m.eco_state_known=true;
+    s.registry_.records.push_back(m);
+    s.physical_eco[m.addr]=true;s.power_save_active_=true;
+    s.errors[m.addr]=error;clock_ms=120000;
+    assert(s.wakeFirmwareTarget(m.addr)==(error==0));
+    assert(s.calls.size()==(error?3U:1U)&&!s.calls.back().enabled);
+    assert(s.physical_eco[m.addr]==(error!=0));
+    assert(s.power_save_active_==(error!=0));
+    assert(s.power_save_idle_since_ms_==120000);
+    if(error) { // Failed preparation leaves normal wake retry available.
+      s.errors[m.addr]=0;assert(s.wakeFirmwareTarget(m.addr));
+    }
+    s.module_fw_active_=true;s.module_fw_target_=m.addr;
+    for(unsigned n=0;n<100;++n)tick(s);
+    assert(!s.physical_eco[m.addr]&&!s.power_save_active_);
+    // Aborting does not immediately re-enter Eco on an expired pre-update timer.
+    s.module_fw_active_=false;tick(s);
+    assert(!s.physical_eco[m.addr]);
+    clock_ms+=60000;tick(s);assert(s.physical_eco[m.addr]);
+  }
+  MasterScheduler s;
+  assert(s.wakeFirmwareTarget(0x10)&&s.calls.empty()); // Legacy/unknown target.
+  ModuleRecord m;m.addr=0x10;m.caps=0;s.registry_.records.push_back(m);
+  assert(s.wakeFirmwareTarget(m.addr)&&s.calls.empty());
+  s.registry_.records[0].caps=CAP_POWER_SAVE;s.registry_.records[0].online=false;
+  assert(!s.wakeFirmwareTarget(m.addr)&&s.calls.empty());
+  s.registry_.records[0].online=true;s.registry_.records[0].eco_state_known=true;
+  assert(s.wakeFirmwareTarget(m.addr)&&s.calls.empty()); // Already confirmed awake.
+}
+
 int main() {
   test_mcu_swap();
   test_disabled_and_idle_eco();
@@ -238,5 +277,6 @@ int main() {
   test_exclusions_and_reboot();
   test_background_scan_is_not_activity();
   test_real_activity_still_wakes_during_background_scan();
+  test_firmware_target_wakes_before_ota_ownership();
   std::puts("PASS: actual Eco reconciliation, 20 minutes of background scans without waking/resetting idle, real activity/foreground scan/OTA wake, ACK validation/retry, one request per pass, MCU swap, restart and rollover");
 }

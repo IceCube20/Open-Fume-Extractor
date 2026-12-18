@@ -526,6 +526,29 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
                          {"action": "entity", "id": 20, "value": "1", "addr": 35, "uid": MODULE})
         self.coordinator.async_request_refresh.assert_awaited_once()
 
+    async def test_module_management_commands_use_uid_current_address_and_no_optimism(self):
+        snapshot = state(definitions=[DEF])
+        snapshot['ha_module_controls'] = True
+        snapshot['modules'][0].update(locate_supported=True, locate_active=False,
+                                      connection_warnings_supported=True, connection_warnings_enabled=True)
+        self.api.state.return_value = snapshot
+        await self.coordinator._async_update_data()
+        self.coordinator.modules[MODULE]['addr'] = 35
+        for key, action in (('locate', 'module_locate'), ('connection_warnings', 'connection_warnings')):
+            spec = self.coordinator.specs[MODULE + ':' + key]
+            initial = spec.value
+            for value in ('1', '0'):
+                await self.coordinator.command(spec, value)
+                self.assertEqual(self.api.command.await_args.args[0],
+                                 {'action': action, 'enabled': value, 'addr': 35, 'uid': MODULE})
+                self.assertEqual(spec.value, initial)
+            self.api.command.reset_mock()
+            self.coordinator.modules[MODULE]['online'] = False
+            with self.assertRaises(HomeAssistantError):
+                await self.coordinator.command(spec, '1')
+            self.api.command.assert_not_awaited()
+            self.coordinator.modules[MODULE]['online'] = True
+
     async def test_removed_or_type_changed_entity_cannot_write(self):
         spec = model.Spec(MODULE, "entity_20", "switch", "Valve", action="entity")
         with self.assertRaises(HomeAssistantError):

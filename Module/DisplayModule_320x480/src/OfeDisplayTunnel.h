@@ -101,6 +101,29 @@ struct BulkPacketView {
 inline bool inSession(const Packet& p, uint64_t uid, uint64_t client, uint64_t server, uint8_t mode, uint32_t last) {
   return server && p.uid==uid && p.client==client && p.server==server && p.mode==mode && p.counter>last;
 }
+class FrameOrder {
+ public:
+  static constexpr uint32_t MAX_HEARTBEAT_LEAD = 4, WINDOW_MS = 1200;
+  void reset() { data_ = control_ = control_ms_ = 0; }
+  void heartbeat(uint32_t counter, uint32_t now_ms) { control_ = counter; control_ms_ = now_ms; }
+  void received(uint32_t counter) { data_ = counter; }
+  bool accepts(uint32_t counter, uint32_t highest, uint32_t now_ms, uint8_t command) const {
+    if (!counter) return false;
+    if (counter > highest) return true;
+    // Never roll back an already accepted data frame. Only disposable live/cache
+    // traffic may cross a few newer heartbeats; writes/OTA retain strict order.
+    if (counter <= data_ || highest != control_ || counter >= control_ ||
+        control_ - counter > MAX_HEARTBEAT_LEAD || uint32_t(now_ms - control_ms_) > WINDOW_MS) return false;
+    switch (command & 0x7F) {
+      case CMD_GET_TELEMETRY: case CMD_DISPLAY_STATUS: case CMD_DISPLAY_ALARMS:
+      case CMD_DISPLAY_MODULE_LIST: case CMD_DISPLAY_MODULE_DETAIL: case CMD_DISPLAY_DETAIL_PAGE:
+        return true;
+      default: return false;
+    }
+  }
+ private:
+  uint32_t data_ = 0, control_ = 0, control_ms_ = 0;
+};
 inline size_t encode(const Packet& p, const uint8_t key[16], uint8_t* out) {
   if (p.length > sizeof(p.body)) return 0;
   memcpy(out, "OFD1", 4); out[4] = p.kind; out[5] = p.mode;

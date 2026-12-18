@@ -83,6 +83,8 @@ struct Registry {
   uint8_t count() const {return 2;}
   const Record& at(uint8_t i) const {return records[i];}
 } registry;
+struct MasterReadScope { explicit operator bool() const { return true; } };
+static const Registry& master_read_registry() { return registry; }
 struct Client {
   bool online=true;
   std::vector<std::pair<String,String>> messages;

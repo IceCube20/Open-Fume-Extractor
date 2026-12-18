@@ -6,6 +6,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ProfileValidationSourceTest(unittest.TestCase):
+    def test_shared_entity_control_reports_generic_offline_error(self):
+        for board in ('OpenFumeExtractorMCU_S3', 'OpenFumeExtractorMCU_P4', 'OpenFumeExtractorMCU_P4_POE'):
+            with self.subTest(board=board):
+                source = (ROOT / 'OpenFumeExtractorMaster' / board / 'src/WebControls.inc.h').read_text(encoding='utf-8')
+                handler = source.split('static void web_handle_universal_entity() {', 1)[1]
+                self.assertIn('if (!rec->online) {\n    web.send(503, "text/plain; charset=utf-8", "module offline");\n    return;\n  }', handler)
+                self.assertNotIn('universal module offline', handler)
+                self.assertLess(handler.index('if (!rec->online)'), handler.index('master_cmd_set_universal_entity('))
+
     def test_invalid_access_is_rejected_before_persistence_or_upload(self):
         source = (ROOT / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebControls.inc.h').read_text(encoding='utf-8')
         handler = source.split('static void web_handle_universal_profile()', 1)[1].split('static int universal_hex_nibble', 1)[0]

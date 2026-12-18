@@ -33,8 +33,8 @@ class MasterWifiReconnectTests(unittest.TestCase):
 
     def test_fallback_preserves_sta_and_portal_until_connection_returns(self):
         source = (SRC / "WebServer.inc.h").read_text(encoding="utf-8-sig")
-        self.assertIn("WiFi.mode(wifi_ssid[0] ? WIFI_AP_STA : WIFI_AP);", source)
-        self.assertIn("WiFi.mode(captive_active ? WIFI_AP_STA : WIFI_STA);", source)
+        self.assertIn("wifi_change_mode(wifi_ssid[0] ? WIFI_AP_STA : WIFI_AP);", source)
+        self.assertIn("wifi_change_mode(captive_active ? WIFI_AP_STA : WIFI_STA);", source)
         self.assertIn("WiFi.setAutoReconnect(true);", source)
         self.assertIn("if (!wifi_ssid[0]) return;", source)
         self.assertIn("if (!wifi_sta_was_connected || wifi_sta_pending || captive_active)", source)

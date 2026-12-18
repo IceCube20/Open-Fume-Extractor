@@ -33,7 +33,7 @@ class HaMetadataSourceTests(unittest.TestCase):
             self.assertNotIn(live, key)
         for metadata in ("m.label", "m.uid", "m.addr", "m.caps", "m.type", "m.online",
                          "m.io_in1_alias", "m.io_in2_alias", "m.universal_descriptor_valid",
-                         "m.universal_descriptor", "web_lang", "registry.count()",
+                         "m.universal_descriptor", "web_lang", "master_read_registry().count()",
                          "mainInputSourceType()", "mainInputSourceAddr()", "mainInputSourceBit()",
                          "preferredOutputAddr()"):
             self.assertIn(metadata, key)

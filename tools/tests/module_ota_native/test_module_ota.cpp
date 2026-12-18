@@ -29,7 +29,8 @@ constexpr size_t UPDATE_SIZE_UNKNOWN = SIZE_MAX;
 static std::vector<std::string> events;
 struct FakeUpdate {
   bool running = false, fail_begin = false, fail_write = false, fail_end = false;
-  int begins = 0, aborts = 0, writes = 0;
+  int begins = 0, aborts = 0, writes = 0, ends = 0;
+  bool allow_remaining = false;
   size_t size = 0;
   bool begin(size_t n) {
     events.emplace_back("begin");
@@ -40,7 +41,7 @@ struct FakeUpdate {
   bool isRunning() const { return running; }
   void abort() { ++aborts; running = false; }
   size_t write(uint8_t*, size_t n) { ++writes; return fail_write ? 0 : n; }
-  bool end(bool) { if (fail_end) return false; running = false; return true; }
+  bool end(bool allow) { ++ends; allow_remaining = allow; if (fail_end) return false; running = false; return true; }
 } Update;
 struct { int restarts = 0; void restart() { ++restarts; } } ESP;
 [[maybe_unused]] static void output_off() {}
@@ -170,14 +171,50 @@ static void test_ownership() {
   reset(); OTA_BEGIN(begin); fw_update_active = false;
   now_ms += FW_UPDATE_TIMEOUT_MS + 1; fw_update_check_timeout(); assert(!Update.running);
 
-  reset(); OTA_BEGIN(begin); OTA_CHUNK(chunk); Update.fail_write = true;
-  OTA_END(begin); assert(status == STATUS_BUSY && Update.running);
-  fw_update_abort_local(); assert(!Update.running);
-  reset(); OTA_BEGIN(begin); OTA_CHUNK(chunk); Update.fail_end = true;
-  OTA_END(begin); assert(status == STATUS_BUSY && Update.running);
-  now_ms += FW_UPDATE_TIMEOUT_MS + 1; fw_update_check_timeout(); assert(!Update.running);
-  reset(); OTA_BEGIN(begin); OTA_CHUNK(chunk); OTA_END(begin);
+  reset(); OTA_BEGIN(begin_frame(3)); OTA_CHUNK(chunk); Update.fail_write = true;
+  OTA_END(begin); assert(status == STATUS_BUSY && !Update.running && !fw_update_active);
+  assert(Update.aborts == 1 && Update.ends == 0);
+  reset(); OTA_BEGIN(begin_frame(3)); OTA_CHUNK(chunk); Update.fail_end = true;
+  OTA_END(begin); assert(status == STATUS_BUSY && !Update.running && !fw_update_active);
+  assert(Update.aborts == 1 && Update.ends == 1);
+  reset(); OTA_BEGIN(begin_frame(3)); OTA_CHUNK(chunk); OTA_END(begin);
   assert(status == STATUS_OK && !Update.running && !fw_update_active && ESP.restarts == 1);
+  assert(Update.ends == 1 && !Update.allow_remaining);
+}
+
+static void test_transfer_bounds() {
+  Frame end;
+  reset(); OTA_BEGIN(begin_frame(16384)); OTA_CHUNK(chunk_frame()); OTA_END(end);
+  assert(status == STATUS_BAD_VALUE && !fw_update_active && !Update.running);
+  assert(!Update.writes && !Update.ends && !ESP.restarts && Update.aborts == 1);
+  OTA_BEGIN(begin_frame(3)); OTA_CHUNK(chunk_frame()); OTA_END(end);
+  assert(status == STATUS_OK && ESP.restarts == 1);
+
+  reset(); OTA_BEGIN(begin_frame(2)); OTA_CHUNK(chunk_frame());
+  assert(status == STATUS_BAD_VALUE && !fw_update_active && !Update.running);
+  assert(!Update.writes && fw_update_offset == 0 && fw_update_write_len == 0);
+
+  reset(); OTA_BEGIN(begin_frame(4)); OTA_CHUNK(chunk_frame(0, 3));
+  OTA_CHUNK(chunk_frame(3, 2));
+  assert(status == STATUS_BAD_VALUE && !Update.writes && !Update.running);
+
+  reset(); OTA_BEGIN(begin_frame(4)); OTA_CHUNK(chunk_frame(0, 3));
+  OTA_CHUNK(chunk_frame(0, 3)); assert(status == STATUS_OK && fw_update_offset == 3);
+  OTA_CHUNK(chunk_frame(3, 1)); OTA_END(end);
+  assert(status == STATUS_OK && !Update.allow_remaining && ESP.restarts == 1);
+
+  reset(); OTA_BEGIN(begin_frame(0)); OTA_END(end);
+  assert(status == STATUS_BAD_VALUE && !Update.ends && !ESP.restarts && !Update.running);
+  reset(); OTA_BEGIN(begin_frame(0)); OTA_CHUNK(chunk_frame()); OTA_END(end);
+  assert(status == STATUS_OK && Update.allow_remaining && ESP.restarts == 1);
+
+  // Corrupt/out-of-range counters must not wrap into an accepted duplicate.
+  reset(); OTA_BEGIN(begin_frame(0)); fw_update_offset = UINT32_MAX - 1;
+  OTA_CHUNK(chunk_frame(UINT32_MAX - 1, 3));
+  assert(status == STATUS_BAD_VALUE && !Update.running && !Update.writes);
+  reset(); OTA_BEGIN(begin_frame(0)); fw_update_offset = UINT32_MAX;
+  OTA_CHUNK(chunk_frame(UINT32_MAX - 1, 3));
+  assert(status == STATUS_BAD_VALUE && !Update.running);
 }
 
 #ifdef MODBUS_OTA
@@ -267,6 +304,7 @@ static void test_modbus_safety() {
 
 int main() {
   test_ownership();
+  test_transfer_bounds();
 #ifdef MODBUS_OTA
   test_modbus_safety();
 #endif

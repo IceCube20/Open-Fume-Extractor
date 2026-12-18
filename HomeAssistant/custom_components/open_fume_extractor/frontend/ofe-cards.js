@@ -1,5 +1,5 @@
 /* OFE cards delegate all controls to Home Assistant's native entities card. */
-const VERSION = "0.1.32rc3";
+const VERSION = "0.1.34rc1";
 let helpersPromise;
 const words = {
   en: {master: "MCU", module: "Module", overview: "Overview", auto: "Automatic", allMasters: "All MCUs",
@@ -146,10 +146,13 @@ class OfeCard extends HTMLElement {
         animation-duration:var(--led-period);animation-iteration-count:infinite;animation-timing-function:linear}
       .led-word[data-effect="breath"],.led-word[data-effect="whitebreath"]{animation-name:led-breath}
       .led-word[data-effect="greenwhite"],.led-word[data-effect="bluewhite"],.led-word[data-effect="purplewhite"]{animation-name:led-color}
+      .led-word[data-effect="bluewhiteblink"]{animation-name:led-bluewhite-blink;animation-timing-function:steps(1,end);
+        text-shadow:0 0 3px currentColor,0 0 8px currentColor,0 1px 1px #555}
       .led-word[data-effect="blink"]{animation-name:led-blink;animation-timing-function:steps(1,end)}
       .led-word[data-effect="double"]{animation-name:led-double;animation-timing-function:steps(1,end)}
       @keyframes led-breath{0%,100%{opacity:.2}50%{opacity:1}}
       @keyframes led-color{0%,100%{color:var(--led-color)}50%{color:#fff}}
+      @keyframes led-bluewhite-blink{0%,49.99%{color:var(--led-color)}50%,100%{color:#fff}}
       @keyframes led-blink{0%,49.99%{opacity:.15}50%,100%{opacity:1}}
       @keyframes led-double{0%,10%,20%,30%,100%{opacity:.15}0.01%,20.01%{opacity:1}}
       @media(prefers-reduced-motion:reduce){.led-word{animation:none!important}}
@@ -285,7 +288,7 @@ class OfeCard extends HTMLElement {
       panel.model.hidden = panel.uid === attr.ofe_master_uid || panel.model.textContent === panel.root.querySelector(".device-title").textContent.replace(/^0x[0-9A-F]{2} /i, "");
       for (const led of panel.leds.children) {
         const state = find("led_" + led.dataset.channel), data = state?.attributes || {};
-        const effect = ["off", "solid", "breath", "whitebreath", "greenwhite", "bluewhite", "purplewhite", "blink", "double"].includes(data.ofe_led_effect) ? data.ofe_led_effect : "off";
+        const effect = ["off", "solid", "breath", "whitebreath", "greenwhite", "bluewhite", "purplewhite", "bluewhiteblink", "blink", "double"].includes(data.ofe_led_effect) ? data.ofe_led_effect : "off";
         const live = connected && hasValue(state) && data.ofe_led_enabled === true && effect !== "off";
         led.dataset.entity = state?.entity_id || ""; led.disabled = !state;
         led.dataset.live = String(live); led.dataset.effect = live ? effect : "off";

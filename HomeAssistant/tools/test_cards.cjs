@@ -37,6 +37,10 @@ function fixture(lang) {
     entity(uid,type,'setpoint',42,label('Leistung','Power'),'controls',{unit_of_measurement:'%',min:0,max:100},'number');
     entity(uid,type,'mode',label('Automatisch','Automatic'),label('Modus','Mode'),'controls',
       {options:[label('Automatisch','Automatic'),label('Manuell','Manual')]},'select');
+    if(uid!=='master')entity(uid,type,'locate',uid==='weller'?'unavailable':'off',label('Lokalisierung','Locating'),
+      'diagnostics',{icon:'mdi:crosshairs-gps'},'switch');
+    if([1,5,7,8,9].includes(type))entity(uid,type,'connection_warnings',uid==='weller'?'unavailable':'on',
+      label('Verbindungs\u00fcberwachung','Connection monitoring'),'diagnostics',{icon:'mdi:lan-connect'},'switch');
   }
   entity('master',0,'output_power',42,label('Leistung','Power'),'status',{unit_of_measurement:'%',icon:'mdi:fan'});
   entity('master',0,'feedback_rpm',2460,label('Drehzahl','Fan speed'),'status',{unit_of_measurement:'rpm',icon:'mdi:fan'});
@@ -127,6 +131,54 @@ async function host(page, lang, dark, icons) {
     const overview=document.createElement('ofe-overview-card');overview.setConfig(window.dashboard.views[0].cards[0]);overview.hass=window.hass;document.querySelector('#overview').append(overview);
   },{states:fixture(lang),lang});
   await settle(page);
+  const managementHidden=()=>{
+    const card=document.querySelector('ofe-overview-card');
+    return card._children.every(child=>!child._config.entities.some(item=>
+      item.entity?.endsWith('_locate')||item.entity?.endsWith('_connection_warnings')));
+  };
+  assert(await page.evaluate(managementHidden),'Management switches are hidden when diagnostics are disabled');
+  await page.locator('ofe-overview-card').evaluate(el=>el.setConfig({...el._config,show_diagnostics:true}));
+  await page.waitForFunction(()=>document.querySelector('ofe-overview-card')._children.some(child=>
+    child._config.entities.some(item=>item.entity==='switch.fan_locate')));
+  assert(await page.evaluate(()=>{
+    const card=document.querySelector('ofe-overview-card');
+    return card._panels.every((panel,index)=>{
+      const entities=card._children[index]._config.entities;
+      const locate=entities.some(item=>item.entity===`switch.${panel.uid}_locate`);
+      const monitoring=entities.some(item=>item.entity===`switch.${panel.uid}_connection_warnings`);
+      return locate===(panel.uid!=='master')&&monitoring===['fae','usb','weller','universal','modbus'].includes(panel.uid);
+    });
+  }),'Supported management switches appear in diagnostics');
+  await page.locator('ofe-overview-card').evaluate(el=>el.setConfig({...el._config,show_diagnostics:false}));
+  await page.waitForFunction(managementHidden);
+}
+
+async function testLocate(page) {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const result=await page.evaluate(()=>{
+    const state=window.hass.states['sensor.fan_led_evt'];
+    const previous=structuredClone(state);
+    state.state='Lokalisierung';
+    Object.assign(state.attributes,{ofe_led_event:14,ofe_led_effect:'bluewhiteblink',ofe_led_color:'#0024ff',ofe_led_period_ms:600});
+    const card=document.querySelector('ofe-module-card');card.hass=window.hass;
+    const led=card._panels[0].root.querySelector('[data-channel="evt"]');
+    const style=getComputedStyle(led),animation=led.getAnimations()[0];
+    const result={effect:led.dataset.effect,name:style.animationName,duration:style.animationDuration};
+    if(animation){
+      animation.pause();
+      result.colors=[150,450].map(time=>{animation.currentTime=time;return getComputedStyle(led).color;});
+    }
+    card.hass={...window.hass};
+    result.stable=led===card._panels[0].root.querySelector('[data-channel="evt"]');
+    state.attributes.ofe_led_enabled=false;card.hass=window.hass;
+    result.disabled=led.dataset.live==='false'&&getComputedStyle(led).animationName==='none';
+    window.hass.states['sensor.fan_led_evt']=previous;card.hass=window.hass;
+    result.stopped=led.dataset.effect==='blink';
+    return result;
+  });
+  assert.deepEqual(result,{effect:'bluewhiteblink',name:'led-bluewhite-blink',duration:'0.6s',
+    colors:['rgb(0, 36, 255)','rgb(255, 255, 255)'],stable:true,disabled:true,stopped:true});
+  await page.emulateMedia({reducedMotion:'reduce'});
 }
 
 async function testDashboard(page) {
@@ -202,7 +254,7 @@ async function testDashboard(page) {
   const mdiPath=process.env.OFE_MDI_MODULE;
   if(!mdiPath)throw new Error('Set OFE_MDI_MODULE to @mdi/js mdi.js (ES module) for visual tests.');
   const mdi=await import('data:text/javascript;base64,'+fs.readFileSync(path.resolve(mdiPath)).toString('base64'));
-  const names=['Gauge','Fan','TimerOutline','TimerSand','BellAlertOutline','CheckCircleOutline','HelpCircleOutline','Sprout','SerialPort','UsbPort','ElectricSwitch','Monitor','Chip','LanConnect','LanDisconnect','Wifi','SolderingIron','CarBrakeParking','AirFilter'];
+  const names=['Gauge','Fan','TimerOutline','TimerSand','BellAlertOutline','CheckCircleOutline','HelpCircleOutline','Sprout','SerialPort','UsbPort','ElectricSwitch','Monitor','Chip','LanConnect','LanDisconnect','Wifi','SolderingIron','CarBrakeParking','AirFilter','CrosshairsGps'];
   const icons=Object.fromEntries(names.map(name=>['mdi'+name,mdi['mdi'+name]]));
   const browser=await chromium.launch({headless:true,executablePath:process.env.OFE_BROWSER_EXECUTABLE});
   const output=path.join(root,'tests/artifacts/cards');fs.mkdirSync(output,{recursive:true});
@@ -211,6 +263,7 @@ async function testDashboard(page) {
       const page=await browser.newPage({viewport:{width,height:1000},reducedMotion:'reduce'});
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
       await host(page,lang,dark,icons);
+      if(lang==='de'&&dark&&[390,1440].includes(width))await testLocate(page);
       assert.deepEqual(errors,[]);
       const geometry=await page.evaluate(()=>{
         const issues=[];

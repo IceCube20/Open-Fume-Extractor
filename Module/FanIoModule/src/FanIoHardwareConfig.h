@@ -115,7 +115,7 @@ struct HardwareConfigV4 {
   LedStripConfigV4 leds;
   uint32_t checksum;
 };
-struct HardwareConfig {
+struct HardwareConfigV5 {
   uint32_t magic;
   uint16_t version, size;
   ChannelConfig inputs[MAX_INPUTS], outputs[MAX_OUTPUTS];
@@ -126,10 +126,23 @@ struct HardwareConfig {
   LedStripConfig leds;
   uint32_t checksum;
 };
+struct HardwareConfig {
+  uint32_t magic;
+  uint16_t version, size;
+  ChannelConfig inputs[MAX_INPUTS], outputs[MAX_OUTPUTS];
+  uint8_t fan_enable_pin, fan_pwm_pin, fan_tacho_pin, fan_flags, tacho_pulses_per_rev;
+  uint8_t fan_output_mode, fan_enable_flags, fan_pwm_flags, fan_min_power_percent, fan_max_power_percent;
+  uint8_t filter_mode, pressure_type, pressure_pin_a, pressure_pin_b, pressure_i2c_address;
+  uint32_t filter_lifetime_minutes;
+  LedStripConfig leds;
+  uint16_t fan_min_rpm; // 0 disables the optional low-RPM fault.
+  uint32_t checksum;
+};
 static const uint32_t CONFIG_MAGIC = 0x4F464943UL; // OFIC
-static const uint16_t CONFIG_VERSION = 5;
+static const uint16_t CONFIG_VERSION = 6;
 static_assert(sizeof(LedStripConfigV4)==offsetof(LedStripConfig,channel_brightness),"V4 LED layout must remain unchanged");
 static_assert(offsetof(HardwareConfigV4,leds)==offsetof(HardwareConfig,leds),"V4 hardware prefix must remain unchanged");
+static_assert(offsetof(HardwareConfigV5,leds)+sizeof(LedStripConfig)==offsetof(HardwareConfig,fan_min_rpm),"V5 hardware prefix must remain unchanged");
 
 inline uint32_t checksumBytes(const void* ptr, size_t len) {
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(ptr);
@@ -213,6 +226,7 @@ inline void defaults(HardwareConfig& cfg, bool pro) {
   cfg.fan_pwm_flags = 0;
   cfg.fan_min_power_percent = 10;
   cfg.fan_max_power_percent = 100;
+  cfg.fan_min_rpm = 0;
   cfg.filter_mode = pro ? FILTER_BOTH : FILTER_OFF;
   cfg.pressure_type = PRESSURE_NONE;
   cfg.pressure_pin_a = PIN_UNUSED;
@@ -317,6 +331,18 @@ inline bool load(Preferences& prefs, HardwareConfig& cfg, bool pro) {
     }
   }
 
+  if (stored_len == sizeof(HardwareConfigV5)) {
+    HardwareConfigV5 old;
+    if (prefs.getBytes("hwcfg", &old, sizeof(old)) == sizeof(old) && old.magic == CONFIG_MAGIC &&
+        old.version == 5 && old.size == sizeof(old) &&
+        old.checksum == checksumBytes(&old, offsetof(HardwareConfigV5, checksum))) {
+      defaults(cfg, pro);
+      // Do not copy V5 alignment padding into the new threshold field.
+      memcpy(&cfg, &old, offsetof(HardwareConfig, fan_min_rpm));
+      cfg.version = CONFIG_VERSION; cfg.size = sizeof(cfg); cfg.checksum = checksum(cfg);
+      if (validate(cfg, pro)) return true;
+    }
+  }
   if (stored_len == sizeof(HardwareConfigV4)) {
     HardwareConfigV4 old;
     if (prefs.getBytes("hwcfg",&old,sizeof(old))==sizeof(old) && old.magic==CONFIG_MAGIC &&

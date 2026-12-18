@@ -65,6 +65,8 @@ The JSON format is identified by product `Open Fume Extractor`,
 kind `fanio-hardware` and module type `FAN_IO` or `FAN_IO_PRO`.
 MCU 2.1.56/57 exported schema `1`; 2.1.58 exports schema `2` including per-channel
 brightness and still accepts schema-1 imports.
+MCU 2.1.91 exports schema `3` with the configurable minimum fan speed and still
+accepts schemas 1 and 2. See [RPM monitoring](FANIO_RPM_MONITORING.md).
 It includes all eight input and output slots, their GPIOs, aliases, active levels
 and pulls, the fan configuration, Pro filter configuration and all 32 LED zones.
 Filter calibration/runtime, active outputs, device identity, network credentials

@@ -27,7 +27,7 @@ def main():
         scheduler=(src/'MasterScheduler.cpp').read_text(encoding='utf-8-sig')
         state=(src/'ModulePowerSaveState.h').read_text(encoding='utf-8-sig')
         methods=[function(state,'module_update_uptime')]
-        methods += [function(scheduler,n) for n in ('setModulePowerSave','wakeModule','wakeAllModules',
+        methods += [function(scheduler,n) for n in ('setModulePowerSave','wakeModule','wakeFirmwareTarget','wakeAllModules',
                     'refreshPowerSaveActive','powerSaveIdle','updatePowerSave')]
         (OUT/'generated_power_save.inc.h').write_text('\n'.join(methods),encoding='utf-8')
         subprocess.run([str(vc/'bin/Hostx64/x64/cl.exe'),'/nologo','/EHsc','/std:c++17','/W4','/O2','/utf-8',

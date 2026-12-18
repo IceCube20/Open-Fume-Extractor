@@ -550,6 +550,8 @@ struct ModuleRecord {
   uint8_t display_theme = 0;
   uint8_t display_screensaver_min = 0;
   bool display_backlight_supported = false;
+  bool display_rotation_supported = false, display_rotation_pending = false;
+  uint8_t display_rotation = 0, display_rotation_active = 0;
   uint8_t display_backlight_mode = 0;
   uint8_t display_backlight_timeout_min = 5;
   bool display_backlight_on = true;

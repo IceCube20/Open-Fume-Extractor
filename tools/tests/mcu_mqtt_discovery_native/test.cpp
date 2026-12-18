@@ -45,6 +45,7 @@ static struct Scheduler {
   unsigned activeOutputMinSelectFlow() const { return 100; }
   unsigned activeOutputMaxSelectFlow() const { return 1000; }
 } scheduler;
+static const Scheduler& master_read_scheduler() { return scheduler; }
 static std::vector<std::string> messages;
 static unsigned deletes = 0, mqtt_manifest_delete_failed = 0;
 static unsigned mqtt_manifest_delete_total = 0, mqtt_manifest_last_delete_count = 0;

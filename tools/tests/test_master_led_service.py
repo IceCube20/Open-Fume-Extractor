@@ -6,6 +6,24 @@ SRC = ROOT / 'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src'
 
 
 class MasterLedServiceTests(unittest.TestCase):
+    def test_ota_wakes_target_before_lock_and_maintenance_exclusion(self):
+        source = (SRC / 'MasterScheduler.cpp').read_text()
+        begin = source.split('bool MasterScheduler::moduleFwBegin(', 1)[1].split(
+            'bool MasterScheduler::moduleFwChunk(', 1)[0]
+        wake = begin.index('wakeFirmwareTarget(addr)')
+        self.assertLess(wake, begin.index('SchedulerBusLock bus_lock'))
+        self.assertLess(wake, begin.index('master_display_wifi.beginFirmware(addr)'))
+        self.assertLess(wake, begin.index('module_fw_active_ = true'))
+        self.assertIn('if (!module_fw_active_ && !wakeFirmwareTarget(addr))', begin)
+        self.assertIn('FW_BEGIN wake not acknowledged', begin)
+
+    def test_web_leds_use_effective_eco_state(self):
+        mqtt = (SRC / 'MasterMqtt.inc.h').read_text()
+        state = mqtt.split('static void web_handle_led_state()', 1)[1].split(
+            '\n}', 1)[0]
+        self.assertIn('ofe_status_leds.ecoMode()', state)
+        self.assertNotIn('powerSaveActive()', state)
+
     def test_evt_uses_the_same_module_alarm_policy_as_the_alarm_centre(self):
         source = (SRC / 'MasterStatusLed.inc.h').read_text()
         self.assertIn('scheduler.moduleAlarmState(m)', source)

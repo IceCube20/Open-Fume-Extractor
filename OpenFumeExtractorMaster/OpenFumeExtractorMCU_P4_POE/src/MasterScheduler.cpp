@@ -5689,6 +5689,14 @@ bool MasterScheduler::processTelemetryResponse(uint8_t addr, const Frame& resp) 
       rec->display_theme = resp.payload[20];
       if (resp.len >= 22) rec->display_screensaver_min = resp.payload[21];
       rec->display_backlight_supported = resp.len >= 27;
+      rec->display_rotation_supported = resp.len >= 30 &&
+        (resp.payload[27] == 0 || resp.payload[27] == 180) &&
+        (resp.payload[28] == 0 || resp.payload[28] == 180);
+      if (rec->display_rotation_supported) {
+        rec->display_rotation = resp.payload[27];
+        rec->display_rotation_active = resp.payload[28];
+        rec->display_rotation_pending = resp.payload[29] != 0;
+      } else rec->display_rotation_pending = false;
       if (rec->display_backlight_supported) {
         rec->display_backlight_mode = resp.payload[24];
         rec->display_backlight_timeout_min = resp.payload[25];
@@ -8455,7 +8463,7 @@ bool MasterScheduler::calibrateFanIoProFilter(uint8_t addr, uint8_t action, uint
   if (ok) readTelemetry(addr);
   return ok;
 }
-bool MasterScheduler::setDisplaySettings(uint8_t addr, uint8_t brightness, uint8_t language, uint8_t theme, uint8_t screensaver_min, uint8_t backlight_mode, uint8_t backlight_timeout_min) {
+bool MasterScheduler::setDisplaySettings(uint8_t addr, uint8_t brightness, uint8_t language, uint8_t theme, uint8_t screensaver_min, uint8_t backlight_mode, uint8_t backlight_timeout_min, uint8_t rotation) {
   if (module_fw_active_ && addr == module_fw_target_) return false;
   ModuleRecord* rec = registry_.find(addr);
   if (!rec || !rec->online || !(rec->caps & CAP_DISPLAY)) return false;
@@ -8465,21 +8473,23 @@ bool MasterScheduler::setDisplaySettings(uint8_t addr, uint8_t brightness, uint8
     screensaver_min == 0 || screensaver_min == 1 || screensaver_min == 2 ||
     screensaver_min == 5 || screensaver_min == 10;
   if (!screensaver_valid) return false;
+  const bool rotation_requested = rotation != 0xFF;
+  if (rotation_requested && ((rotation != 0 && rotation != 180) || !rec->display_rotation_supported)) return false;
 
   const bool backlight_requested = backlight_mode != 0xFF || backlight_timeout_min != 0xFF;
   if ((backlight_mode != 0xFF && backlight_mode > 2) ||
       (backlight_timeout_min != 0xFF && (backlight_timeout_min < 1 || backlight_timeout_min > 60)) ||
       (backlight_requested && !rec->display_backlight_supported)) return false;
-  uint8_t payload[6] = {
+  uint8_t payload[7] = {
     brightness > 100 ? 0xFF : (brightness < 10 ? 10 : brightness),
     language > 1 ? 0xFF : language,
     theme > 1 ? 0xFF : theme,
     screensaver_requested ? screensaver_min : 0xFF,
-    backlight_mode, backlight_timeout_min
+    backlight_mode, backlight_timeout_min, rotation
   };
 
   Frame resp;
-  if (!request(addr, CMD_SET_STATE, payload, backlight_requested ? 6 : 4, resp, 100)) return false;
+  if (!request(addr, CMD_SET_STATE, payload, rotation_requested ? 7 : (backlight_requested ? 6 : 4), resp, 100)) return false;
   bool ok = resp.cmd == (CMD_SET_STATE | 0x80) && resp.len >= 1 && resp.payload[0] == STATUS_OK;
 
   // Older display firmwares only understood brightness/language/theme (3 bytes).
@@ -8487,7 +8497,8 @@ bool MasterScheduler::setDisplaySettings(uint8_t addr, uint8_t brightness, uint8
   // the screensaver time; otherwise the Web UI can report success although the
   // Display never received the fourth byte.
   if (ok && backlight_requested && resp.len < 7) return false;
-  if (!ok && !screensaver_requested && !backlight_requested && resp.cmd == (CMD_SET_STATE | 0x80) &&
+  if (ok && rotation_requested && (resp.len < 8 || resp.payload[7] != rotation)) return false;
+  if (!ok && !screensaver_requested && !backlight_requested && !rotation_requested && resp.cmd == (CMD_SET_STATE | 0x80) &&
       resp.len >= 1 && resp.payload[0] == STATUS_BAD_LEN) {
     if (!request(addr, CMD_SET_STATE, payload, 3, resp, 100)) return false;
     ok = resp.cmd == (CMD_SET_STATE | 0x80) && resp.len >= 1 && resp.payload[0] == STATUS_OK;
@@ -8507,6 +8518,8 @@ bool MasterScheduler::setDisplaySettings(uint8_t addr, uint8_t brightness, uint8
     if (applied_language != 0xFF) rec->display_language = applied_language;
     if (applied_theme != 0xFF) rec->display_theme = applied_theme;
     if (applied_screensaver != 0xFF) rec->display_screensaver_min = applied_screensaver;
+    if (resp.len >= 8 && (resp.payload[7] == 0 || resp.payload[7] == 180))
+      rec->display_rotation = resp.payload[7];
     if (resp.len >= 7) {
       rec->display_backlight_mode = resp.payload[5];
       rec->display_backlight_timeout_min = resp.payload[6];

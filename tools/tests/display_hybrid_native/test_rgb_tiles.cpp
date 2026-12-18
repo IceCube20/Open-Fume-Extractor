@@ -5,6 +5,7 @@
 #include <vector>
 #include <algorithm>
 #include "../../../Module/DisplayModule_800x480/src/OfeRgbTileCopy.h"
+#include "../../benchmarks/RgbTrialTileCopy.h"
 
 #ifndef DISPLAY_LVGL_LARGE_TILES
 #define DISPLAY_LVGL_LARGE_TILES 1
@@ -55,6 +56,25 @@ static void verify(int x, int y, int w, int h, size_t scratch_size, uint16_t mas
     assert(direct == expected);
     assert(std::equal(input.begin(), input.end(), aligned_input.begin() + offset));
     for (size_t i = 0; i < guard; ++i) assert(aligned_input[input.size() + offset + i] == 0xCDEF);
+    std::vector<uint16_t> forward(frame_pixels + 2 * guard, 0xBEEF), forward_expected = forward;
+    for (int r = 0; r < h; ++r)
+      for (int c = 0; c < w; ++c)
+        forward_expected[guard + (y + r) * 800 + x + c] = input[r * w + c] ^ mask;
+    assert(ofe_rgb_trial::copy0Direct(forward.data() + guard, 800, 480,
+      aligned_input.data() + offset, x, y, w, h, mask));
+    assert(forward == forward_expected);
+    assert(std::equal(input.begin(), input.end(), aligned_input.begin() + offset));
+    for (size_t i = 0; i < offset; ++i) assert(aligned_input[i] == 0xCDEF);
+    for (size_t i = 0; i < guard; ++i) assert(aligned_input[input.size() + offset + i] == 0xCDEF);
+    std::fill(direct.begin(), direct.end(), 0xBEEF);
+    assert(ofe_rgb_trial::copy180Bulk(direct.data() + guard, 800, 480,
+      aligned_input.data() + offset, 800 - x - w, 480 - y - h, w, h,
+      mask, rotate_rgb565_180_inplace));
+    assert(direct == expected);
+    for (size_t i = 0; i < input.size(); ++i)
+      assert(aligned_input[offset + i] == (input[input.size() - 1 - i] ^ mask));
+    for (size_t i = 0; i < offset; ++i) assert(aligned_input[i] == 0xCDEF);
+    for (size_t i = 0; i < guard; ++i) assert(aligned_input[input.size() + offset + i] == 0xCDEF);
   }
   for (size_t i = 0; i < guard; ++i) {
     assert(scratch[i] == 0xCDEF && scratch[scratch_size + guard + i] == 0xCDEF);
@@ -91,6 +111,17 @@ int main() {
   assert(!ofe_rgb_tile::copy180(&one, 1, 1, -1, 0, 1, 1, &one, &one, 1, 0, rotate_rgb565_180_inplace));
   assert(!ofe_rgb_tile::copy180(&one, 1, 1, 0, 0, 1, 1, &one, &one, 0, 0, rotate_rgb565_180_inplace));
   assert(one == 42);
+  for (auto shape : {std::vector<int>{-1, 0, 1, 1}, {0, -1, 1, 1},
+                      {0, 0, 0, 1}, {0, 0, 1, 0}, {1, 0, 1, 1},
+                      {0, 1, 1, 1}, {0, 0, 2, 1}, {0, 0, 1, 2}}) {
+    uint16_t source = 7;
+    assert(!ofe_rgb_trial::copy180Bulk(&one, 1, 1, &source,
+      shape[0], shape[1], shape[2], shape[3], 0xFFFF, rotate_rgb565_180_inplace));
+    assert(one == 42 && source == 7);
+    assert(!ofe_rgb_trial::copy0Direct(&one, 1, 1, &source,
+      shape[0], shape[1], shape[2], shape[3], 0xFFFF));
+    assert(one == 42 && source == 7);
+  }
 
   unsigned old_calls = 0, new_calls = 0;
   auto old_frame = render_view(32, old_calls);

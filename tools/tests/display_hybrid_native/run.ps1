@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Native tests failed' }
 $python = Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
 & $python "$PSScriptRoot\extract_wifi_timing.py" "$build\generated_wifi_timing.inc.h"
 if ($LASTEXITCODE -ne 0) { throw 'WiFi timing source extraction failed' }
-& "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W3 "/I$PSScriptRoot\stubs" "/I$root\OpenFumeExtractorMaster\OpenFumeExtractorMCU_S3\src\bus" "/I$build" "$PSScriptRoot\test_wifi_timing.cpp" "$build\Rs485PeripheralBus.obj" "/Fo$build\" "/Fe$build\test_wifi_timing.exe"
+& "$vc\bin\Hostx64\x64\cl.exe" /nologo /EHsc /std:c++17 /utf-8 /W3 "/I$PSScriptRoot\stubs" "/I$root\Module\DisplayModule_800x480\src" "/I$root\OpenFumeExtractorMaster\OpenFumeExtractorMCU_S3\src\bus" "/I$build" "$PSScriptRoot\test_wifi_timing.cpp" "$build\Rs485PeripheralBus.obj" "/Fo$build\" "/Fe$build\test_wifi_timing.exe"
 if ($LASTEXITCODE -ne 0) { throw 'WiFi timing native build failed' }
 & "$build\test_wifi_timing.exe"
 if ($LASTEXITCODE -ne 0) { throw 'WiFi timing regressions failed' }

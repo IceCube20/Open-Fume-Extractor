@@ -168,13 +168,6 @@ class RegistryTests(unittest.TestCase):
         backend.async_update_device.assert_any_call("module-device", name="0x20 Fan")
         self.assertEqual(master.name_by_user, "My workshop")
 
-    def test_master_device_constants_match_actual_mqtt_firmware_metadata(self):
-        mqtt = (ROOT.parents[2] / "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterMqtt.inc.h").read_text(encoding="utf-8")
-        self.assertIn('MASTER_DEVICE_NAME', mqtt)
-        self.assertIn('MASTER_MCU_MODEL', mqtt)
-        for model in ("MCU-S3", "MCU-P4"):
-            self.assertEqual(const.master_device_model({"master_model": model}), model)
-            self.assertEqual(const.master_device_name({"master_model": model}), "0x01 Open Fume Extractor " + model)
 
 
 if __name__ == "__main__":

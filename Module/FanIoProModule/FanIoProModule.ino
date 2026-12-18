@@ -99,9 +99,6 @@ static const uint8_t FAN_PWM_LEDC_CHANNEL = 0;
 #define FAN_TACHO_FAULT_MIN_POWER 100
 #endif
 
-#ifndef FAN_LOW_RPM_FAULT_MIN_RPM
-#define FAN_LOW_RPM_FAULT_MIN_RPM 0
-#endif
 
 #ifndef OUTPUT_FAILSAFE_TIMEOUT_MS
 #define OUTPUT_FAILSAFE_TIMEOUT_MS 8000UL
@@ -135,7 +132,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 80
+#define OFE_MODULE_FW_PATCH 82
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -788,15 +785,12 @@ static void update_rpm() {
     fault_mask &= (uint16_t)~(FAULT_NO_TACH | FAULT_LOW_RPM);
   } else if (fan_rpm > 0) {
     fault_mask &= (uint16_t)~FAULT_NO_TACH;
-#if FAN_LOW_RPM_FAULT_MIN_RPM > 0
-    if (fan_demand_since_ms && (uint32_t)(now - fan_demand_since_ms) >= FAN_TACHO_STALL_TIMEOUT_MS && fan_rpm < FAN_LOW_RPM_FAULT_MIN_RPM) {
+    if (hw_config.fan_min_rpm > 0 && fan_demand_since_ms &&
+        (uint32_t)(now - fan_demand_since_ms) >= FAN_TACHO_STALL_TIMEOUT_MS && fan_rpm < hw_config.fan_min_rpm) {
       fault_mask |= FAULT_LOW_RPM;
     } else {
       fault_mask &= (uint16_t)~FAULT_LOW_RPM;
     }
-#else
-    fault_mask &= (uint16_t)~FAULT_LOW_RPM;
-#endif
   } else if (fan_demand_since_ms && (uint32_t)(now - fan_demand_since_ms) >= FAN_TACHO_STALL_TIMEOUT_MS) {
     fault_mask |= FAULT_NO_TACH;
     fault_mask &= (uint16_t)~FAULT_LOW_RPM;
@@ -916,11 +910,17 @@ static void handle_fw_chunk(const Frame& req) {
   const uint32_t offset = get_u32_le(req.payload);
   const uint8_t n = req.len - 4;
   if (offset != fw_update_offset) {
-    if (offset < fw_update_offset && (uint32_t)offset + n <= fw_update_offset) {
+    if (offset < fw_update_offset && n <= fw_update_offset - offset) {
       fw_update_touch();
       send_status_response(req, STATUS_OK);
       return;
     }
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BAD_VALUE);
+    return;
+  }
+  if (n > UINT32_MAX - offset || (fw_update_size &&
+      (offset > fw_update_size || n > fw_update_size - offset))) {
     fw_update_abort_local();
     send_status_response(req, STATUS_BAD_VALUE);
     return;
@@ -940,7 +940,13 @@ static void handle_fw_end(const Frame& req) {
     send_status_response(req, STATUS_BUSY);
     return;
   }
-  const bool ok = fw_update_buffer_flush() && Update.end(true);
+  if (!fw_update_offset || (fw_update_size && fw_update_offset != fw_update_size)) {
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BAD_VALUE);
+    return;
+  }
+  const bool ok = fw_update_buffer_flush() && Update.end(fw_update_size == 0);
+  if (!ok) fw_update_abort_local();
   fw_update_active = false;
   send_status_response(req, ok ? STATUS_OK : STATUS_BUSY);
   if (ok) {
@@ -1245,6 +1251,7 @@ static const char* dynamic_descriptor_text() {
   for (uint8_t i=0;i<ofe_fanio::LED_CHANNELS;++i) descriptor_append("led_ch_brightness%u=%u\n",i,hw_config.leds.channel_brightness[i]);
   const bool use_pressure = hw_config.filter_mode == ofe_fanio::FILTER_PRESSURE || hw_config.filter_mode == ofe_fanio::FILTER_BOTH;
   const bool fan_configured = fan_output_configured();
+  descriptor_append("fan_rpm_config=1\nfan_min_rpm=%u\n", hw_config.fan_min_rpm);
   // Filter runtime/mode entities stay stable; visibility is decided by the master.
   uint8_t count = 2U + (use_pressure ? 2U : 0U);
   const uint32_t led_enabled = ofe_fanio::ledEnabledMask(hw_config.leds);
@@ -1576,7 +1583,7 @@ static void handle_io_config(const Frame& req) {
       ofe_fanio::copyName(ch.name, fallback);
     }
   } else if (action == IO_CONFIG_FAN) {
-    if (req.len != 7 && req.len != 9 && req.len != 14) { send_status_response(req, STATUS_BAD_LEN); return; }
+    if (req.len != 7 && req.len != 9 && req.len != 14 && req.len != 16) { send_status_response(req, STATUS_BAD_LEN); return; }
     next.fan_enable_pin = req.payload[1]; next.fan_pwm_pin = req.payload[2]; next.fan_tacho_pin = req.payload[3];
     next.fan_flags = req.payload[4] ? ofe_fanio::CHANNEL_ENABLED : 0;
     next.tacho_pulses_per_rev = req.payload[6];
@@ -1590,13 +1597,14 @@ static void handle_io_config(const Frame& req) {
       if (!fan_pwm_frequency_valid(requested_pwm_frequency_hz)) { send_status_response(req, STATUS_BAD_VALUE); return; }
       next_pwm_frequency_hz = requested_pwm_frequency_hz;
     }
-    if (req.len == 14) {
+    if (req.len >= 14) {
       next.fan_output_mode = req.payload[9];
       next.fan_enable_flags = req.payload[10] ? ofe_fanio::FAN_ENABLE_ACTIVE_LOW : 0;
       next.fan_pwm_flags = req.payload[11] & (ofe_fanio::FAN_PWM_ACTIVE_LOW | ofe_fanio::FAN_PWM_OPEN_DRAIN);
       next.fan_min_power_percent = req.payload[12];
       next.fan_max_power_percent = req.payload[13];
     }
+    if (req.len == 16) next.fan_min_rpm = get_u16_le(req.payload + 14);
   } else if (action == IO_CONFIG_FILTER) {
     if (!pro_module || req.len != 10) { send_status_response(req, pro_module ? STATUS_BAD_LEN : STATUS_NOT_SUPPORTED); return; }
     next.filter_mode = req.payload[1]; next.pressure_type = req.payload[2]; next.pressure_pin_a = req.payload[3];

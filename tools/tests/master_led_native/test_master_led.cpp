@@ -29,10 +29,21 @@ int main() {
   assert(leds.brightness() == 128 && leds.ecoMode());
   assert(leds.busEvent() == OFE_LED_EVENT_BUS_ONLINE && leds.moduleEvent() == OFE_LED_EVENT_WARNING);
   leds.setFirmwareUpdate(true); assert(leds.moduleEvent() == OFE_LED_EVENT_FW_UPDATE);
+  assert(!leds.ecoMode());
   leds.setFirmwareUpdate(false); assert(leds.moduleEvent() == OFE_LED_EVENT_WARNING);
+  assert(leds.ecoMode());
   create_ok = false; MasterStatusLedService fallback;
   assert(!fallback.begin()); fallback.setBusOnline(true);
   const unsigned fallback_before = rmt_writes; fallback.tick(); assert(rmt_writes > fallback_before);
+  fallback.setBrightness(128);fallback.setFirmwareUpdate(true);fallback.tick();
+  uint32_t ota_bits[64];
+  for(unsigned bit=0;bit<64;++bit)ota_bits[bit]=last_frame[bit].duration0;
+  fallback.setEcoMode(true);fallback.tick();
+  assert(!fallback.ecoMode());
+  // Both OFE and EVT must match the undimmed OTA frame, not only logical flags.
+  for(unsigned bit=0;bit<64;++bit)assert(last_frame[bit].duration0==ota_bits[bit]);
+  fallback.setFirmwareUpdate(false);assert(fallback.ecoMode());
+  fallback.setEcoMode(false);
   for (const auto event : {OFE_LED_EVENT_OFF, OFE_LED_EVENT_EXTRACTOR_ON, OFE_LED_EVENT_AFTER_RUN,
                             OFE_LED_EVENT_CONTINUOUS, OFE_LED_EVENT_WARNING, OFE_LED_EVENT_CRITICAL}) {
     fallback.setModuleEvent(event);

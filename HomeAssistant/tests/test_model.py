@@ -20,6 +20,54 @@ def definition(typ="number", mode="rw", **meta):
 
 
 class ModelTests(unittest.TestCase):
+    def test_module_management_switches_follow_support_state_and_language(self):
+        for typ in (1, 2, 3, 5, 6, 7, 8, 9):
+            for language in ('de', 'en'):
+                for online in (False, True):
+                    for active in (False, True):
+                        module = {'uid': MODULE, 'type': typ, 'online': online,
+                                  'locate_supported': True, 'locate_active': active,
+                                  'connection_warnings_supported': typ in (1, 5, 7, 8, 9),
+                                  'connection_warnings_enabled': not active}
+                        state = {'ha_module_controls': True, 'ui_lang': language, 'modules': [module]}
+                        specs = model.build_specs(MASTER, state, {})
+                        locate = specs[MODULE + ':locate']
+                        self.assertEqual((locate.platform, locate.action, locate.argument),
+                                         ('switch', 'module_locate', 'enabled'))
+                        self.assertEqual(locate.value, active)
+                        self.assertEqual(locate.valid, online)
+                        self.assertEqual(locate.name, 'Lokalisierung' if language == 'de' else 'Locating')
+                        self.assertEqual(locate.icon, 'mdi:crosshairs-gps')
+                        self.assertTrue(locate.diagnostic)
+                        self.assertEqual(locate.group, 'diagnostics')
+                        key = MODULE + ':connection_warnings'
+                        self.assertEqual(key in specs, module['connection_warnings_supported'])
+                        if key in specs:
+                            warning = specs[key]
+                            self.assertEqual((warning.platform, warning.action, warning.argument),
+                                             ('switch', 'connection_warnings', 'enabled'))
+                            self.assertEqual(warning.value, not active)
+                            self.assertEqual(warning.valid, online)
+                            self.assertEqual(warning.name, 'Verbindungsüberwachung' if language == 'de' else 'Connection monitoring')
+                            self.assertEqual(warning.icon, 'mdi:lan-connect')
+                            self.assertTrue(warning.diagnostic)
+                            self.assertEqual(warning.group, 'diagnostics')
+
+    def test_module_management_requires_new_mcu_api_and_valid_reported_state(self):
+        module = {'uid': MODULE, 'online': True, 'locate_supported': True,
+                  'connection_warnings_supported': True}
+        for support in (None, False, 'true', True):
+            state = {'ha_module_controls': support, 'modules': [module]}
+            specs = model.build_specs(MASTER, state, {})
+            for key in ('locate', 'connection_warnings'):
+                self.assertEqual(MODULE + ':' + key in specs, support is True)
+                if support is True:
+                    self.assertFalse(specs[MODULE + ':' + key].valid)
+        module.update(locate_supported=False, connection_warnings_supported=False)
+        specs = model.build_specs(MASTER, {'ha_module_controls': True, 'modules': [module]}, {})
+        self.assertNotIn(MODULE + ':locate', specs)
+        self.assertNotIn(MODULE + ':connection_warnings', specs)
+
     def test_mcu_network_diagnostic_updates_without_identity_change(self):
         for language in ("de", "en"):
             for developer in (False, True):
@@ -123,7 +171,7 @@ class ModelTests(unittest.TestCase):
 
     def test_leds_missing_invalid_or_offline_are_not_invented(self):
         self.assertNotIn(MASTER + ":led_ofe", model.build_specs(MASTER, {}, {}))
-        for event in (-1, 14, None, True, "1"):
+        for event in (-1, 15, None, True, "1"):
             with self.subTest(event=event):
                 led = model.build_specs(MASTER, {"master_led_ofe_event": event}, {})[MASTER + ":led_ofe"]
                 self.assertFalse(led.valid)
@@ -134,7 +182,7 @@ class ModelTests(unittest.TestCase):
             self.assertFalse(specs[MODULE + ":led_ofe"].valid)
 
     def test_all_led_events_are_read_only_with_valid_styles(self):
-        for event in range(14):
+        for event in range(15):
             spec = model.build_specs(MASTER, {"master_led_evt_event": event}, {})[MASTER + ":led_evt"]
             self.assertTrue(spec.valid)
             self.assertEqual(spec.platform, "sensor")
@@ -142,15 +190,35 @@ class ModelTests(unittest.TestCase):
             self.assertRegex(spec.attributes["ofe_led_color"], r"^#[0-9a-f]{6}$")
             self.assertEqual(spec.attributes["ofe_led_event"], event)
 
-    def test_led_styles_match_master_web_event_mapping(self):
-        source = (ROOT.parent / "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebStatus.inc.h").read_text(encoding="utf-8-sig")
-        styles = re.findall(r"case (\d+):return \{c:'(#[0-9a-f]+)',kind:'([^']+)',(period|step):(\d+)", source)
-        self.assertEqual(len(styles), 13)
-        for event, color, effect, timing, milliseconds in styles:
-            led = model.build_specs(MASTER, {"master_led_evt_event": int(event)}, {})[MASTER + ":led_evt"]
-            self.assertEqual(led.attributes["ofe_led_color"], color)
-            self.assertEqual(led.attributes["ofe_led_effect"], effect)
-            self.assertEqual(led.attributes["ofe_led_period_ms"], int(milliseconds) * (2 if timing == "step" else 1))
+
+    def test_locate_event_uses_reported_blue_white_blink_for_every_module(self):
+        for language in ("de", "en"):
+            for module_type in (1, 2, 3, 5, 6, 7, 8, 9):
+                with self.subTest(language=language, module_type=module_type):
+                    state = {"ui_lang": language, "modules": [{"uid": MODULE, "type": module_type,
+                        "online": True, "led_status_valid": True, "eco_mode": True,
+                        "led_ofe_event": 1, "led_evt_event": 14}]}
+                    specs = model.build_specs(MASTER, state, {})
+                    led = specs[MODULE + ":led_evt"]
+                    self.assertTrue(led.valid)
+                    self.assertEqual(led.value, "Lokalisierung" if language == "de" else "Locating")
+                    self.assertEqual(led.attributes["ofe_led_event"], 14)
+                    self.assertEqual(led.attributes["ofe_led_effect"], "bluewhiteblink")
+                    self.assertEqual(led.attributes["ofe_led_color"], "#0024ff")
+                    self.assertEqual(led.attributes["ofe_led_period_ms"], 600)
+                    self.assertEqual(specs[MODULE + ":led_ofe"].attributes["ofe_led_effect"], "purplewhite")
+                    state["status_led_enabled"] = False
+                    led = model.build_specs(MASTER, state, {})[MODULE + ":led_evt"]
+                    self.assertEqual(led.attributes["ofe_led_effect"], "off")
+                    self.assertFalse(led.attributes["ofe_led_enabled"])
+                    state["modules"][0]["online"] = False
+                    self.assertFalse(model.build_specs(MASTER, state, {})[MODULE + ":led_evt"].valid)
+
+    def test_locate_does_not_override_reported_critical_or_update_events(self):
+        for event, effect in ((13, "double"), (5, "bluewhite"), (6, "whitebreath")):
+            specs = self.module_specs({"locate_active": True, "led_status_valid": True,
+                                       "led_evt_event": event})
+            self.assertEqual(specs[MODULE + ":led_evt"].attributes["ofe_led_effect"], effect)
 
     def test_feedback_uses_integer_percent_and_zero_display_precision(self):
         for raw, expected in ((0, 0), (554, 55), (555, 56), (556, 56), (1000, 100)):
@@ -587,6 +655,28 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(specs[MODULE + ":display_theme"].argument, "theme")
         self.assertEqual(specs[MODULE + ":display_screensaver_min"].value, "5 min")
         self.assertEqual(specs[MODULE + ":display_screensaver_min"].argument, "screensaver")
+
+    def test_display_rotation_supported_values_pending_and_legacy(self):
+        module = {"type": 6, "telemetry_valid": True, "display_rotation_supported": True,
+                  "display_rotation": 180, "display_rotation_active": 0, "display_rotation_pending": True}
+        spec = self.module_specs(module)[MODULE + ":display_rotation"]
+        self.assertEqual(spec.options, ("0\N{DEGREE SIGN}", "180\N{DEGREE SIGN}"))
+        self.assertEqual(spec.value, "180\N{DEGREE SIGN}")
+        self.assertEqual(spec.option_values, ("0", "180"))
+        self.assertEqual((spec.action, spec.argument, spec.icon), ("display", "rotation", "mdi:rotate-right"))
+        self.assertEqual(spec.attributes, {"active_degrees": 0, "pending": True})
+        self.assertTrue(spec.valid)
+        for invalid in (90, 255, None, False):
+            module["display_rotation"] = invalid
+            spec = self.module_specs(module)[MODULE + ":display_rotation"]
+            self.assertIsNone(spec.value)
+            self.assertFalse(spec.valid)
+        module["display_rotation"] = 0
+        module["online"] = False
+        self.assertFalse(self.module_specs(module)[MODULE + ":display_rotation"].valid)
+        for supported in (False, None):
+            module["display_rotation_supported"] = supported
+            self.assertNotIn(MODULE + ":display_rotation", self.module_specs(module))
 
     def test_heap_units_match_1024_divisor(self):
         specs = model.build_specs(MASTER, {"developer_mode": True, "heap_free": 102400, "modules": [

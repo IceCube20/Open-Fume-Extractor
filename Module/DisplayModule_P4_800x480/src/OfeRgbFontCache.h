@@ -88,6 +88,10 @@ class FontCache {
     descriptor_.glyph_dsc = glyphs;
     descriptor_.bpp = 8;
     descriptor_.stride = LV_DRAW_BUF_STRIDE_ALIGN;
+#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR == 6 && LVGL_VERSION_PATCH >= 1
+    // The converted A8 bitmap has its own bounds, not the original A4 length.
+    descriptor_.glyph_bitmap_len = static_cast<uint32_t>(offset);
+#endif
     font_ = *source_;
     font_.dsc = &descriptor_;
     font_.static_bitmap = 1;

@@ -6,6 +6,18 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <mutex>
+#include <new>
+#include "OfeDisplayStatusExchange.h"
+
+TaskHandle_t xTaskGetCurrentTaskHandle() { return reinterpret_cast<void*>(1); }
+SemaphoreHandle_t xSemaphoreCreateMutex() { return new std::mutex; }
+int xSemaphoreTake(SemaphoreHandle_t p,uint32_t timeout) {
+  auto& mutex=*static_cast<std::mutex*>(p);
+  if(!timeout) return mutex.try_lock()?pdTRUE:0;
+  mutex.lock(); return pdTRUE;
+}
+void xSemaphoreGive(SemaphoreHandle_t p) { static_cast<std::mutex*>(p)->unlock(); }
 
 #ifndef RGB
 #define RGB 0
@@ -29,8 +41,16 @@ struct DisplayStatus { uint8_t bytes[64]; };
 struct DisplayModuleSummary { uint8_t bytes[32]; };
 struct DisplayUniversalModuleCache { uint8_t bytes[128]; };
 struct DisplayModuleDetail { bool valid; uint8_t addr,type; uint32_t caps; uint8_t bytes[64]; };
-static DisplayStatus *status_psram=nullptr,*last_drawn_status_psram=nullptr;
-static DisplayModuleSummary *module_summaries=nullptr,*expected_modules=nullptr;
+static DisplayStatus* last_drawn_status_psram=nullptr;
+using DisplayStatusExchange=OfeDisplayStatusExchange<DisplayStatus,DisplayModuleSummary,DISPLAY_MODULE_CAPACITY>;
+static DisplayStatusExchange status_exchange;
+static DisplayStatusExchange::State* status_model=nullptr;
+#if RGB
+static DisplayStatusExchange::State* status_gui=nullptr;
+#else
+static DisplayStatusExchange::State status_gui_storage;
+static DisplayStatusExchange::State* status_gui=&status_gui_storage;
+#endif
 static DisplayUniversalModuleCache* universal_module_cache=nullptr;
 static DisplayModuleDetail *selected_module_psram=nullptr,*detail_parse_scratch_psram=nullptr;
 struct Exchange {bool begin(DisplayModuleDetail* p) {return p != nullptr;}} detail_exchange;
@@ -131,9 +151,10 @@ struct String : std::string { explicit String(int32_t n):std::string(std::to_str
 static void reset_allocations() {
   for(void* p:allocations) std::free(p);
   allocations.clear(); allocation_caps.clear(); allocation_call=0; fail_at=-1; fail_count=0;
-  status_psram=last_drawn_status_psram=nullptr; module_summaries=expected_modules=nullptr;
+  last_drawn_status_psram=nullptr; status_model=nullptr;
   universal_module_cache=nullptr; selected_module_psram=detail_parse_scratch_psram=nullptr;
 #if RGB
+  status_gui=nullptr;
   fw_update_write_buffer=nullptr;
 #endif
 }
@@ -148,18 +169,20 @@ static void test_allocations() {
     assert(!alloc_cache(16,1,"fault",internal)); assert(allocation_call==2);
   }
   reset_allocations(); assert(init_psram_caches()); const int slots=allocation_call;
-  assert(slots==(RGB?8:3));
+  assert(slots==(RGB?7:4));
   for(int slot=0;slot<slots;++slot) {
     for(int failures:{1,2}) {
       reset_allocations(); fail_at=slot; fail_count=failures;
-      // Slot zero on RGB is optional OTA staging; every other slot is required.
-      const bool optional=RGB && slot==0;
+      // The first two RGB slots are snapshots, followed by optional OTA staging.
+      const bool optional=RGB && slot==2;
       assert(init_psram_caches()==(failures==1 || optional));
       auto* retained=selected_module_psram;
       const int before=allocation_call;
+      const size_t alive=allocations.size();
       fail_count=0; assert(init_psram_caches());
       if(retained) assert(selected_module_psram==retained);
-      assert(allocation_call-before==(failures==2?1:0));
+      assert(allocation_call-before==size_t(slots)-alive);
+      assert(allocations.size()==size_t(slots));
     }
   }
   reset_allocations(); fail_at=0; fail_count=100;

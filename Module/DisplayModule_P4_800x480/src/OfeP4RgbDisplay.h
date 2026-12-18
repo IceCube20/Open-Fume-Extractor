@@ -246,14 +246,15 @@ public:
     return sync_.present(panel_, framebuffer_, false);
   }
 
-  void requestDmaResync() {
-    if (!panel_) return;
+  bool requestDmaResync() {
+    if (!panel_) return false;
     // esp_lcd schedules the actual DMA restart for the next VSYNC, so the
     // raster is repaired without an asynchronous mid-frame restart.
     const esp_err_t err = esp_lcd_rgb_panel_restart(panel_);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
       Serial.printf("RGB DMA resync request failed: 0x%X\n", (unsigned)err);
     }
+    return err == ESP_OK;
   }
 
   uint16_t* getFramebuffer() {

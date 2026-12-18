@@ -254,6 +254,7 @@ def presentation(spec: Spec) -> None:
         "main_input": "source-branch", "main_output": "fan", "main_power": "fan",
         "weller_speed": "fan", "brightness": "brightness-6", "display_language": "translate",
         "display_theme": "theme-light-dark", "display_screensaver_min": "monitor-screenshot",
+        "display_rotation": "rotate-right",
         "backlight_mode": "lightbulb-auto-outline", "backlight_timeout": "timer-outline",
         "backlight_on": "lightbulb-outline",
         "jbc_usb_station_error": "alert-circle-outline", "error": "alert-circle-outline",
@@ -267,6 +268,7 @@ def presentation(spec: Spec) -> None:
         "filter_remaining": "timer-sand", "reset_filter": "air-filter",
         "restart": "restart", "reboot": "restart", "eco": "sprout", "power_save_active": "sprout",
         "serial_number": "barcode",
+        "locate": "crosshairs-gps", "connection_warnings": "lan-connect",
     }
     if not spec.icon and leaf in icons:
         spec.icon = "mdi:" + icons[leaf]
@@ -339,10 +341,13 @@ def mqtt_presentation(spec: Spec, state: dict, master_uid: str) -> None:
         "main_power": ("Leistung", "Power"), "brightness": ("Helligkeit", "Brightness"),
         "display_language": ("Sprache", "Language"), "display_theme": ("Farbschema", "Theme"),
         "display_screensaver_min": ("Ruhemodus", "Screensaver"), "restart": ("Neustart", "Restart"),
+        "display_rotation": ("Ausrichtung", "Orientation"),
         "backlight_mode": ("Beleuchtung ausschalten", "Backlight off"),
         "backlight_timeout": ("Beleuchtung Wartezeit", "Backlight delay"),
         "backlight_on": ("Hintergrundbeleuchtung", "Backlight"),
         "reboot": ("Neustart", "Restart"), "eco": ("Energiesparen", "Power saving"),
+        "locate": ("Lokalisierung", "Locating"),
+        "connection_warnings": ("Verbindungsüberwachung", "Connection monitoring"),
         "power_save_active": ("Energiesparen", "Power saving"),
         "work": ("Work", "Work"), "feedback_rpm": ("Lüfter RPM", "Fan RPM"),
         "feedback_power": ("Ausgang Rückmeldung", "Output power feedback"),
@@ -722,6 +727,15 @@ def module_specs(uid: str, module: dict, online: bool, definitions: list):
             value = options[values.index(raw)] if raw in values else None
             yield Spec(uid, key, "select", name, value, valid, action="display", argument=argument,
                        options=options, option_values=values)
+        if module.get("display_rotation_supported"):
+            raw = str(module.get("display_rotation"))
+            values = ("0", "180")
+            options = ("0\N{DEGREE SIGN}", "180\N{DEGREE SIGN}")
+            value = options[values.index(raw)] if raw in values else None
+            yield Spec(uid, "display_rotation", "select", "Orientation", value, valid and raw in values,
+                       action="display", argument="rotation", options=options, option_values=values,
+                       attributes={"active_degrees": module.get("display_rotation_active"),
+                                   "pending": bool(module.get("display_rotation_pending"))})
         if module.get("display_backlight_supported"):
             options = ("Off", "Only in power saving", "Always")
             mode = module.get("display_backlight_mode")
@@ -880,6 +894,7 @@ def led_specs(uid: str, data: dict, master: bool, enabled: bool, german: bool):
         ("Dauerbetrieb", "Continuous", "#0046ff", "blink", 1000),
         ("Warnung", "Warning", "#ffaa00", "blink", 1000),
         ("Kritischer Fehler", "Critical", "#ff0000", "double", 900),
+        ("Lokalisierung", "Locating", "#0024ff", "bluewhiteblink", 600),
     )
     prefix = "master_led_" if master else "led_"
     valid = master or bool(data.get("online") and data.get("led_status_valid"))
@@ -1022,6 +1037,16 @@ def build_specs(master_uid: str, state: dict, definitions: dict[str, list]) -> d
             if key in module:
                 add(Spec(uid, key, "sensor", name, module[key], online, diagnostic=True))
         add(Spec(uid, "reboot", "button", "Restart", valid=online, action="module_reboot", diagnostic=True))
+        if state.get("ha_module_controls") is True:
+            if module.get("locate_supported"):
+                add(Spec(uid, "locate", "switch", "Locating", module.get("locate_active"),
+                         valid=online and isinstance(module.get("locate_active"), bool),
+                         action="module_locate", argument="enabled", diagnostic=True))
+            if module.get("connection_warnings_supported"):
+                add(Spec(uid, "connection_warnings", "switch", "Connection monitoring",
+                         module.get("connection_warnings_enabled"),
+                         valid=online and isinstance(module.get("connection_warnings_enabled"), bool),
+                         action="connection_warnings", argument="enabled", diagnostic=True))
         if module.get("type") == 6:
             add(Spec(uid, "brightness", "number", "Brightness", module.get("display_brightness_pct"), telemetry,
                      "%", "display", "brightness", minimum=10, maximum=100))

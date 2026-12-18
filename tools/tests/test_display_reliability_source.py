@@ -18,7 +18,9 @@ class DisplayReliabilityTests(unittest.TestCase):
                 self.assertTrue(init.startswith('static bool '))
                 required = ['selected_module_psram', 'detail_parse_scratch_psram', 'universal_module_cache']
                 if '800x480' in name:
-                    required += ['status_psram', 'last_drawn_status_psram', 'module_summaries', 'expected_modules']
+                    required += ['last_drawn_status_psram']
+                self.assertIn('if (!status_exchange.begin(status_model, status_gui)) return false;', init)
+                self.assertLess(init.index('status_exchange.begin('), init.index('  return '))
                 result = init[init.rindex('  return '):]
                 for pointer in required:
                     self.assertIn(pointer, result)
@@ -36,9 +38,15 @@ class DisplayReliabilityTests(unittest.TestCase):
                 for consumer in ('lvgl_init_ui();', 'display_wifi.begin(', 'start_rs485_task_if_enabled();', 'display_gui.begin('):
                     self.assertLess(end, setup.index(consumer), consumer)
                 loop = source.split('void loop() {', 1)[1]
-                guard = 'if (!display_caches_ready) { delay(100); return; }'
-                for consumer in ('serial_cli_tick();', 'poll_rs485();', 'process_display_ui_once();'):
+                # RGB diagnostics deliberately remain accessible after a failed
+                # cache allocation; bus/GUI consumers must still stop here.
+                guard = ('if (!display_caches_ready) { serial_cli_tick(); delay(100); return; }'
+                         if '800x480' in name else
+                         'if (!display_caches_ready) { delay(100); return; }')
+                for consumer in ('poll_rs485();', 'process_display_ui_once();'):
                     self.assertLess(loop.index(guard), loop.index(consumer))
+                if '800x480' not in name:
+                    self.assertLess(loop.index(guard), loop.index('serial_cli_tick();'))
                 # No large emergency record is placed back on an automatic stack.
                 self.assertNotRegex(source, r'\bDisplayModuleDetail\s+\w+\s*(?:[;={])')
                 handler = function(source, 'handle_display_module_detail')

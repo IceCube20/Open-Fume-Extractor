@@ -89,7 +89,7 @@ private:
     filling_=false; dirty_=false; reload_on_save_=false;
   }
   void open() {
-    if (root_) return;
+    if (root_ || fw_update_active.load() || fw_update_reboot_ms.load()) return;
     de_=display_language==1;
     int w=lv_display_get_horizontal_resolution(nullptr),h=contentHeight();
     // Keep the live screen header visible, including alarm and transport status.

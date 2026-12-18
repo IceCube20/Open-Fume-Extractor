@@ -18,7 +18,7 @@ class ConnectionWarningTests(unittest.TestCase):
     def test_single_policy_for_web_and_display_alarms(self):
         web = (MCU / 'WebStatus.inc.h').read_text(encoding='utf-8')
         scheduler = (MCU / 'MasterScheduler.cpp').read_text(encoding='utf-8')
-        self.assertIn('const auto alarm = scheduler.moduleAlarmState(m);', web)
+        self.assertIn('const auto alarm = master_read_scheduler().moduleAlarmState(m);', web)
         self.assertIn('const auto alarm = moduleAlarmState(rec);', scheduler)
         self.assertIn('DISPLAY_ALARM_WELLER_LINK, rec.weller_uart_age_sec, alarm.connection_error', scheduler)
         self.assertIn('"Weller link disconnected"), alarm.connection_error', web)

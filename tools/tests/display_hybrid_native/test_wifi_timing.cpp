@@ -1,17 +1,25 @@
 #include "OfeDisplayTunnel.h"
 #include "../../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WifiTiming.h"
+#include "../../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WifiSendDiagnostics.h"
+#include "OfeDisplayReplyRetry.h"
 #include <atomic>
+#include <cerrno>
 #include <cassert>
 #include <cstdio>
 #include <vector>
 using namespace ofe_wifi;
 static uint32_t clock_us = 1000;
+extern "C" int64_t esp_timer_get_time() { return clock_us; }
 static uint32_t micros() { return clock_us; }
 static uint32_t millis() { return clock_us / 1000; }
 static uint8_t test_key[16] = {1,2,3,4};
 static std::vector<uint8_t> sent;
 static unsigned datagrams=0;
+static unsigned send_attempts=0;
+static bool enqueue_failure=false;
 static bool capturePacket(int, const sockaddr_in&, const Packet& packet, const uint8_t* key) {
+  ++send_attempts;
+  if (enqueue_failure) { errno=EAGAIN; return false; }
   ++datagrams;
   sent.resize(PACKET_MAX);
   const auto size = encode(packet, key, sent.data()); assert(size);
@@ -32,6 +40,7 @@ class MasterDisplayWifi {
     uint8_t timing_version=0;
     uint32_t timing_cap_generation=0;
     ofe_wifi_timing::Tracker timing;
+    ofe_wifi::FrameOrder rx_order;
   } peers_[1];
   int fd_=1,timing_mux_=0;
   uint32_t timing_token_=0;
@@ -39,6 +48,7 @@ class MasterDisplayWifi {
   std::atomic<uint8_t> firmware_addr_{0};
   bool timing_enabled_=false;
   ofe_wifi_timing::Snapshot timing_stats_[16];
+  ofe_wifi::SendFailures send_failures_[16];
   bool timingEnabled() const { return timing_enabled_; }
   bool derive(uint64_t, uint8_t* key) { memcpy(key,test_key,16); return true; }
   void publish(const Peer&) {}
@@ -46,6 +56,7 @@ class MasterDisplayWifi {
   bool send(Peer&,uint8_t,const Frame* = nullptr);
   bool deliver(const Packet&,Frame&,uint32_t);
   void responseProcessed(const Frame&);
+  ofe_wifi::SendFailures sendFailures(uint8_t);
 };
 class OfeDisplayWifi {
  public:
@@ -54,6 +65,10 @@ class OfeDisplayWifi {
   sockaddr_in endpoint_={};
   uint64_t uid_=0x4000000012345678ULL,client_=42,server_=99;
   uint32_t tx_=0,rx_=0,seen_=0,last_wired_ms_=0;
+  uint32_t hello_ms_=0,bulk_last_request_=0,bulk_last_offset_=0,bulk_last_accepted_=0;
+  uint8_t bulk_last_status_=0;
+  FrameOrder rx_order_;
+  ReplyRetry reply_retry_;
   uint8_t addr_=0x40,*address_=&addr_;
   bool connected_=true,network_origin_=false,timing_enabled_=false;
   uint32_t timing_token_=0,timing_received_us_=0;
@@ -63,10 +78,12 @@ class OfeDisplayWifi {
   RxPollGap timing_rx_polls_;
   std::atomic<bool> last_transport_wireless_{false};
   OfeDisplayWifi() { memcpy(active_config_.key,test_key,16); }
-  void resetSession(bool) { connected_=false; timing_enabled_=false; timing_token_=0; }
+  void resetSession(bool);
   bool persistAssignedAddress(uint8_t) { return true; }
   void setActive(bool) {}
   bool send(uint8_t,const Frame* = nullptr);
+  bool serviceReplyRetry(uint32_t);
+  static bool sendHook(void*,const Frame&);
   bool deliver(const uint8_t*,size_t,uint32_t,Frame&);
 };
 #include "generated_wifi_timing.inc.h"
@@ -218,5 +235,17 @@ int main() {
   assert(master.send(peer,DATA,&request)&&captured().kind==DATA);
   master.firmware_addr_.store(0);request.dst=ADDR_BROADCAST;
   assert(master.send(peer,DATA,&request)&&captured().kind==DATA);
+  request.dst=0x40;request.seq=0x25;request.cmd=CMD_DISPLAY_MODULE_DETAIL;
+  const auto sampled_before=stats.sent;
+  enqueue_failure=true;
+  assert(!master.send(peer,DATA,&request));
+  auto failure=master.sendFailures(0x40);
+  assert(failure.count==1&&failure.error==EAGAIN&&failure.command==request.cmd&&failure.sequence==0x25);
+  assert(stats.sent==sampled_before); // failed enqueue was never a timing sample
+  assert(master.sendFailures(0x3f).count==0&&master.sendFailures(0x50).count==0);
+  enqueue_failure=false;
+  assert(master.send(peer,DATA,&request));
+  assert(master.sendFailures(0x40).count==1); // later success does not erase the evidence
   puts("PASS: actual Master/display timing send+receive handlers, authenticated maximum packets, capability negotiation, legacy/off/OTA/broadcast paths, independent clocks, replay, bad samples, dispatch delay and microsecond wrap");
+  return 0;
 }

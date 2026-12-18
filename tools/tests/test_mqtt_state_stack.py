@@ -28,6 +28,9 @@ class MqttStateStackTests(unittest.TestCase):
     def test_wire_formatter_and_arguments_are_unchanged(self):
         code = self.function
         formatter = code[code.index('  const int written = snprintf('):code.index('\n  if (written')]
+        # Model ownership changed; the wire fields, order and conversions did not.
+        for model in ('registry', 'scheduler', 'extractor'):
+            formatter = formatter.replace('master_read_' + model + '().', model + '.')
         self.assertEqual(hashlib.sha256(formatter.encode()).hexdigest(),
                          '9783ce65bde0a6e6ccf816ea08885d2b43183b767a9e6a192aa822e7b81cee75')
 

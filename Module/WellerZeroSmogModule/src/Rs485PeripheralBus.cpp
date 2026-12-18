@@ -193,6 +193,14 @@ void Link::send(const Frame& frame) {
   sendPhysical(frame);
 }
 
+bool Link::trySendNetwork(const Frame& frame) {
+  tx_network_ = false;
+  if (frame.len > MAX_PAYLOAD) { parser_.countOverflow(); return false; }
+  if (uidDiscoveryResponse(frame) || !send_route_) return false;
+  tx_network_ = send_route_(context_, frame);
+  return tx_network_;
+}
+
 void Link::sendPhysical(const Frame& frame) {
   tx_network_ = false;
   uint8_t command = frame.cmd;

@@ -24,6 +24,13 @@ struct DisplayUniversalControlPending;
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "src/OfeDisplayGuiTask.h"
+#include "src/OfeDisplayPerfLog.h"
+static OfeDisplayPerfLog display_perf_log;
+#include "src/OfeDisplayOrientation.h"
+static OfeDisplayOrientation display_orientation;
+#define OFE_DISPLAY_ORIENTATION_RGB 1
+static bool request_display_rotation(uint8_t degrees);
+static void apply_pending_display_rotation();
 #include "src/OfeDisplayEventMailbox.h"
 #include "src/OfeDisplayLocate.h"
 #include "src/OfeDisplayDetailExchange.h"
@@ -84,8 +91,8 @@ static auto& display_firmware_writer = Update;
 #include <lvgl.h>
 #include "OfeS3RenderExperiment.h"
 #include "src/OfeS3FrameDiagnostics.h"
-#if LVGL_VERSION_MAJOR != 9 || LVGL_VERSION_MINOR != 6 || LVGL_VERSION_PATCH != 0
-#error "S3 native/triple experiment requires LVGL 9.6.0 (same as the tested P4 branch)"
+#if LVGL_VERSION_MAJOR != 9 || LVGL_VERSION_MINOR != 6 || (LVGL_VERSION_PATCH != 0 && LVGL_VERSION_PATCH != 1)
+#error "S3 native/triple renderer requires reviewed LVGL 9.6.0 or 9.6.1"
 #endif
 #include "ofe_lv_profiler.h"
 #include "src/OfeRgbTileCopy.h"
@@ -168,9 +175,9 @@ static bool render_native() { return ofe_s3_render::native(render_mode); }
 static bool render_hybrid() { return ofe_s3_render::hybrid(render_mode); }
 static bool render_guarded() { return ofe_s3_render::guarded(render_mode); }
 static uint8_t tile_requested = 0; // 0 = original automatic SRAM allocation
-static bool render_direct() { return ofe_s3_render::direct(render_mode); }
+static bool render_direct() { return ofe_s3_render::direct(render_mode) && display_orientation.active() == 0; }
 static bool render_triple() { return ofe_s3_render::triple(render_mode); }
-static uint8_t render_rotation() { return ofe_s3_render::rotation(render_mode); }
+static uint8_t render_rotation() { return display_orientation.active() == 180 ? 2 : 0; }
 
 
 #ifndef DISPLAY_RGB_WIDTH
@@ -366,7 +373,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 78
+#define OFE_MODULE_FW_PATCH 88
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -397,6 +404,7 @@ static const uint8_t DEFAULT_MODULE_ADDR = 0x40;
 static uint8_t module_addr = DEFAULT_MODULE_ADDR;
 static char module_label[24] = {0};
 static std::atomic<bool> fw_update_active{false};
+static std::atomic<bool> fw_update_wireless{false}; // Retain the local OTA route through completion/failure.
 static uint32_t fw_update_last_ms = 0;
 static std::atomic<uint32_t> fw_update_started_ms{0};
 static const uint32_t FW_UPDATE_TIMEOUT_MS = 30000UL;
@@ -2008,6 +2016,7 @@ static lv_obj_t* ui_benchmark_result = nullptr;
 
 static lv_obj_t* ui_header_link_cards[10] = {nullptr};
 static lv_obj_t* ui_header_link_labels[10] = {nullptr};
+static lv_obj_t* ui_header_wifi_backdrops[10] = {nullptr};
 static lv_obj_t* ui_header_ble_icons[10] = {nullptr};
 static lv_obj_t* ui_header_clock_labels[10] = {nullptr};
 static lv_obj_t* ui_header_alarm_labels[10] = {nullptr};
@@ -2110,6 +2119,7 @@ static lv_obj_t* ui_system_brightness = nullptr;
 static lv_obj_t* ui_system_language = nullptr;
 static lv_obj_t* ui_system_theme = nullptr;
 static lv_obj_t* ui_system_screensaver = nullptr;
+static lv_obj_t* ui_system_rotation = nullptr;
 static lv_obj_t* ui_system_backlight_mode = nullptr;
 static lv_obj_t* ui_system_backlight_delay = nullptr;
 static lv_obj_t* ui_screensaver_screen = nullptr;
@@ -2586,7 +2596,7 @@ static void perf_finish_window_if_due() {
   perf_flush_avg_x10_ms = (uint16_t)((flush_avg_us + 50U) / 100U);
   perf_flush_max_x10_ms = (uint16_t)((perf_flush_max_us + 50U) / 100U);
 
-  Serial.printf(
+  if (display_perf_log.enabled()) Serial.printf(
     "LVGL PERF: %u.%u fps | %u.%u tiles/frame | %.2f MPix/s | "
     "handler avg %u.%ums max %u.%ums | flush avg %u.%ums max %u.%ums | "
     "panel theoretical %.1f Hz\n",
@@ -2755,6 +2765,14 @@ static void lvgl_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px
   const uint16_t xor_mask = DISPLAY_RGB_INVERT_COLORS ? 0xFFFFU : 0x0000U;
   uint16_t* fb = gfx->getFramebuffer();
 
+  if (render_rotation() == 0) {
+    if (!ofe_rgb::copy0Direct(fb, DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, pixels,
+                            area->x1, area->y1, w, h, xor_mask)) {
+      lv_display_flush_ready(disp);
+      return;
+    }
+    gfx->syncTile(area->x1, area->y1, w, h, lv_display_flush_is_last(disp));
+  } else {
   if (lvgl_transfer_scratch) {
     ofe_rgb_tile::copy180(
       fb, DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, area->x1, area->y1, w, h,
@@ -2768,6 +2786,7 @@ static void lvgl_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px
 
   gfx->syncTile(DISPLAY_RGB_WIDTH - area->x2 - 1,
                 DISPLAY_RGB_HEIGHT - area->y2 - 1, w, h, lv_display_flush_is_last(disp));
+  }
   const uint32_t flush_elapsed_us = micros() - flush_start_us;
   perf_flush_calls++;
   perf_pixels += (uint64_t)w * (uint64_t)h;
@@ -4032,9 +4051,11 @@ static void lv_update_ble_indicator_ui(bool force=false) {
   previous=active; drawn=true;
 }
 
+static ofe_wifi_signal::Indicator ui_header_wifi_signal;
+
 static const char* master_link_text(uint8_t state) {
   (void)state;
-  return display_wifi.wireless() ? LV_SYMBOL_WIFI : OFE_SYMBOL_SERIAL_PORT;
+  return display_wifi.wireless() ? ofe_wifi_signal::symbol(ui_header_wifi_signal.level()) : OFE_SYMBOL_SERIAL_PORT;
 }
 
 static lv_color_t master_link_bg(uint8_t state) {
@@ -4065,7 +4086,15 @@ static bool lv_update_master_link_ui(bool force = false) {
   const bool wifi = display_wifi.wireless();
   if (wifi != previous_wifi) { previous_wifi = wifi; force = true; }
   const uint8_t state = master_link_state_now();
-  if (!force && state == ui_header_link_draw_state) return false;
+  static uint32_t signal_sample_ms = 0;
+  bool signal_changed = false;
+  const uint32_t now = millis();
+  if (force || (uint32_t)(now - signal_sample_ms) >= 1000UL) {
+    signal_sample_ms = now;
+    const auto signal = display_wifi.signal();
+    signal_changed = ui_header_wifi_signal.sample(wifi && signal.connected, signal.rssi);
+  }
+  if (!force && state == ui_header_link_draw_state && !signal_changed) return false;
   const uint8_t old_state = ui_header_link_draw_state;
   if (state == 2) master_session_reset_pending = true;
   if (state == 1 && master_session_reset_pending) {
@@ -4079,6 +4108,13 @@ static bool lv_update_master_link_ui(bool force = false) {
     if (ui_header_link_cards[i]) {
       lv_obj_set_style_bg_color(ui_header_link_cards[i], master_link_bg(state), 0);
       lv_obj_set_style_border_color(ui_header_link_cards[i], master_link_border(state), 0);
+    }
+    if (ui_header_wifi_backdrops[i]) {
+      lv_obj_set_style_text_color(ui_header_wifi_backdrops[i], ui_theme_color(0x667888, 0x7A8794), 0);
+      if (wifi && ui_header_wifi_signal.level() < 3)
+        lv_obj_remove_flag(ui_header_wifi_backdrops[i], LV_OBJ_FLAG_HIDDEN);
+      else
+        lv_obj_add_flag(ui_header_wifi_backdrops[i], LV_OBJ_FLAG_HIDDEN);
     }
     if (ui_header_link_labels[i]) {
       lv_label_set_text(ui_header_link_labels[i], master_link_text(state));
@@ -4225,6 +4261,15 @@ static void lv_add_header(lv_obj_t* screen, const char* subtitle) {
 
   const uint8_t link_state = master_link_state_now();
   // Serial/WiFi status shares one small glyph and the existing touch target.
+  // Draw the original full WiFi shape behind the colored reception levels.
+  lv_obj_t* wifi_bg = lv_label(header, LV_SYMBOL_WIFI, 748, 11, ui_theme_color(0x667888, 0x7A8794), UI_FONT_DEFAULT, 24);
+  lv_obj_set_size(wifi_bg, 24, 20);
+  lv_obj_set_style_text_font(wifi_bg, ofe_serial_port::font(UI_FONT_DEFAULT), 0);
+  lv_obj_set_style_text_align(wifi_bg, LV_TEXT_ALIGN_CENTER, 0);
+  ofe_serial_port::center_icon(wifi_bg, true);
+  lv_obj_remove_flag(wifi_bg, LV_OBJ_FLAG_CLICKABLE);
+  if (!display_wifi.wireless() || ui_header_wifi_signal.level() >= 3)
+    lv_obj_add_flag(wifi_bg, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* link_lbl = lv_label(header, master_link_text(link_state), 748, 11, master_link_text_color(link_state), UI_FONT_DEFAULT, 24);
   lv_obj_set_size(link_lbl, 24, 20);
   lv_obj_set_style_text_font(link_lbl, ofe_serial_port::font(UI_FONT_DEFAULT), 0);
@@ -4236,6 +4281,7 @@ static void lv_add_header(lv_obj_t* screen, const char* subtitle) {
   if (ui_header_link_count < 10) {
     ui_header_link_cards[ui_header_link_count] = nullptr;
     ui_header_link_labels[ui_header_link_count] = link_lbl;
+    ui_header_wifi_backdrops[ui_header_link_count] = wifi_bg;
     ui_header_ble_icons[ui_header_link_count] = ble_lbl;
     ui_header_clock_labels[ui_header_link_count] = clock_lbl;
     ui_header_alarm_labels[ui_header_link_count] = alarm_lbl;
@@ -4352,6 +4398,8 @@ static void lv_update_display_settings_widgets(bool force) {
   if (ui_system_screensaver && (force || !lv_dropdown_is_open(ui_system_screensaver))) {
     lv_dropdown_set_selected(ui_system_screensaver, screensaver_selection_from_timeout(screensaver_timeout_min));
   }
+  if (ui_system_rotation && (force || !lv_dropdown_is_open(ui_system_rotation)))
+    lv_dropdown_set_selected(ui_system_rotation, display_orientation.selected() == 180 ? 1 : 0);
 
   if (ui_detail_display_brightness_value) {
     lv_set_text(ui_detail_display_brightness_value, String(display_brightness_pct) + "%");
@@ -4609,7 +4657,7 @@ static void lv_create_update_screen() {
   lv_label(speed, tr("Speed", "Tempo"), 12, 8, ui_theme_color(0x8F9BA8, 0x5E6D7C), UI_FONT_DEFAULT, 100);
   ui_update_speed = lv_label(speed, "-", 12, 29, ui_theme_color(0xFFFFFF, 0x17212B), UI_FONT_DEFAULT, 202);
 
-  ui_update_detail = lv_label(ui_update_screen, tr("RS485 firmware transfer", "RS485-Firmware wird empfangen"), 32, 286, ui_theme_color(0xB9C6D3, 0x5E6D7C), UI_FONT_DEFAULT, 520);
+  ui_update_detail = lv_label(ui_update_screen, tr("Firmware transfer", "Firmware wird empfangen"), 32, 286, ui_theme_color(0xB9C6D3, 0x5E6D7C), UI_FONT_DEFAULT, 520);
   ui_update_hint = lv_label(ui_update_screen, tr("Do not unplug", "Nicht trennen!"), 600, 286, lv_color_hex(0xFFB020), UI_FONT_DEFAULT, 170);
   lv_obj_set_style_text_align(ui_update_hint, LV_TEXT_ALIGN_RIGHT, 0);
   ofe_display_ui::unframed(hero);
@@ -6759,6 +6807,7 @@ static void lv_add_main_nav(lv_obj_t* screen, uint8_t active) {
   ofe_display_ui::navigation(screen, active, labels, callbacks);
 }
 
+#include "src/OfeDisplayOrientationSettings.inc.h"
 #include "src/OfeDisplaySettingsUi.inc.h"
 #include "src/OfeDisplayHomeUi.inc.h"
 #include "src/OfeDisplayDetailUi.inc.h"
@@ -7118,6 +7167,7 @@ static void lv_rebuild_app_ui() {
   for (uint8_t i = 0; i < 10; ++i) {
     ui_header_link_cards[i] = nullptr;
     ui_header_link_labels[i] = nullptr;
+    ui_header_wifi_backdrops[i] = nullptr;
     ui_header_ble_icons[i] = nullptr;
     ui_header_clock_labels[i] = nullptr;
     ui_header_alarm_labels[i] = nullptr;
@@ -8930,6 +8980,8 @@ static void show_update_screen(uint8_t target, uint8_t percent, const char* msg,
   const char* phase_text = local_update ? (shown_percent >= 100 ? tr("Done", "Fertig") : (shown_percent == 0 ? tr("Start", "Start") : tr("Writing", "Schreiben"))) : tr("Busy", "Aktiv");
   const char* hint_text = local_update ? tr("Do not unplug", "Nicht trennen!") : tr("Target paused", "Ziel pausiert");
   if (!lvgl_ready) return;
+  // Connection setup lives on lv_layer_top(), above any normal screen.
+  if (OfeDisplayWifiUi::isOpen()) OfeDisplayWifiUi::closePanel();
   lv_set_text(ui_update_target, target_text);
   lv_set_text_c(ui_update_status, status_text);
   lv_set_text(ui_update_percent, percent_text);
@@ -8938,7 +8990,10 @@ static void show_update_screen(uint8_t target, uint8_t percent, const char* msg,
   lv_set_text(ui_update_written, fmt_bytes(fw_update_offset));
   lv_set_text(ui_update_size, fw_update_size ? fmt_bytes(fw_update_size) : String(tr("unknown", "unbekannt")));
   lv_set_text(ui_update_speed, local_update ? fw_update_speed_text() : String("-"));
-  lv_set_text_c(ui_update_detail, local_update ? tr("Receiving firmware over RS485", "Firmware per RS485") : tr("External module update", "Externes Modul-Update"));
+  const char* transfer_text = fw_update_wireless.load()
+    ? tr("Receiving firmware over WiFi", "Firmware per WLAN")
+    : tr("Receiving firmware over RS485", "Firmware per RS485");
+  lv_set_text_c(ui_update_detail, local_update ? transfer_text : tr("External module update", "Externes Modul-Update"));
   lv_set_text_c(ui_update_hint, hint_text);
   lv_screen_switch(ui_update_screen);
 }
@@ -9977,6 +10032,9 @@ static void send_telemetry(const Frame& req) {
   resp.payload[o++] = display_backlight.mode();
   resp.payload[o++] = display_backlight.minutes();
   resp.payload[o++] = display_backlight.isOff() ? 0 : 1;
+  resp.payload[o++] = display_orientation.selected();
+  resp.payload[o++] = display_orientation.active();
+  resp.payload[o++] = display_orientation.pending() ? 1 : 0;
   resp.len = o;
   bus.send(resp);
 }
@@ -10087,6 +10145,7 @@ static void handle_fw_begin(const Frame& req) {
   fw_update_last_draw_target = 255;
   fw_update_last_draw_ms = 0;
 
+  fw_update_wireless.store(display_wifi.wireless());
   draw_update_progress_throttled(module_addr, 0, "Preparing display firmware", true);
   if (!ui_needs_defer()) {
     lvgl_timer_handler_profiled();
@@ -10108,6 +10167,7 @@ static void handle_fw_begin(const Frame& req) {
     fw_update_started_ms = 0;
     return;
   }
+  fw_update_wireless.store(display_wifi.updateWireless());
   if (!display_firmware_writer.begin(fw_update_size ? fw_update_size.load() : UPDATE_SIZE_UNKNOWN)) {
     display_wifi.finishUpdate();
     fw_update_active = false;
@@ -11319,7 +11379,7 @@ static void send_display_settings_response(const Frame& req, Status s) {
   resp.src = module_addr;
   resp.seq = req.seq;
   resp.cmd = req.cmd | 0x80;
-  resp.len = 7;
+  resp.len = 8;
   resp.payload[0] = s;
   resp.payload[1] = display_brightness_pct;
   resp.payload[2] = display_language;
@@ -11327,22 +11387,28 @@ static void send_display_settings_response(const Frame& req, Status s) {
   resp.payload[4] = screensaver_timeout_min;
   resp.payload[5] = display_backlight.mode();
   resp.payload[6] = display_backlight.minutes();
+  resp.payload[7] = display_orientation.selected();
   bus.send(resp);
 }
 
 static void handle_display_settings(const Frame& req) {
-  if (req.len != 3 && req.len != 4 && req.len != 6) {
+  if (req.len != 3 && req.len != 4 && req.len != 6 && req.len != 7) {
     send_display_settings_response(req, STATUS_BAD_LEN);
     return;
   }
   // Reject the entire command before changing any settings.
   if ((req.len >= 4 && req.payload[3] != 0xFF && !valid_screensaver_timeout(req.payload[3])) ||
-      (req.len == 6 && ((req.payload[4] != 0xFF && req.payload[4] > 2) ||
-       (req.payload[5] != 0xFF && (req.payload[5] < 1 || req.payload[5] > 60))))) {
+      (req.len >= 6 && ((req.payload[4] != 0xFF && req.payload[4] > 2) ||
+       (req.payload[5] != 0xFF && (req.payload[5] < 1 || req.payload[5] > 60)))) ||
+      (req.len == 7 && req.payload[6] != 0xFF && !OfeDisplayOrientation::valid(req.payload[6]))) {
     send_display_settings_response(req, STATUS_BAD_VALUE);
     return;
   }
-  if (req.len == 6) apply_backlight_settings(
+  if (req.len == 7 && req.payload[6] != 0xFF && !request_display_rotation(req.payload[6])) {
+    send_display_settings_response(req, STATUS_BUSY);
+    return;
+  }
+  if (req.len >= 6) apply_backlight_settings(
     req.payload[4] == 0xFF ? display_backlight.mode() : req.payload[4],
     req.payload[5] == 0xFF ? display_backlight.minutes() : req.payload[5]);
   if (req.payload[0] != 0xFF) set_brightness(constrain(req.payload[0], 10, 100), true);
@@ -11382,10 +11448,14 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 static void handle_frame(const Frame& req) {
-  DisplayStatusExchange::TransportGuard status_guard(status_exchange);
+  displayTransportDiagnostics().noteCommand(req.cmd, req.seq, req.src, req.dst, bus.lastRxWasNetwork(), millis());
+  uint32_t mutex_wait_us = 0;
+  DisplayStatusExchange::TransportGuard status_guard(status_exchange, &mutex_wait_us);
+  displayTransportDiagnostics().record(OfeDisplayTransportDiagnostics::StatusMutex, mutex_wait_us, millis());
   OfeDisplayDetailExchange<DisplayModuleDetail>::TransportGuard detail_guard(detail_exchange,
     req.cmd == CMD_DISPLAY_STATUS || req.cmd == CMD_DISPLAY_UPDATE ||
-    req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE);
+    req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE, &mutex_wait_us);
+  displayTransportDiagnostics().record(OfeDisplayTransportDiagnostics::DetailMutex, mutex_wait_us, millis());
   if (display_wifi.handleConfig(req)) return;
   if (req.src == ADDR_MASTER) {
     last_master_ms = millis();
@@ -11479,6 +11549,8 @@ static void handle_frame(const Frame& req) {
 }
 
 static bool poll_rs485() {
+  const auto wifi_state = display_wifi.diagnosticState();
+  displayTransportDiagnostics().pollBus(micros(), millis(), wifi_state);
   bool processed = false;
   Frame req;
   uint8_t frames = 0;
@@ -11576,6 +11648,8 @@ static void serial_cli_print_help() {
   debug_println("  status   - firmware/link/performance summary");
   debug_println("  heap     - internal RAM and PSRAM");
   debug_println("  tasks    - FreeRTOS stack reserves");
+  debug_println("  perf auto [on|off|status] - periodic performance log (RAM only; default off)");
+  debug_println("  busdiag [reset] - mutex waits and receive polling gaps (RAM only)");
   debug_println("  perf     - current LVGL/RGB counters");
   debug_println("  perf detail|sync|frames - last completed benchmark (RAM only)");
   debug_println("  render [0|1|2|3|4|5|6|7|8|reset] - select renderer, reboot");
@@ -11741,6 +11815,10 @@ static void serial_cli_tile(const char* arg) {
   delay(100); ESP.restart();
 }
 
+#include "src/OfeDisplayTransportDiagnosticsCli.inc.h"
+
+#include "src/OfeDisplayPerfLogCli.inc.h"
+
 static void serial_cli_execute(char* command) {
   if (!command) return;
   while (*command == ' ' || *command == '\t') ++command;
@@ -11750,6 +11828,7 @@ static void serial_cli_execute(char* command) {
     if (*p >= 'A' && *p <= 'Z') *p = (char)(*p - 'A' + 'a');
   }
   if (!*command) return;
+  if (serial_cli_perf_auto(command)) return;
 
   const bool render_command = !strcmp(command, "render") || !strncmp(command, "render ", 7) || !strncmp(command, "render\t", 7);
   const bool tile_command = !strcmp(command, "tile") || !strncmp(command, "tile ", 5) || !strncmp(command, "tile\t", 5);
@@ -11763,6 +11842,11 @@ static void serial_cli_execute(char* command) {
   else if (!strcmp(command, "status")) serial_cli_print_status();
   else if (!strcmp(command, "heap")) serial_cli_print_heap();
   else if (!strcmp(command, "tasks") || !strcmp(command, "stack")) serial_cli_print_tasks();
+  else if (!strcmp(command, "busdiag")) serial_cli_print_bus_diagnostics();
+  else if (!strcmp(command, "busdiag reset")) {
+    displayTransportDiagnostics().reset(millis());
+    debug_println("BUS DIAG: reset; no link, render or timing settings changed");
+  }
   else if (!strcmp(command, "perf")) { serial_cli_print_render(); serial_cli_print_perf(); }
   else if (bench_command) s3_print_benchmark_detail();
   else if (render_command) serial_cli_render(command + 6);
@@ -11833,6 +11917,8 @@ static void serial_cli_tick() {
   }
 }
 
+#include "src/OfeDisplayOrientationRuntime.inc.h"
+
 static void process_display_ui_once() {
   if (!status_exchange.tryPull()) return;
   ui_defer_flags(status_exchange.takeFlags());
@@ -11857,6 +11943,7 @@ static void process_display_ui_once() {
     if (lv_update_master_link_ui()) lv_update_app_values();
   }
   if (lvgl_ready) {
+    apply_pending_display_rotation();
     const bool updating = fw_update_active || status.update_active;
     display_locate.tick(millis(), tr("Locating\nThis display is being located.", "Lokalisierung\nDieses Display wird gesucht."), UI_FONT_18);
     if (updating && display_ble.active()) display_ble.cancel();
@@ -11922,6 +12009,7 @@ void setup() {
   serial_cli_prompt();
   backlight_off();
   render_load_at_boot();
+  load_display_rotation(uint8_t(ofe_s3_render::rotation(render_mode) * 90U));
   static OfeEspLcdRgbDisplay display_gfx(DISPLAY_RGB_WIDTH, DISPLAY_RGB_HEIGHT, render_rotation(), render_triple());
   gfx = &display_gfx;
   debug_printf("RENDER active=%u (%s)\n", (unsigned)render_mode, ofe_s3_render::name(render_mode));

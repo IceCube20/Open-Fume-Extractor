@@ -9,6 +9,7 @@
 static OfeDisplayUpdateExit display_update_exit;
 using namespace jbc_rs485;
 static uint32_t clock_ms=100;
+extern "C" int64_t esp_timer_get_time(void) { return static_cast<int64_t>(clock_ms) * 1000; }
 static uint32_t millis() { return clock_ms; }
 static void delay(uint32_t ms) { clock_ms+=ms; }
 

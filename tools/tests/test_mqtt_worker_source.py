@@ -10,7 +10,8 @@ class MqttWorkerSourceTests(unittest.TestCase):
         mqtt = (SRC / "MasterMqtt.inc.h").read_text(encoding="utf-8")
         service = mqtt.split("static void mqtt_service_task(", 1)[1].split("static void ui_config_load", 1)[0]
         self.assertIn("MqttConfigGuard guard;", service)
-        self.assertIn("if (guard.locked()) mqtt_loop();", service)
+        self.assertIn("if (guard.locked() && read && (needs_read || (!mqtt_enabled && !mqtt_client.connected()))) mqtt_loop();", service)
+        self.assertLess(service.index('MasterReadScope read(needs_read);'), service.rindex('MqttConfigGuard guard;'))
         setup = (SRC / "MasterSetup.inc.h").read_text(encoding="utf-8")
         self.assertLess(setup.index("mqtt_start_publish_worker();"), setup.index('"mqtt", 8192'))
         self.assertIn('&web_service_task_handle, 1)', setup)

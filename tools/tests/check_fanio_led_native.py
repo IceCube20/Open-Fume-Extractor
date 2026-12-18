@@ -16,9 +16,14 @@ def main():
     env["INCLUDE"] = ";".join(str(p) for p in (vc/"include", sdk/f"Include/{ver}/ucrt", sdk/f"Include/{ver}/shared", sdk/f"Include/{ver}/um"))
     env["LIB"] = ";".join(str(p) for p in (vc/"lib/x64", sdk/f"Lib/{ver}/ucrt/x64", sdk/f"Lib/{ver}/um/x64"))
     for module in ("FanIoModule", "FanIoProModule"):
+        source = (ROOT/"Module"/module/(module+".ino")).read_text(encoding="utf-8-sig")
+        rpm = source.split("static void update_rpm() {", 1)[1].split("\n}\n", 1)[0]
+        fan = source.split("} else if (action == IO_CONFIG_FAN) {", 1)[1].split("} else if (action == IO_CONFIG_FILTER)", 1)[0]
+        (out/"generated_rpm.inc.h").write_text("static void update_rpm() {"+rpm+"\n}\n"+
+            "static void stage_fan(const Frame& req, HardwareConfig& next, uint16_t& next_pwm_frequency_hz) {"+fan+"\n}\n", encoding="utf-8")
         exe = out / (module+".exe")
         subprocess.run([str(vc/"bin/Hostx64/x64/cl.exe"), "/nologo", "/EHsc", "/std:c++17", "/utf-8", "/O2",
-                        "/I"+str(ROOT/"tools/tests/settings_store_native/stubs"), "/I"+str(ROOT/"Module"/module/"src"),
+                        "/I"+str(ROOT/"tools/tests/settings_store_native/stubs"), "/I"+str(ROOT/"Module"/module/"src"), "/I"+str(out),
                         str(ROOT/"tools/tests/fanio_led_native/test_config.cpp"), "/Fo"+str(out)+"/", "/Fe"+str(exe)], env=env, check=True)
         subprocess.run([str(exe)], check=True)
         render_exe = out / (module+"-render.exe")

@@ -72,6 +72,20 @@ text = load("text")
 
 
 class EntityTests(unittest.IsolatedAsyncioTestCase):
+    def test_module_management_uses_restart_diagnostic_category_without_id_change(self):
+        state = {'ha_module_controls': True, 'modules': [
+            {'uid': 'MODULE', 'online': True, 'locate_supported': True, 'locate_active': False,
+             'connection_warnings_supported': True, 'connection_warnings_enabled': True}]}
+        specs = model.build_specs('MASTER', state, {})
+        for key in ('reboot', 'locate', 'connection_warnings'):
+            spec = specs['MODULE:' + key]
+            current = entity.OfeEntity(self.coordinator, spec)
+            self.assertEqual(current._attr_entity_category, 'diagnostic')
+            self.assertEqual(current.extra_state_attributes['ofe_group'], 'diagnostics')
+            original = model.Spec(spec.uid, spec.key, spec.platform, spec.name, diagnostic=False)
+            self.assertEqual(current._attr_unique_id,
+                             entity.OfeEntity(self.coordinator, original)._attr_unique_id)
+
     def setUp(self):
         self.spec = model.Spec("MODULE", "power", "sensor", "Power", 55)
         self.coordinator = types.SimpleNamespace(

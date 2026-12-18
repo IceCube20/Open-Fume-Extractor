@@ -569,7 +569,7 @@ static uint8_t mqtt_manifest_static_key(const char* suffix) {
     "jbc_p3_set_flow_permille", "jbc_p4_set_flow_permille", "jbc_tc1_set_temp_c", "jbc_tc2_set_temp_c",
     "jbc_tc3_set_temp_c", "jbc_tc4_set_temp_c", "reset_filter", "filter_interval",
     "backlight_mode", "backlight_timeout", "backlight_on",
-    "locate", "connection_warnings"
+    "locate", "connection_warnings", "rotation"
   };
   for (uint8_t i = 1; i < sizeof(keys) / sizeof(keys[0]); ++i) {
     if (!strcmp(keys[i], suffix)) return i;
@@ -612,7 +612,7 @@ static const char* mqtt_manifest_static_suffix(uint8_t key) {
     "jbc_p3_set_flow_permille", "jbc_p4_set_flow_permille", "jbc_tc1_set_temp_c", "jbc_tc2_set_temp_c",
     "jbc_tc3_set_temp_c", "jbc_tc4_set_temp_c", "reset_filter", "filter_interval",
     "backlight_mode", "backlight_timeout", "backlight_on",
-    "locate", "connection_warnings"
+    "locate", "connection_warnings", "rotation"
   };
   return key < sizeof(keys) / sizeof(keys[0]) ? keys[key] : nullptr;
 }
@@ -1911,7 +1911,7 @@ static String mqtt_module_discovery_signature_now() {
     sig += mqtt_fw_string(m);
     sig += ':'; sig += (m.caps & CAP_MODULE_LOCATE) ? '1' : '0';
     sig += ':'; sig += ofe_module_alarm::supportsConnectionWarning(m) ? '1' : '0';
-    if (m.type == MODULE_DISPLAY) { sig += ':'; sig += m.display_backlight_supported ? '1' : '0'; }
+    if (m.type == MODULE_DISPLAY) { sig += ':'; sig += m.display_backlight_supported ? '1' : '0'; sig += m.display_rotation_supported ? '1' : '0'; }
     if (m.caps & (CAP_RELAY_OUTPUT | CAP_PWM_OUTPUT | CAP_DIGITAL_OUTPUT | CAP_INPUT_KEYS)) {
       sig += ':'; sig += m.io_main_alias;
       sig += ':'; sig += m.io_in1_alias;
@@ -2724,6 +2724,10 @@ static void mqtt_publish_module_discovery(const ModuleRecord& m) {
     mqtt_publish_module_entity(m, "select", "language", base + String(mqtt_txt(" Sprache", " Language")), "{{ value_json.language }}", ",\"options\":[\"English\",\"Deutsch\"],\"icon\":\"mdi:translate\"", mqtt_module_command_leaf(addr, "display_language"));
     mqtt_publish_module_entity(m, "select", "theme", base + String(mqtt_txt(" Farbschema", " Theme")), "{{ value_json.theme }}", ",\"options\":[\"Dark\",\"Light\"],\"icon\":\"mdi:theme-light-dark\"", mqtt_module_command_leaf(addr, "display_theme"));
     mqtt_publish_module_entity(m, "select", "screensaver", base + String(mqtt_txt(" Ruhemodus", " Screensaver")), "{{ value_json.screensaver }}", ",\"options\":[\"Off\",\"1 min\",\"2 min\",\"5 min\",\"10 min\"],\"icon\":\"mdi:monitor-screenshot\"", mqtt_module_command_leaf(addr, "display_screensaver"));
+    if (m.display_rotation_supported)
+      mqtt_publish_module_entity(m, "select", "rotation", base + String(mqtt_txt(" Ausrichtung", " Orientation")),
+        "{{ value_json.rotation }}", ",\"options\":[\"0\\u00b0\",\"180\\u00b0\"],\"icon\":\"mdi:rotate-right\"",
+        mqtt_module_command_leaf(addr, "display_rotation"));
     if (m.display_backlight_supported) {
       mqtt_publish_module_entity(m, "select", "backlight_mode", base + String(mqtt_txt(" Beleuchtung ausschalten", " Backlight off")), "{{ value_json.backlight_mode }}", mqtt_txt(",\"options\":[\"Aus\",\"Nur im Energiesparmodus\",\"Immer\"],\"icon\":\"mdi:lightbulb-auto-outline\"", ",\"options\":[\"Off\",\"Only in power saving\",\"Always\"],\"icon\":\"mdi:lightbulb-auto-outline\""), mqtt_module_command_leaf(addr, "display_backlight_mode"));
       String delay_options = ",\"options\":[";
@@ -3295,6 +3299,9 @@ static void mqtt_publish_module_state(const ModuleRecord& m) {
     json += ",\"brightness\":"; json += m.display_brightness_pct ? m.display_brightness_pct : 85;
     json += ",\"language\":\""; json += mqtt_display_language_text(m.display_language); json += "\"";
     json += ",\"theme\":\""; json += mqtt_display_theme_text(m.display_theme); json += "\"";
+    if (m.display_rotation_supported) {
+      json += ",\"rotation\":\""; json += m.display_rotation == 180 ? "180\\u00b0" : "0\\u00b0"; json += "\"";
+    }
     json += ",\"screensaver\":\""; json += mqtt_display_screensaver_text(m.display_screensaver_min); json += "\"";
     if (m.display_backlight_supported) {
       json += ",\"backlight_mode\":\"";
@@ -3457,6 +3464,13 @@ static bool mqtt_apply_module_command(const String& leaf, const String& value) {
   } else if (action == "display_language") {
     uint8_t lang = (value == "Deutsch" || value == "de" || value == "1") ? 1 : 0;
     master_cmd_set_display_settings(addr, m->display_brightness_pct ? m->display_brightness_pct : 85, lang, m->display_theme, m->display_screensaver_min);
+  } else if (action == "display_rotation") {
+    if (m->type != MODULE_DISPLAY || !m->display_rotation_supported) return false;
+    uint8_t rotation;
+    if (value == "0" || value == "0\xC2\xB0") rotation = 0;
+    else if (value == "180" || value == "180\xC2\xB0") rotation = 180;
+    else return false;
+    if (!master_cmd_set_display_settings(addr, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, rotation)) return false;
   } else if (action == "display_theme") {
     uint8_t theme = (value == "Light" || value == "light" || value == "1") ? 1 : 0;
     master_cmd_set_display_settings(addr, m->display_brightness_pct ? m->display_brightness_pct : 85, m->display_language, theme, m->display_screensaver_min);

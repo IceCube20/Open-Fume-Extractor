@@ -61,7 +61,7 @@ def p4_manifest():
              and "build" not in path.relative_to(dest).parts
              and path.name != name}
     record.update({
-        "firmware_version": "1.0.35RC",
+        "firmware_version": "1.0.48RC",
         "maintenance": "independent-render-profile",
         "status": "tested render paths promoted; production defaults await rebuild and hardware regression",
         "base_sketch_sha256": hashlib.sha256((source / (source.name + ".ino")).read_bytes()).hexdigest(),

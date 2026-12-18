@@ -6,8 +6,8 @@
 #include <lvgl_private.h>
 #include <stdint.h>
 #include <string.h>
-#if LVGL_VERSION_MAJOR != 9 || LVGL_VERSION_MINOR != 6 || LVGL_VERSION_PATCH != 0
-#error "P4 fill selection requires the reviewed LVGL 9.6.0 evaluator ABI"
+#if LVGL_VERSION_MAJOR != 9 || LVGL_VERSION_MINOR != 6 || (LVGL_VERSION_PATCH != 0 && LVGL_VERSION_PATCH != 1)
+#error "P4 fill selection requires reviewed LVGL 9.6.0 or 9.6.1"
 #endif
 #if LV_USE_OS != LV_OS_NONE || !LV_USE_DRAW_SW
 #error "P4 fill selection requires synchronous PPA and software draw units"

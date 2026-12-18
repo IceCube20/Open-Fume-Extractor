@@ -10,6 +10,20 @@ NAMES = ('DisplayModule_320x480', 'DisplayModule_800x480',
 
 
 class DisplayModuleCardTests(unittest.TestCase):
+    def test_home_main_output_precedes_other_addressed_cards(self):
+        copies = [(ROOT/'Module'/name/'src/OfeDisplayBridgeHomeUi.inc.h').read_bytes() for name in NAMES]
+        self.assertTrue(all(item == copies[0] for item in copies))
+        helper = copies[0].decode('utf-8')
+        self.assertIn('before(module, *sorted[at - 1], status.output_addr)', helper)
+        self.assertIn('if (a_main != b_main) return a_main;', helper)
+        self.assertIn('if (output_changed && ui_home_module_content != ui_home_content)', helper)
+        self.assertIn('lv_obj_scroll_to_y(ui_home_module_content, 0, LV_ANIM_OFF)', helper)
+        for name in NAMES:
+            source = (ROOT/'Module'/name/(name+'.ino')).read_text(encoding='utf-8-sig')
+            layout = function(source, 'lv_layout_home_cards')
+            self.assertLess(layout.index('if (show_jbc) place('),
+                            layout.index('lv_layout_module_home_cards('))
+
     def test_alarm_list_has_same_bounds_as_module_list(self):
         import re
         for name in NAMES:

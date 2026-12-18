@@ -3,6 +3,7 @@
 #include "../OfeP4Board.h"
 #include "OfeDisplayMemory.h"
 #include "OfeDisplayReplyRetry.h"
+#include "OfeDisplayTransportDiagnostics.h"
 #if defined(OFE_DISPLAY_OTA_TIMING) && OFE_DISPLAY_OTA_TIMING
 #include "OfeDisplayOtaTiming.h"
 #endif
@@ -67,6 +68,13 @@ public:
     if (!ok) shared_.result=4;
     return ok;
   }
+  struct Signal { bool connected; int rssi; };
+  Signal signal() {
+    portENTER_CRITICAL(&mux_);
+    const Signal value{shared_.wifi, shared_.rssi};
+    portEXIT_CRITICAL(&mux_);
+    return value;
+  }
   View view() {
     portENTER_CRITICAL(&mux_); View v=shared_; portEXIT_CRITICAL(&mux_); return v;
   }
@@ -115,6 +123,29 @@ public:
     return worker_ ? uxTaskGetStackHighWaterMark(worker_) : 0;
   }
   uint64_t uid() const { return uid_; }
+  // Bus-task only: session fields belong to transport; worker fields use mux_.
+  OfeDisplayTransportDiagnostics::WifiState diagnosticState() {
+    using Phase = OfeDisplayTransportDiagnostics::WifiPhase;
+    OfeDisplayTransportDiagnostics::WifiState state;
+    uint32_t ip;
+    portENTER_CRITICAL(&mux_);
+    state.wifi=shared_.wifi; state.scanning=shared_.scanning;
+    state.saving=save_pending_; ip=resolved_ip_;
+    portEXIT_CRITICAL(&mux_);
+    state.mode=active_config_.mode; state.update=update_transport_.load();
+    state.socket=fd_>=0; state.retry=reply_retry_.pending();
+    state.generation=diagnostic_session_generation_;
+    if (state.update==1) state.phase=Phase::WiredUpdate;
+    else if (active_config_.mode==ofe_wifi::WIRED) state.phase=Phase::Wired;
+    else if (!ofe_wifi::configured(active_config_)) state.phase=Phase::Unconfigured;
+    else if (active_config_.mode==ofe_wifi::AUTOMATIC && last_wired_ms_ &&
+             uint32_t(millis()-last_wired_ms_)<3500) state.phase=Phase::WiredHoldoff;
+    else if (!state.wifi) state.phase=Phase::LinkDown;
+    else if (!ip) state.phase=Phase::Resolving;
+    else if (connected_) state.phase=Phase::Connected;
+    else state.phase=server_ ? Phase::Proof : Phase::Hello;
+    return state;
+  }
   // The config snapshot must not enlarge every caller's frame at -O3.
   __attribute__((noinline)) bool handleConfig(const jbc_rs485::Frame& request) {
     using namespace ofe_wifi;
@@ -173,6 +204,7 @@ private:
   int fd_=-1;
   sockaddr_in endpoint_={};
   bool connected_=false,network_origin_=false;
+  uint32_t diagnostic_session_generation_=0;
   Transition transition_=nullptr;
   FirmwareChunk firmware_chunk_=nullptr;
   uint32_t bulk_last_request_=0,bulk_last_offset_=0,bulk_last_accepted_=0;
@@ -192,9 +224,11 @@ private:
     if (changed && transition_) transition_();
   }
   void resetSession(bool leave) {
+    ++diagnostic_session_generation_;
     if (leave && connected_) send(ofe_wifi::LEAVE);
     connected_=false; client_=0; server_=0; tx_=rx_=0; hello_ms_=0;
     rx_order_.reset(); reply_retry_.reset();
+    displayTransportDiagnostics().breakWifiSeries();
     timing_enabled_=false; timing_token_=0;
     timing_version_=1; timing_reply_version_=1; timing_rx_polls_.reset();
     bulk_last_request_=bulk_last_offset_=bulk_last_accepted_=0;
@@ -271,7 +305,7 @@ private:
 #if defined(OFE_DISPLAY_OTA_TIMING) && OFE_DISPLAY_OTA_TIMING
     if (updateWireless()) ota_timing_.poll(micros());
 #endif
-    if (update_transport_.load()==1) return false;
+    if (update_transport_.load()==1) { displayTransportDiagnostics().breakWifiSeries(); return false; }
     // This runs on every OFE poll, including idle polls. Do not copy the scan
     // list/UI view with interrupts disabled; only config changes need a copy.
     Config next_config;
@@ -289,6 +323,7 @@ private:
     if (active_config_.mode==WIRED || !configured(active_config_) || !wifi || !ip ||
         (active_config_.mode==AUTOMATIC && last_wired_ms_ && (uint32_t)(millis()-last_wired_ms_)<3500)) {
       if (connected_) resetSession(true);
+      displayTransportDiagnostics().breakWifiSeries();
       return false;
     }
     if (fd_<0) {
@@ -302,7 +337,7 @@ private:
     if (connected_ && (uint32_t)(millis()-seen_)>5000) resetSession(false);
     // Preserve the original reply and its timing token. Do not execute another
     // network request while a bounded retry is pending; UART polling still runs.
-    if (serviceReplyRetry(millis())) return false;
+    if (serviceReplyRetry(millis())) { displayTransportDiagnostics().retryDeferred(); return false; }
     if (connected_ && (uint32_t)(millis()-heartbeat_ms_)>1000) {
       send(KEEPALIVE); heartbeat_ms_=millis();
     }
@@ -314,6 +349,8 @@ private:
     uint8_t raw[BULK_PACKET_MAX]; sockaddr_in from={}; socklen_t size=sizeof(from);
     int n=recvfrom(fd_,raw,sizeof(raw),MSG_DONTWAIT,reinterpret_cast<sockaddr*>(&from),&size);
     const uint32_t received_us=micros();
+    if (connected_) displayTransportDiagnostics().pollWifi(received_us,millis());
+    else displayTransportDiagnostics().breakWifiSeries();
     if (timing_enabled_) timing_rx_polls_.sample(received_us);
     if (n<=0 || !samePeer(from,endpoint_)) return false;
     if (n >= (int)(BULK_HEADER + TAG) && (!memcmp(raw,"OFB1",4) || !memcmp(raw,"OFA1",4))) {
@@ -372,6 +409,7 @@ private:
         return false;
       }
       *address_=assigned_addr; connected_=true; seen_=millis(); tx_=rx_=0;
+      ++diagnostic_session_generation_;
       rx_order_.reset(); reply_retry_.reset();
       last_transport_wireless_.store(true, std::memory_order_relaxed);
       setActive(true); return false;

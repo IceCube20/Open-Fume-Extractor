@@ -49,7 +49,7 @@ def main():
         exe = out / 'reliability.exe'
         subprocess.run([str(vc/'bin/Hostx64/x64/cl.exe'), '/nologo', '/EHsc',
                         '/std:c++17', '/utf-8', '/W4', *flags,
-                        '/I'+str(out), '/I'+str(folder/'src'),
+                        '/I'+str(out), '/I'+str(folder/'src'), '/I'+str(ROOT/'tools/tests/usb_state_wait_stubs'),
                         str(ROOT/'tools/tests/display_reliability_native.cpp'),
                         '/Fo'+str(out)+'/', '/Fe'+str(exe)], env=env, check=True)
         subprocess.run([str(exe)], check=True)

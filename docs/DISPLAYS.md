@@ -9,6 +9,8 @@ or through an authenticated WiFi pairing.
 - If RS485 is lost and valid WiFi settings are stored, the display reconnects to
   the master wirelessly.
 - The header icon shows the active serial or WiFi transport.
+- WiFi reception uses the original arc glyph, with unused arcs visible in gray
+  in both themes. See [WiFi indicator](Display-WiFi-Indicator.md).
 - The master keeps a paired WiFi display online without generating unnecessary
   RS485 offline events.
 
@@ -59,6 +61,22 @@ A paired display can receive its own update over WiFi. It also receives progress
 events when another module is being updated, including transfer speed and the
 five-second completion state before returning to the previously open page.
 
+For its own update, the display now closes an open connection-setup overlay
+and shows the actual transfer route, WiFi/WLAN or RS485. The corrected label
+is visible only once the new firmware is already running, on the next update.
+See [update overlay and transport](Display-Update-Overlay.md).
+
+## Orientation and Home Cards
+
+All four variants support stored 0/180-degree orientation without a normal
+reboot, with a short display interruption. Use the display System menu or
+the MCU module-card setting. MQTT and native HA expose the control when the
+MCU and display advertise support. See [orientation](Display-Orientation.md).
+
+The existing JBC summary stays first on Home; the selected main-output card
+follows it, ahead of the remaining supported module cards. Selection does not
+remove other modules. See [Home ordering](Display-Home-Order.md).
+
 ## Display 320x480
 
 The small display uses an AXS15231B QSPI panel, a full canvas and software rotation.
@@ -89,7 +107,7 @@ The new `Display-P4-800x480` target is for the ELECROW CrowPanel Advanced
 Networking and Bluetooth use its ESP-Hosted C6 co-processor. The current
 owner-tested profile uses 24 MHz PCLK and a dedicated GUI task.
 
-The released image is **1.0.21RC**. It is not an S3 image, an MCU-P4 image or
+The released image is **1.0.48RC**. It is not an S3 image, an MCU-P4 image or
 a generic P4 firmware. Use the firmware index for the current exact target.
 It requires a current P4-aware master. Do not flash it on an incompatible board
 or chip revision. The high-performance SDK remains separate from this repository;
@@ -110,7 +128,13 @@ Do not interpret OFE-online alone as a working extraction path.
 
 ## Performance Measurements
 
-The owner measured about 20 FPS on S3 RGB and 41 FPS on P4 in the OFE scrolling
-benchmark. The small QSPI/SPI targets measured about 15/16 FPS. Resolution,
+The owner measured about 18-20 FPS on S3 RGB and about 50 FPS at 0 degrees
+versus 28-30 FPS at 180 degrees on P4 RGB in the OFE benchmark. The P4 rotation
+path uses full-frame rotation; the rates are not identical between orientations.
+The small QSPI/SPI targets previously measured about 15/16 FPS. Resolution,
 rendering and transfer paths differ; these figures are not interchangeable
 full-screen refresh guarantees. A stationary screen can correctly report 0 FPS.
+
+PERF serial logging is off by default. Enable it explicitly with
+`perf auto on`, disable it with `perf auto off`, or query `perf auto status`.
+See [Display CLI](Display-CLI.md) for controlled benchmarks and bus diagnostics.

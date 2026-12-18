@@ -27,8 +27,23 @@ def board_properties(folder, fqbn):
     return dict(item.split("=", 1) for item in response["builder_result"]["build_properties"])
 
 
-def current_source(folder, name, cache):
-    generated = (cache / "sketch" / (name + ".ino.cpp")).read_text(encoding="utf-8-sig")
+def current_source(folder, name, cache, cached_name=None, prototype_source=None):
+    cached_source = cache / "sketch" / ((cached_name or name) + ".ino.cpp")
+    marker = "static void ofe_keep_module_fw_signature() __attribute__((noinline));"
+    if not cached_source.is_file() and prototype_source and prototype_source.is_file():
+        # Arduino may clean its cache; retain only our previous prototype block,
+        # never the old implementation or any cached owner firmware.
+        previous = prototype_source.read_text(encoding="utf-8-sig")
+        start = previous.index(marker) + len(marker)
+        end = previous.index("\nstatic void ofe_keep_module_fw_signature() {", start)
+        prototypes = previous[start:end]
+        if '#line ' not in prototypes or name + '.ino' not in prototypes:
+            raise RuntimeError("Wrong saved Arduino prototype source: " + name)
+        source = (folder / (name + ".ino")).read_text(encoding="utf-8-sig")
+        if source.count(marker) != 1:
+            raise RuntimeError("Unknown prototype insertion point: " + name)
+        return source.replace(marker, marker + prototypes)
+    generated = cached_source.read_text(encoding="utf-8-sig")
     directives = list(re.finditer(r'^#line \d+ "[^"\r\n]*"\r?$', generated, re.M))
     if len(directives) < 3:
         raise RuntimeError("Missing cached Arduino prototypes: " + name)
@@ -40,18 +55,20 @@ def current_source(folder, name, cache):
     return source.replace(marker, marker + "\n" + prototypes)
 
 
-def check(name, cache_id):
+def check(name, cache_id, fqbn=None, prototype_source=None):
     folder = ROOT / "Module" / name
     cache = CACHE / cache_id
-    options = json.loads((cache / "build.options.json").read_text(encoding="utf-8-sig"))
-    recorded = re.sub(r"\\+", "/", options["sketchLocation"]).rstrip("/")
-    if recorded.lower() != folder.as_posix().lower():
-        raise RuntimeError("Cache belongs to another sketch: " + str(cache))
-    props = board_properties(folder, options["fqbn"])
+    if fqbn is None:
+        options = json.loads((cache / "build.options.json").read_text(encoding="utf-8-sig"))
+        recorded = re.sub(r"\\+", "/", options["sketchLocation"]).rstrip("/")
+        if recorded.lower() != folder.as_posix().lower():
+            raise RuntimeError("Cache belongs to another sketch: " + str(cache))
+        fqbn = options["fqbn"]
+    props = board_properties(folder, fqbn)
     build = ROOT / "tools/tests/build-checks/display-board-syntax" / name
     build.mkdir(parents=True, exist_ok=True)
     source = build / (name + ".cpp")
-    source.write_text(current_source(folder, name, cache), encoding="utf-8")
+    source.write_text(current_source(folder, name, cache, prototype_source=prototype_source or source), encoding="utf-8")
     (build / "build_opt.h").write_bytes((folder / "build_opt.h").read_bytes())
     (build / "file_opts").write_text("", encoding="utf-8")
     platform = Path(props["runtime.platform.path"])

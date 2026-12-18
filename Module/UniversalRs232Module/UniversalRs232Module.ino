@@ -68,7 +68,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 85
+#define OFE_MODULE_FW_PATCH 86
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -1318,7 +1318,9 @@ static void binary_feed_byte(uint8_t b) {
 }
 
 static void localBusPoll() {
-  while (LOCAL.available()) {
+  // Release StateGuard between bounded batches, even with a continuously busy UART.
+  uint16_t budget = 256;
+  while (budget-- && LOCAL.available()) {
     const int c = LOCAL.read();
     if (c < 0) break;
     if (is_binary_protocol()) binary_feed_byte((uint8_t)c);
@@ -1330,7 +1332,7 @@ static void localBusPoll() {
   }
   // IDLE remains useful for binary protocols that have no length field. Fixed
   // and length-prefixed modes flush immediately and therefore need no gap.
-  if (rx_packet_len && (!is_binary_protocol() || active_binary_frame_mode() == BINARY_FRAME_IDLE) &&
+  if (!LOCAL.available() && rx_packet_len && (!is_binary_protocol() || active_binary_frame_mode() == BINARY_FRAME_IDLE) &&
       (uint32_t)(millis() - rx_packet_last_ms) >= local_rx_idle_gap_ms()) local_flush_rx_packet();
 
   update_local_fault_state();
@@ -1402,11 +1404,17 @@ static void handle_fw_chunk(const Frame& req) {
   const uint32_t offset = get_u32_le(req.payload);
   const uint8_t n = req.len - 4;
   if (offset != fw_update_offset) {
-    if (offset < fw_update_offset && (uint32_t)offset + n <= fw_update_offset) {
+    if (offset < fw_update_offset && n <= fw_update_offset - offset) {
       fw_update_touch();
       send_status_response(req, STATUS_OK);
       return;
     }
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BAD_VALUE);
+    return;
+  }
+  if (n > UINT32_MAX - offset || (fw_update_size &&
+      (offset > fw_update_size || n > fw_update_size - offset))) {
     fw_update_abort_local();
     send_status_response(req, STATUS_BAD_VALUE);
     return;
@@ -1426,7 +1434,13 @@ static void handle_fw_end(const Frame& req) {
     send_status_response(req, STATUS_BUSY);
     return;
   }
-  const bool ok = fw_update_buffer_flush() && Update.end(true);
+  if (!fw_update_offset || (fw_update_size && fw_update_offset != fw_update_size)) {
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BAD_VALUE);
+    return;
+  }
+  const bool ok = fw_update_buffer_flush() && Update.end(fw_update_size == 0);
+  if (!ok) fw_update_abort_local();
   fw_update_active = false;
   send_status_response(req, ok ? STATUS_OK : STATUS_BUSY);
   if (ok) {
@@ -2918,23 +2932,24 @@ static void handle_save_config(const Frame& req) {
   }
 
   String cfg;
-  cfg.reserve(req.len + 1);
+  if (!cfg.reserve(req.len + 1)) { send_status_response(req, STATUS_BUSY); return; }
   for (uint8_t i = 0; i < req.len; ++i) cfg += (char)req.payload[i];
+  if (cfg.length() != req.len) { send_status_response(req, STATUS_BUSY); return; }
 
-  String v = config_value(cfg, "profile");
-  if (v.length()) clean_copy(profile_name, sizeof(profile_name), v.c_str());
-  v = config_value(cfg, "station");
-  if (v.length()) clean_copy(station_name, sizeof(station_name), v.c_str());
-  v = config_value(cfg, "protocol");
-  if (v.length()) clean_copy(protocol_name, sizeof(protocol_name), v.c_str());
-  v = config_value(cfg, "checksum");
+  // Validate in fixed scratch storage; rejection must not change the live parser.
+  char next_checksum[sizeof(checksum_name)], next_frame[sizeof(frame_name)], next_end[sizeof(line_end_name)];
+  memcpy(next_checksum, checksum_name, sizeof(next_checksum));
+  memcpy(next_frame, frame_name, sizeof(next_frame));
+  memcpy(next_end, line_end_name, sizeof(next_end));
+  uint32_t next_baud = local_baud;
+  String v = config_value(cfg, "checksum");
   if (v.length()) {
     v.toUpperCase();
     if (!valid_checksum_name(v.c_str())) {
       send_status_response(req, STATUS_BAD_VALUE);
       return;
     }
-    clean_copy(checksum_name, sizeof(checksum_name), v.c_str());
+    clean_copy(next_checksum, sizeof(next_checksum), v.c_str());
   }
   v = config_value(cfg, "line_end");
   if (v.length()) {
@@ -2943,12 +2958,12 @@ static void handle_save_config(const Frame& req) {
       send_status_response(req, STATUS_BAD_VALUE);
       return;
     }
-    clean_copy(line_end_name, sizeof(line_end_name), v.c_str());
+    clean_copy(next_end, sizeof(next_end), v.c_str());
   }
   v = config_value(cfg, "frame");
   if (v.length()) {
     v.toUpperCase();
-    if (v == "8N1" || v == "8E1" || v == "8O1" || v == "7E1") clean_copy(frame_name, sizeof(frame_name), v.c_str());
+    if (v == "8N1" || v == "8E1" || v == "8O1" || v == "7E1") clean_copy(next_frame, sizeof(next_frame), v.c_str());
     else {
       send_status_response(req, STATUS_BAD_VALUE);
       return;
@@ -2956,14 +2971,25 @@ static void handle_save_config(const Frame& req) {
   }
   v = config_value(cfg, "baud");
   if (v.length()) {
-    uint32_t baud = (uint32_t)v.toInt();
-    if (baud < 300UL || baud > 1000000UL) {
+    char* end = nullptr;
+    const unsigned long baud = strtoul(v.c_str(), &end, 10);
+    if (end == v.c_str() || *end || v[0] == '-' || baud < 300UL || baud > 1000000UL) {
       send_status_response(req, STATUS_BAD_VALUE);
       return;
     }
-    local_baud = baud;
+    next_baud = (uint32_t)baud;
   }
 
+  v = config_value(cfg, "profile");
+  if (v.length()) clean_copy(profile_name, sizeof(profile_name), v.c_str());
+  v = config_value(cfg, "station");
+  if (v.length()) clean_copy(station_name, sizeof(station_name), v.c_str());
+  v = config_value(cfg, "protocol");
+  if (v.length()) clean_copy(protocol_name, sizeof(protocol_name), v.c_str());
+  memcpy(checksum_name, next_checksum, sizeof(checksum_name));
+  memcpy(frame_name, next_frame, sizeof(frame_name));
+  memcpy(line_end_name, next_end, sizeof(line_end_name));
+  local_baud = next_baud;
   local_serial_config = serial_config_from_frame(frame_name);
   save_profile_config();
   restart_local_uart();

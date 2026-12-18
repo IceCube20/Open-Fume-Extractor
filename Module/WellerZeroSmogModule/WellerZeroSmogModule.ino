@@ -63,7 +63,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 89
+#define OFE_MODULE_FW_PATCH 90
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -867,11 +867,17 @@ static void handle_fw_chunk(const Frame& req) {
   const uint32_t offset = get_u32_le(req.payload);
   const uint8_t n = req.len - 4;
   if (offset != fw_update_offset) {
-    if (offset < fw_update_offset && (uint32_t)offset + n <= fw_update_offset) {
+    if (offset < fw_update_offset && n <= fw_update_offset - offset) {
       fw_update_touch();
       send_status_response(req, STATUS_OK);
       return;
     }
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BAD_VALUE);
+    return;
+  }
+  if (n > UINT32_MAX - offset || (fw_update_size &&
+      (offset > fw_update_size || n > fw_update_size - offset))) {
     fw_update_abort_local();
     send_status_response(req, STATUS_BAD_VALUE);
     return;
@@ -891,7 +897,13 @@ static void handle_fw_end(const Frame& req) {
     send_status_response(req, STATUS_BUSY);
     return;
   }
-  const bool ok = fw_update_buffer_flush() && Update.end(true);
+  if (!fw_update_offset || (fw_update_size && fw_update_offset != fw_update_size)) {
+    fw_update_abort_local();
+    send_status_response(req, STATUS_BAD_VALUE);
+    return;
+  }
+  const bool ok = fw_update_buffer_flush() && Update.end(fw_update_size == 0);
+  if (!ok) fw_update_abort_local();
   fw_update_active = false;
   send_status_response(req, ok ? STATUS_OK : STATUS_BUSY);
   if (ok) {

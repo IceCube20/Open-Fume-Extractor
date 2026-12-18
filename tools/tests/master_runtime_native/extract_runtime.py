@@ -74,7 +74,7 @@ if len(sys.argv) > 8:
     power = (root / "ModulePowerSaveState.h").read_text(encoding="utf-8")
     pieces = [function(power, "module_update_uptime")]
     pieces += [function(scheduler, name) for name in
-               ("setModulePowerSave", "wakeModule", "wakeAllModules", "refreshPowerSaveActive", "powerSaveIdle", "updatePowerSave")]
+               ("setModulePowerSave", "wakeModule", "wakeFirmwareTarget", "wakeAllModules", "refreshPowerSaveActive", "powerSaveIdle", "updatePowerSave")]
     Path(sys.argv[8]).write_text("\n\n".join(pieces), encoding="utf-8")
 
 Path(sys.argv[1]).with_name('generated_descriptors.inc.h').write_text(

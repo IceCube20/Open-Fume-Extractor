@@ -12,9 +12,17 @@ struct DisplayUniversalControlPending;
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "src/OfeDisplayGuiTask.h"
+#include "src/OfeDisplayPerfLog.h"
+static OfeDisplayPerfLog display_perf_log;
+#include "src/OfeDisplayOrientation.h"
+static OfeDisplayOrientation display_orientation;
+static bool request_display_rotation(uint8_t degrees);
+static void apply_pending_display_rotation();
 #include "src/OfeDisplayEventMailbox.h"
 #include "src/OfeDisplayLocate.h"
 #include "src/OfeDisplayDetailExchange.h"
+#include "src/OfeDisplayStatusExchange.h"
+#include <new>
 #include "src/OfeDisplayUpdateExit.h"
 #include "src/OfeSmallDisplayProfile.h"
 #include <Preferences.h>
@@ -273,7 +281,7 @@ static constexpr uint32_t DISPLAY_HW_CAP = (1UL << 27); // CAP_DISPLAY_ST7796
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 58
+#define OFE_MODULE_FW_PATCH 68
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -304,6 +312,7 @@ static const uint8_t DEFAULT_MODULE_ADDR = 0x40;
 static uint8_t module_addr = DEFAULT_MODULE_ADDR;
 static char module_label[24] = {0};
 static std::atomic<bool> fw_update_active{false};
+static std::atomic<bool> fw_update_wireless{false}; // Retain the local OTA route through completion/failure.
 static uint32_t fw_update_last_ms = 0;
 static std::atomic<uint32_t> fw_update_started_ms{0};
 static const uint32_t FW_UPDATE_TIMEOUT_MS = 30000UL;
@@ -465,7 +474,7 @@ static bool fw_update_buffer_append(const uint8_t* data, size_t len) {
 static uint8_t fw_update_last_draw_percent = 255;
 static uint8_t fw_update_last_draw_target = 255;
 static uint32_t fw_update_last_draw_ms = 0;
-static uint32_t last_master_ms = 0;
+static std::atomic<uint32_t> last_master_ms{0};
 static uint8_t join_announce_left = 0;
 static uint32_t next_join_announce_ms = 0;
 static bool discover_response_pending = false;
@@ -624,9 +633,10 @@ struct DisplayStatus {
   uint8_t jbc_station_count = 0;
 };
 
-static DisplayStatus status;
-static DisplayStatus last_drawn_status;
-static bool have_drawn_status = false;
+#define status (status_exchange.selected().value)
+static DisplayStatus last_drawn_status_gui;
+#define last_drawn_status (status_exchange.inTransport() ? status_exchange.selected().previous : last_drawn_status_gui)
+static std::atomic<bool> have_drawn_status{false};
 static uint8_t display_page = 0;
 static uint16_t last_touch_x = 0;
 static uint16_t last_touch_y = 0;
@@ -871,13 +881,18 @@ static String jbc_usb_core_detail_text(const DisplayModuleDetail& m);
 
 static uint8_t display_view_mode = DISPLAY_VIEW_HOME;
 static uint8_t display_view_arg = 0;
-static uint8_t module_total = 0;
-static DisplayModuleSummary module_summaries[DISPLAY_MODULE_CAPACITY];
-static uint8_t expected_module_total = 0;
-static DisplayModuleSummary expected_modules[DISPLAY_MODULE_CAPACITY];
+using DisplayStatusExchange = OfeDisplayStatusExchange<DisplayStatus, DisplayModuleSummary, DISPLAY_MODULE_CAPACITY>;
+static DisplayStatusExchange status_exchange;
+static DisplayStatusExchange::State* status_model = nullptr;
+static DisplayStatusExchange::State status_gui_storage;
+static DisplayStatusExchange::State* status_gui = &status_gui_storage;
+#define module_total (status_exchange.selected().count)
+#define module_summaries (status_exchange.selected().modules)
+#define expected_module_total (status_exchange.selected().learned_count)
+#define expected_modules (status_exchange.selected().learned)
 static bool master_session_reset_pending = false;
-static bool master_uptime_valid = false;
-static uint32_t last_master_uptime_s = 0;
+#define master_uptime_valid (status_exchange.selected().uptime_valid)
+#define last_master_uptime_s (status_exchange.selected().uptime_s)
 static DisplayModuleDetail* selected_module_psram = nullptr;
 static OfeDisplayDetailExchange<DisplayModuleDetail> detail_exchange;
 #define selected_module (*detail_exchange.selected())
@@ -927,6 +942,11 @@ static void* alloc_cache(size_t item_size, size_t count, const char* label, bool
 static bool display_caches_ready = false;
 
 static bool init_psram_caches() {
+  if (!status_model) {
+    void* memory = alloc_cache(sizeof(DisplayStatusExchange::State), 1, "transport status snapshot", false);
+    if (memory) status_model = new (memory) DisplayStatusExchange::State();
+  }
+  if (!status_exchange.begin(status_model, status_gui)) return false;
   if (!selected_module_psram)
     selected_module_psram = (DisplayModuleDetail*)alloc_cache(sizeof(DisplayModuleDetail), 2, "selected_module COLD", false);
   if (!detail_parse_scratch_psram)
@@ -981,6 +1001,7 @@ static bool system_psram_available = false;
 static uint32_t system_psram_total = 0;
 static uint32_t system_psram_free = 0;
 static bool lvgl_ready = false;
+static lv_indev_t* lvgl_touch_indev = nullptr;
 static bool lvgl_canvas_dirty = false;
 static uint32_t lvgl_last_canvas_flush_ms = 0;
 static uint32_t lvgl_last_handler_ms = 0;
@@ -1157,6 +1178,7 @@ static bool ui_needs_defer() {
 }
 
 static void ui_defer_flags(uint32_t flags) {
+  if (status_exchange.deferFlags(flags)) return;
   portENTER_CRITICAL(&ui_deferred_mux);
   ui_deferred_flags |= flags;
   portEXIT_CRITICAL(&ui_deferred_mux);
@@ -1183,14 +1205,14 @@ static void ui_defer_update_screen(uint8_t target, uint8_t progress, const char*
   ui_deferred_update_force = force;
   copy_deferred_text(ui_deferred_update_msg, sizeof(ui_deferred_update_msg), msg);
   copy_deferred_text(ui_deferred_update_name, sizeof(ui_deferred_update_name), target_name);
-  ui_deferred_flags |= UI_DEFER_UPDATE_SCREEN;
+  if (!status_exchange.deferFlags(UI_DEFER_UPDATE_SCREEN)) ui_deferred_flags |= UI_DEFER_UPDATE_SCREEN;
   portEXIT_CRITICAL(&ui_deferred_mux);
 }
 
 static void ui_defer_status_message(const char* msg) {
   portENTER_CRITICAL(&ui_deferred_mux);
   copy_deferred_text(ui_deferred_status_msg, sizeof(ui_deferred_status_msg), msg);
-  ui_deferred_flags |= UI_DEFER_STATUS_MSG;
+  if (!status_exchange.deferFlags(UI_DEFER_STATUS_MSG)) ui_deferred_flags |= UI_DEFER_STATUS_MSG;
   portEXIT_CRITICAL(&ui_deferred_mux);
 }
 
@@ -1214,6 +1236,7 @@ static lv_obj_t* ui_benchmark_result = nullptr;
 
 static lv_obj_t* ui_header_link_cards[10] = {nullptr};
 static lv_obj_t* ui_header_link_labels[10] = {nullptr};
+static lv_obj_t* ui_header_wifi_backdrops[10] = {nullptr};
 static lv_obj_t* ui_header_ble_icons[10] = {nullptr};
 static lv_obj_t* ui_header_clock_labels[10] = {nullptr};
 static lv_obj_t* ui_header_alarm_labels[10] = {nullptr};
@@ -1317,6 +1340,7 @@ static lv_obj_t* ui_system_language = nullptr;
 static lv_obj_t* ui_system_theme = nullptr;
 static lv_obj_t* ui_system_color_profile = nullptr;
 static lv_obj_t* ui_system_screensaver = nullptr;
+static lv_obj_t* ui_system_rotation = nullptr;
 static lv_obj_t* ui_system_backlight_mode = nullptr;
 static lv_obj_t* ui_system_backlight_delay = nullptr;
 static lv_obj_t* ui_screensaver_screen = nullptr;
@@ -1822,6 +1846,19 @@ static void st7796_complete_flush(lv_display_t*) {
 #endif
 
 static void lvgl_flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px_map) {
+  lv_area_t rotated_area;
+  if (display_orientation.active() == 180) {
+    const int32_t width = lv_area_get_width(area), height = lv_area_get_height(area);
+    if (!px_map || width <= 0 || height <= 0 || area->x1 < 0 || area->y1 < 0 ||
+        area->x2 >= gfx->width() || area->y2 >= gfx->height() || size_t(width) * height > lvgl_buf_pixels) {
+      lv_display_flush_ready(disp);
+      return;
+    }
+    OfeDisplayOrientation::reverse(reinterpret_cast<uint16_t*>(px_map), size_t(width) * height);
+    rotated_area = {gfx->width() - area->x2 - 1, gfx->height() - area->y2 - 1,
+                    gfx->width() - area->x1 - 1, gfx->height() - area->y1 - 1};
+    area = &rotated_area;
+  }
   const int32_t w = lv_area_get_width(area);
   const int32_t h = lv_area_get_height(area);
 
@@ -1944,7 +1981,7 @@ static void perf_report_if_due() {
   const float panel_mb_s = perf_panel_flush_us ?
     ((float)perf_panel_bytes / ((float)perf_panel_flush_us / 1000000.0f)) / 1000000.0f : 0.0f;
 
-  debug_printf(
+  if (display_perf_log.enabled()) debug_printf(
     "SMALL PERF: LVGL %.1f fps | panel %.1f fps | %.1f tiles/frame | %.2f MPix/s | "
     "handler avg %.1f max %.1f ms | tile avg %.2f max %.2f ms | "
     "SPI/frame avg %.1f max-tile %.1f ms | %.1f MB/s\n",
@@ -1978,6 +2015,10 @@ static void lvgl_touch_cb(lv_indev_t* indev, lv_indev_data_t* data) {
   }
   uint16_t x = 0, y = 0;
   if (get_touch_point(x, y)) {
+    if (display_orientation.active() == 180) {
+      x = gfx->width() - 1 - x;
+      y = gfx->height() - 1 - y;
+    }
     last_user_activity_ms = millis();
     last_touch_x = x;
     last_touch_y = y;
@@ -2905,6 +2946,7 @@ static void bus_update_touch() {
 }
 
 static void bus_update_clear_state() {
+  status_exchange.requestDismissUpdate();
   bus_update_remove_synthetic_module_row();
   status.update_active = false;
   status.update_target = 0;
@@ -3212,9 +3254,11 @@ static void lv_update_ble_indicator_ui(bool force=false) {
   previous=active; drawn=true;
 }
 
+static ofe_wifi_signal::Indicator ui_header_wifi_signal;
+
 static const char* master_link_text(uint8_t state) {
   (void)state;
-  return display_wifi.wireless() ? LV_SYMBOL_WIFI : OFE_SYMBOL_SERIAL_PORT;
+  return display_wifi.wireless() ? ofe_wifi_signal::symbol(ui_header_wifi_signal.level()) : OFE_SYMBOL_SERIAL_PORT;
 }
 
 static lv_color_t master_link_bg(uint8_t state) {
@@ -3245,10 +3289,19 @@ static bool lv_update_master_link_ui(bool force = false) {
   const bool wifi = display_wifi.wireless();
   if (wifi != previous_wifi) { previous_wifi = wifi; force = true; }
   const uint8_t state = master_link_state_now();
-  if (!force && state == ui_header_link_draw_state) return false;
+  static uint32_t signal_sample_ms = 0;
+  bool signal_changed = false;
+  const uint32_t now = millis();
+  if (force || (uint32_t)(now - signal_sample_ms) >= 1000UL) {
+    signal_sample_ms = now;
+    const auto signal = display_wifi.signal();
+    signal_changed = ui_header_wifi_signal.sample(wifi && signal.connected, signal.rssi);
+  }
+  if (!force && state == ui_header_link_draw_state && !signal_changed) return false;
   const uint8_t old_state = ui_header_link_draw_state;
   if (state == 2) master_session_reset_pending = true;
   if (state == 1 && master_session_reset_pending) {
+    status_exchange.requestSessionReset();
     reset_expected_modules();
     master_uptime_valid = false;
     master_session_reset_pending = false;
@@ -3258,6 +3311,13 @@ static bool lv_update_master_link_ui(bool force = false) {
     if (ui_header_link_cards[i]) {
       lv_obj_set_style_bg_color(ui_header_link_cards[i], master_link_bg(state), 0);
       lv_obj_set_style_border_color(ui_header_link_cards[i], master_link_border(state), 0);
+    }
+    if (ui_header_wifi_backdrops[i]) {
+      lv_obj_set_style_text_color(ui_header_wifi_backdrops[i], ui_theme_color(0x667888, 0x7A8794), 0);
+      if (wifi && ui_header_wifi_signal.level() < 3)
+        lv_obj_remove_flag(ui_header_wifi_backdrops[i], LV_OBJ_FLAG_HIDDEN);
+      else
+        lv_obj_add_flag(ui_header_wifi_backdrops[i], LV_OBJ_FLAG_HIDDEN);
     }
     if (ui_header_link_labels[i]) {
       lv_label_set_text(ui_header_link_labels[i], master_link_text(state));
@@ -3404,6 +3464,15 @@ static void lv_add_header(lv_obj_t* screen, const char* subtitle) {
 
   const uint8_t link_state = master_link_state_now();
   // Serial/WiFi status shares one small glyph and the existing touch target.
+  // Draw the original full WiFi shape behind the colored reception levels.
+  lv_obj_t* wifi_bg = lv_label(header, LV_SYMBOL_WIFI, 454, 11, ui_theme_color(0x667888, 0x7A8794), UI_FONT_DEFAULT, 24);
+  lv_obj_set_size(wifi_bg, 24, 20);
+  lv_obj_set_style_text_font(wifi_bg, ofe_serial_port::font(UI_FONT_DEFAULT), 0);
+  lv_obj_set_style_text_align(wifi_bg, LV_TEXT_ALIGN_CENTER, 0);
+  ofe_serial_port::center_icon(wifi_bg, true);
+  lv_obj_remove_flag(wifi_bg, LV_OBJ_FLAG_CLICKABLE);
+  if (!display_wifi.wireless() || ui_header_wifi_signal.level() >= 3)
+    lv_obj_add_flag(wifi_bg, LV_OBJ_FLAG_HIDDEN);
   lv_obj_t* link_lbl = lv_label(header, master_link_text(link_state), 454, 11, master_link_text_color(link_state), UI_FONT_DEFAULT, 24);
   lv_obj_set_size(link_lbl, 24, 20);
   lv_obj_set_style_text_font(link_lbl, ofe_serial_port::font(UI_FONT_DEFAULT), 0);
@@ -3415,6 +3484,7 @@ static void lv_add_header(lv_obj_t* screen, const char* subtitle) {
   if (ui_header_link_count < 10) {
     ui_header_link_cards[ui_header_link_count] = nullptr;
     ui_header_link_labels[ui_header_link_count] = link_lbl;
+    ui_header_wifi_backdrops[ui_header_link_count] = wifi_bg;
     ui_header_ble_icons[ui_header_link_count] = ble_lbl;
     ui_header_clock_labels[ui_header_link_count] = clock_lbl;
     ui_header_alarm_labels[ui_header_link_count] = alarm_lbl;
@@ -3532,6 +3602,8 @@ static void lv_update_display_settings_widgets(bool force) {
   if (ui_system_screensaver && (force || !lv_dropdown_is_open(ui_system_screensaver))) {
     lv_dropdown_set_selected(ui_system_screensaver, screensaver_selection_from_timeout(screensaver_timeout_min));
   }
+  if (ui_system_rotation && (force || !lv_dropdown_is_open(ui_system_rotation)))
+    lv_dropdown_set_selected(ui_system_rotation, display_orientation.selected() == 180 ? 1 : 0);
 
   if (ui_detail_display_brightness_value) {
     lv_set_text(ui_detail_display_brightness_value, String(display_brightness_pct) + "%");
@@ -3796,7 +3868,7 @@ static void lv_create_update_screen() {
   lv_label(speed, tr("Speed", "Tempo"), 12, 8, ui_theme_color(0x8F9BA8, 0x5E6D7C), UI_FONT_DEFAULT, 100);
   ui_update_speed = lv_label(speed, "-", 12, 29, ui_theme_color(0xFFFFFF, 0x17212B), UI_FONT_DEFAULT, 112);
 
-  ui_update_detail = lv_label(ui_update_screen, tr("RS485 firmware transfer", "RS485-Firmware wird empfangen"), 28, 292, ui_theme_color(0xB9C6D3, 0x5E6D7C), UI_FONT_DEFAULT, 286);
+  ui_update_detail = lv_label(ui_update_screen, tr("Firmware transfer", "Firmware wird empfangen"), 28, 292, ui_theme_color(0xB9C6D3, 0x5E6D7C), UI_FONT_DEFAULT, 286);
   ui_update_hint = lv_label(ui_update_screen, tr("Do not unplug", "Nicht trennen!"), 318, 292, lv_color_hex(0xFFB020), UI_FONT_DEFAULT, 146);
   lv_obj_set_style_text_align(ui_update_hint, LV_TEXT_ALIGN_RIGHT, 0);
   ofe_display_ui::unframed(hero);
@@ -5796,6 +5868,7 @@ static void lv_add_main_nav(lv_obj_t* screen, uint8_t active) {
   ofe_display_ui::navigation(screen, active, labels, callbacks);
 }
 
+#include "src/OfeDisplayOrientationSettings.inc.h"
 #include "src/OfeDisplaySettingsUi.inc.h"
 #include "src/OfeDisplayHomeUi.inc.h"
 #include "src/OfeDisplayDetailUi.inc.h"
@@ -6141,6 +6214,7 @@ static void lv_rebuild_app_ui() {
   for (uint8_t i = 0; i < 10; ++i) {
     ui_header_link_cards[i] = nullptr;
     ui_header_link_labels[i] = nullptr;
+    ui_header_wifi_backdrops[i] = nullptr;
     ui_header_ble_icons[i] = nullptr;
     ui_header_clock_labels[i] = nullptr;
     ui_header_alarm_labels[i] = nullptr;
@@ -7698,6 +7772,7 @@ static void lvgl_init_ui() {
   lv_display_set_theme(lvgl_disp, lv_theme_default_init(lvgl_disp, lv_color_hex(0x246BFF), lv_color_hex(0x2DCC88), display_theme == 0, UI_FONT_DEFAULT));
 
   lv_indev_t* indev = lv_indev_create();
+  lvgl_touch_indev = indev;
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, lvgl_touch_cb);
   ofe_small_display::configureTiming(lvgl_disp, indev);
@@ -7769,6 +7844,8 @@ static void show_update_screen(uint8_t target, uint8_t percent, const char* msg,
   const char* phase_text = local_update ? (shown_percent >= 100 ? tr("Done", "Fertig") : (shown_percent == 0 ? tr("Start", "Start") : tr("Writing", "Schreiben"))) : tr("Busy", "Aktiv");
   const char* hint_text = local_update ? tr("Do not unplug", "Nicht trennen!") : tr("Target paused", "Ziel pausiert");
   if (!lvgl_ready) return;
+  // Connection setup lives on lv_layer_top(), above any normal screen.
+  if (OfeDisplayWifiUi::isOpen()) OfeDisplayWifiUi::closePanel();
   lv_set_text(ui_update_target, target_text);
   lv_set_text_c(ui_update_status, status_text);
   lv_set_text(ui_update_percent, percent_text);
@@ -7777,7 +7854,10 @@ static void show_update_screen(uint8_t target, uint8_t percent, const char* msg,
   lv_set_text(ui_update_written, fmt_bytes(fw_update_offset));
   lv_set_text(ui_update_size, fw_update_size ? fmt_bytes(fw_update_size) : String(tr("unknown", "unbekannt")));
   lv_set_text(ui_update_speed, local_update ? fw_update_speed_text() : String("-"));
-  lv_set_text_c(ui_update_detail, local_update ? tr("Receiving firmware over RS485", "Firmware per RS485") : tr("External module update", "Externes Modul-Update"));
+  const char* transfer_text = fw_update_wireless.load()
+    ? tr("Receiving firmware over WiFi", "Firmware per WLAN")
+    : tr("Receiving firmware over RS485", "Firmware per RS485");
+  lv_set_text_c(ui_update_detail, local_update ? transfer_text : tr("External module update", "Externes Modul-Update"));
   lv_set_text_c(ui_update_hint, hint_text);
   lv_screen_switch(ui_update_screen);
 }
@@ -8450,7 +8530,7 @@ static void parse_display_extension(const Frame& req) {
       if (suffix_copy) memcpy(m.fw_suffix, req.payload + p, suffix_copy);
       m.fw_suffix[suffix_copy] = 0;
       p += suffix_len;
-      if (p + 8 > req.len) break;
+      if (p + 9 > req.len) break;
       m.caps = get_u32_le(req.payload + p); p += 4;
       m.uptime_s = get_u32_le(req.payload + p); p += 4;
       const uint8_t wire_name_len = req.payload[p++];
@@ -8807,6 +8887,9 @@ static void send_telemetry(const Frame& req) {
   resp.payload[o++] = display_backlight.mode();
   resp.payload[o++] = display_backlight.minutes();
   resp.payload[o++] = display_backlight.isOff() ? 0 : 1;
+  resp.payload[o++] = display_orientation.selected();
+  resp.payload[o++] = display_orientation.active();
+  resp.payload[o++] = display_orientation.pending() ? 1 : 0;
   resp.len = o;
   bus.send(resp);
 }
@@ -8913,6 +8996,7 @@ static void handle_fw_begin(const Frame& req) {
   fw_update_last_draw_target = 255;
   fw_update_last_draw_ms = 0;
 
+  fw_update_wireless.store(display_wifi.wireless());
   draw_update_progress_throttled(module_addr, 0, "Preparing display firmware", true);
   if (!ui_needs_defer()) {
     lvgl_timer_handler_profiled();
@@ -8934,6 +9018,7 @@ static void handle_fw_begin(const Frame& req) {
     fw_update_started_ms = 0;
     return;
   }
+  fw_update_wireless.store(display_wifi.updateWireless());
   if (!Update.begin(fw_update_size ? fw_update_size.load() : UPDATE_SIZE_UNKNOWN)) {
     display_wifi.finishUpdate();
     fw_update_active = false;
@@ -9479,11 +9564,31 @@ static void handle_display_alarms(const Frame& req) {
   else lv_update_app_values();
 }
 
+static bool valid_display_module_list(const Frame& req) {
+  if (req.len < 4 || req.len > MAX_PAYLOAD || req.payload[0] != 1) return false;
+  if (uint16_t(req.payload[2]) + req.payload[3] > req.payload[1]) return false;
+  uint16_t p = 4;
+  for (uint16_t i = 0; i < req.payload[3]; ++i) {
+    if (p + 7 > req.len) return false;
+    const uint8_t suffix_len = req.payload[p + 6];
+    p += 7;
+    if (p + suffix_len + 9 > req.len) return false;
+    p += suffix_len;
+    const uint8_t name_len = req.payload[p + 8];
+    p += 9;
+    if (p + name_len > req.len) return false;
+    p += name_len;
+  }
+  return p == req.len;
+}
+
 static void handle_display_module_list(const Frame& req) {
   if (req.len < 4 || req.payload[0] != 1) {
     send_status_response(req, req.len < 4 ? STATUS_BAD_LEN : STATUS_BAD_VALUE);
     return;
   }
+  // Reject the whole page before publishing any entry or changing list cursors.
+  if (!valid_display_module_list(req)) { send_status_response(req, STATUS_BAD_LEN); return; }
   uint16_t p = 1;
   const uint8_t old_total = module_total;
   const uint8_t raw_total = req.payload[p++];
@@ -9524,7 +9629,7 @@ static void handle_display_module_list(const Frame& req) {
     if (suffix_copy) memcpy(m.fw_suffix, req.payload + p, suffix_copy);
     m.fw_suffix[suffix_copy] = 0;
     p += suffix_len;
-    if (p + 8 > req.len) break;
+    if (p + 9 > req.len) break;
     m.caps = get_u32_le(req.payload + p); p += 4;
     m.uptime_s = get_u32_le(req.payload + p); p += 4;
     const uint8_t wire_name_len = req.payload[p++];
@@ -10144,7 +10249,7 @@ static void send_display_settings_response(const Frame& req, Status s) {
   resp.src = module_addr;
   resp.seq = req.seq;
   resp.cmd = req.cmd | 0x80;
-  resp.len = 7;
+  resp.len = 8;
   resp.payload[0] = s;
   resp.payload[1] = display_brightness_pct;
   resp.payload[2] = display_language;
@@ -10152,22 +10257,28 @@ static void send_display_settings_response(const Frame& req, Status s) {
   resp.payload[4] = screensaver_timeout_min;
   resp.payload[5] = display_backlight.mode();
   resp.payload[6] = display_backlight.minutes();
+  resp.payload[7] = display_orientation.selected();
   bus.send(resp);
 }
 
 static void handle_display_settings(const Frame& req) {
-  if (req.len != 3 && req.len != 4 && req.len != 6) {
+  if (req.len != 3 && req.len != 4 && req.len != 6 && req.len != 7) {
     send_display_settings_response(req, STATUS_BAD_LEN);
     return;
   }
   // Reject the entire command before changing any settings.
   if ((req.len >= 4 && req.payload[3] != 0xFF && !valid_screensaver_timeout(req.payload[3])) ||
-      (req.len == 6 && ((req.payload[4] != 0xFF && req.payload[4] > 2) ||
-       (req.payload[5] != 0xFF && (req.payload[5] < 1 || req.payload[5] > 60))))) {
+      (req.len >= 6 && ((req.payload[4] != 0xFF && req.payload[4] > 2) ||
+       (req.payload[5] != 0xFF && (req.payload[5] < 1 || req.payload[5] > 60)))) ||
+      (req.len == 7 && req.payload[6] != 0xFF && !OfeDisplayOrientation::valid(req.payload[6]))) {
     send_display_settings_response(req, STATUS_BAD_VALUE);
     return;
   }
-  if (req.len == 6) apply_backlight_settings(
+  if (req.len == 7 && req.payload[6] != 0xFF && !request_display_rotation(req.payload[6])) {
+    send_display_settings_response(req, STATUS_BUSY);
+    return;
+  }
+  if (req.len >= 6) apply_backlight_settings(
     req.payload[4] == 0xFF ? display_backlight.mode() : req.payload[4],
     req.payload[5] == 0xFF ? display_backlight.minutes() : req.payload[5]);
   if (req.payload[0] != 0xFF) set_brightness(constrain(req.payload[0], 10, 100), true);
@@ -10205,6 +10316,7 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 static void handle_frame(const Frame& req) {
+  DisplayStatusExchange::TransportGuard status_guard(status_exchange);
   OfeDisplayDetailExchange<DisplayModuleDetail>::TransportGuard detail_guard(detail_exchange,
     req.cmd == CMD_DISPLAY_STATUS || req.cmd == CMD_DISPLAY_UPDATE ||
     req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE);
@@ -10416,6 +10528,7 @@ static void serial_cli_print_help() {
   debug_println("  status   - firmware/link/performance summary");
   debug_println("  heap     - internal RAM and PSRAM");
   debug_println("  tasks    - FreeRTOS stack reserves");
+  debug_println("  perf auto [on|off|status] - periodic performance log (RAM only; default off)");
   debug_println("  render   - show profile; render b16 / render b32 / render b48");
   debug_println("  perf     - current LVGL/SPI counters");
   debug_println("  reboot   - restart this display");
@@ -10486,6 +10599,8 @@ static void serial_cli_print_perf() {
 #endif
 }
 
+#include "src/OfeDisplayPerfLogCli.inc.h"
+
 static void serial_cli_execute(char* command) {
   if (!command) return;
   while (*command == ' ' || *command == '\t') ++command;
@@ -10495,6 +10610,7 @@ static void serial_cli_execute(char* command) {
     if (*p >= 'A' && *p <= 'Z') *p = (char)(*p - 'A' + 'a');
   }
   if (!*command) return;
+  if (serial_cli_perf_auto(command)) return;
   if (small_profile_command(command)) return;
 
   const bool ui_diagnostic = !strcmp(command, "status") || !strcmp(command, "heap") ||
@@ -10559,7 +10675,11 @@ static void serial_cli_tick() {
   }
 }
 
+#include "src/OfeDisplayOrientationRuntime.inc.h"
+
 static void process_display_ui_once() {
+  if (!status_exchange.tryPull()) return;
+  ui_defer_flags(status_exchange.takeFlags());
   detail_exchange.requestIfChanged(display_view_mode == DISPLAY_VIEW_MODULE_DETAIL ? display_view_arg : 0);
   if (detail_exchange.tryPull()) ui_defer_flags(UI_DEFER_MODULE_DETAIL | UI_DEFER_APP_VALUES);
   small_profile_tick();
@@ -10572,6 +10692,7 @@ static void process_display_ui_once() {
     if (lv_update_master_link_ui()) lv_update_app_values();
   }
   if (lvgl_ready) {
+    apply_pending_display_rotation();
     const bool updating = fw_update_active || status.update_active;
     display_locate.tick(millis(), tr("Locating\nThis display is being located.", "Lokalisierung\nDieses Display wird gesucht."), UI_FONT_18);
     if (updating && display_ble.active()) display_ble.cancel();
@@ -10701,6 +10822,7 @@ void setup() {
   }
 
   prefs.begin("display", false);
+  load_display_rotation(0);
   module_addr = prefs.getUChar("addr", DEFAULT_MODULE_ADDR);
   if (!valid_module_addr(module_addr)) {
     module_addr = DEFAULT_MODULE_ADDR;

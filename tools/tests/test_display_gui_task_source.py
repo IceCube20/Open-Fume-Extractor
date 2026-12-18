@@ -44,6 +44,8 @@ class DisplayGuiTaskSourceTests(unittest.TestCase):
             # The tested model snapshot handoff precedes rendering; preserve the
             # original UI-service fingerprint after this explicit new prefix.
             handoff = (
+                "  if (!status_exchange.tryPull()) return;\n"
+                "  ui_defer_flags(status_exchange.takeFlags());\n"
                 "  detail_exchange.requestIfChanged(display_view_mode == DISPLAY_VIEW_MODULE_DETAIL ? display_view_arg : 0);\n"
                 "  if (detail_exchange.tryPull()) ui_defer_flags(UI_DEFER_MODULE_DETAIL | UI_DEFER_APP_VALUES);\n"
             )
@@ -56,6 +58,11 @@ class DisplayGuiTaskSourceTests(unittest.TestCase):
             wake = "    if (display_backlight.takeAutomationWake()) screensaver_wake();\n"
             self.assertEqual(service.count(wake), 1)
             service = service.replace(wake, "")
+            # Live orientation has its own drain/redraw tests. Preserve the old
+            # service fingerprint after removing just this GUI-owned entry.
+            orientation = "    apply_pending_display_rotation();\n"
+            self.assertEqual(service.count(orientation), 1)
+            service = service.replace(orientation, "")
             # The separately tested locate popup is serviced only by this GUI
             # owner; strip its explicit additions from the older fingerprint.
             popup = r'    display_locate.tick(millis(), tr("Locating\nThis display is being located.", "Lokalisierung\nDieses Display wird gesucht."), UI_FONT_18);' + '\n'

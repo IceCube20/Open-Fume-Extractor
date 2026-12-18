@@ -10,12 +10,17 @@ deliberately excluded.
 - Arduino-ESP32 3.3.12 for the master and standard targets (older tested images used 3.3.11)
 - Arduino-ESP32 3.2.0 plus the pinned high-performance SDK for the 800x480 display
 - Adafruit NeoPixel 1.15.5
-- LVGL 9.6.0 for the current display builds
+- LVGL 9.6.1 for the current display builds; reviewed 9.6.0 remains accepted
 - GFX Library for Arduino 1.6.9 for the current display builds
 - PubSubClient3 3.3.0
 
 Install the libraries through Arduino Library Manager where available. The JBC
 USB target uses ESP-IDF USB host APIs supplied by Arduino-ESP32.
+
+RGB display guards accept only LVGL 9.6.0 and 9.6.1. The 9.6.1 font-bitmap
+bounds are handled by the bundled font cache. See
+[LVGL compatibility and checks](Display-LVGL-9.6.1.md); a newer unreviewed patch
+or minor release is not automatically accepted.
 
 ## Sketches
 

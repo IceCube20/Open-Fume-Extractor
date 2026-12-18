@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.1.34RC (0.1.34rc1) - 2026-12-17
+
+- Add a capability-gated display Orientation / Ausrichtung select for 0 or
+  180 degrees, with active orientation and pending state attributes.
+- Requires MCU 2.1.90RC and compatible updated display firmware. The display
+  stores the setting and performs a live full redraw instead of a normal reboot.
+  Existing entities and unsupported/older displays are unchanged.
+- RGB DIRECT profiles use FULL at 180 degrees; hardware frame-rate and touch
+  validation remains a firmware-side qualification step.
+
+## 0.1.33RC (0.1.33rc2) - 2026-12-10
+
+- Place Locating and Connection monitoring in the device Diagnostics section,
+  matching Restart, instead of the normal controls. OFE cards show them only
+  when Show diagnostics is enabled. Entity IDs and commands are unchanged.
+- Match MQTT diagnostic classification supplied by MCU 2.1.87RC. The native
+  switches continue to work with MCU 2.1.86RC or newer.
+
+## 0.1.33RC (0.1.33rc1) - 2026-12-10
+
+- Add module locating and connection-monitoring switches to supported module
+  devices and their existing dashboard control groups, in German and English.
+- Read back both settings from the MCU; offline modules remain unavailable.
+  Commands retain hardware UID/address validation and OTA exclusion.
+- Require MCU 2.1.86RC for these new controls. Earlier MCU firmware does not
+  advertise the API feature and keeps its existing entities unchanged.
+- Connection monitoring only mutes optional peripheral connection warnings;
+  required-output errors and other faults remain active.
+
+## 0.1.32RC (0.1.32rc4) - 2026-12-10
+
+- Recognize reported LED event 14 (module location) instead of marking the
+  EVT LED unavailable. Show a blue/white alternating blink, 300 ms per color,
+  matching MCU/module firmware and the MCU web interface.
+- Preserve offline/disabled LED behavior, existing event IDs and reduced-motion
+  preferences. Update the frontend resource version to invalidate old bundles.
+
 ## 0.1.32RC (0.1.32rc3) - 2026-12-05
 
 Regular GitHub release; the comparable HA version retains its RC identifier.

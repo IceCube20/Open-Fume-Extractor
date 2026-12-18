@@ -17,8 +17,18 @@ class WifiTimingSource(unittest.TestCase):
             base = ROOT / 'Module' / name / 'src'
             self.assertEqual(wire, (base / 'OfeDisplayTunnel.h').read_bytes())
             source = (base / 'OfeDisplayWifi.h').read_text(encoding='utf-8')
-            adapter = (source[source.index('  bool send(uint8_t kind,'):source.index('  static bool sendHook(')],
-                       source[source.index('  bool poll(jbc_rs485::Frame& frame)'):source.index('  static void workerHook(')])
+            # Only the RGB displays have local transport counters. Their sampling
+            # must not change the existing authenticated timing adapter logic.
+            functional = source.replace(
+                'if (update_transport_.load()==1) { displayTransportDiagnostics().breakWifiSeries(); return false; }',
+                'if (update_transport_.load()==1) return false;').replace(
+                'if (serviceReplyRetry(millis())) { displayTransportDiagnostics().retryDeferred(); return false; }',
+                'if (serviceReplyRetry(millis())) return false;')
+            functional = ''.join(line for line in functional.splitlines(keepends=True)
+                                 if 'displayTransportDiagnostics().' not in line
+                                 and '++diagnostic_session_generation_' not in line)
+            adapter = (functional[functional.index('  bool send(uint8_t kind,'):functional.index('  static bool sendHook(')],
+                       functional[functional.index('  bool poll(jbc_rs485::Frame& frame)'):functional.index('  static void workerHook(')])
             if first is None:
                 first = adapter
             self.assertEqual(first, adapter)

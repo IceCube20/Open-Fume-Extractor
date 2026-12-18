@@ -105,7 +105,10 @@ class DisplayHybridIntegration(unittest.TestCase):
                 self.assertIn("constexpr size_t pool_bytes = LV_MEM_SIZE;", sketch)
                 self.assertIn("static void* widget_pools[11]", sketch)
                 self.assertIn("lv_mem_add_pool(candidate, pool_bytes)", sketch)
-                self.assertIn("(32 * 1024U)", read(display / "ofe_lv_conf.h"))
+                config = read(display / "ofe_lv_conf.h")
+                self.assertIn("#define OFE_S3_WIDGET_POOL_KIB 512", config)
+                self.assertIn("#define LV_MEM_SIZE (OFE_S3_WIDGET_POOL_KIB * 1024U)", config)
+                self.assertIn("#if OFE_S3_WIDGET_POOL_KIB == 512 && !OFE_RGB_WIDGET_POOL_PSRAM", config)
                 self.assertIn("LV_CONF_PATH", read(display / "build_opt.h"))
             else:
                 self.assertIn("#define LVGL_DRAW_BUFFER_ALLOW_PSRAM_FALLBACK 1", sketch)
@@ -182,7 +185,9 @@ class DisplayHybridIntegration(unittest.TestCase):
                             (11 <= x < 13 and 15 <= y < 22))
                 i = (y - 3) * 14 + x - 5
                 self.assertEqual(bool(data[i // 8] & (0x80 >> (i % 8))), expected)
-        self.assertIn("value.fallback=fallback", font.replace(" ", ""))
+        self.assertIn("value.fallback=ofe_wifi_signal::font(fallback)", font.replace(" ", ""))
+        wifi_font = read(DISPLAYS[0] / "src/OfeDisplayWifiSignalFont.h")
+        self.assertIn("value.fallback=fallback", wifi_font.replace(" ", ""))
         for display in DISPLAYS:
             sketch = read(display / (display.name + ".ino"))
             self.assertIn("OFE_SYMBOL_SERIAL_PORT", sketch)
@@ -242,7 +247,8 @@ class DisplayHybridIntegration(unittest.TestCase):
         self.assertRegex(config, r"#define LV_OBJ_STYLE_CACHE\s+1\b")
         self.assertRegex(config, r"#define LV_USE_STDLIB_STRING\s+LV_STDLIB_CLIB\b")
         self.assertRegex(config, r"#define LV_DRAW_SW_CIRCLE_CACHE_SIZE\s+16\b")
-        self.assertRegex(config, r"#define LV_MEM_SIZE\s+\(32 \* 1024U\)")
+        self.assertRegex(config, r"#define LV_MEM_SIZE\s+\(OFE_S3_WIDGET_POOL_KIB \* 1024U\)")
+        self.assertRegex(config, r"#define OFE_S3_WIDGET_POOL_KIB\s+512\b")
         board = dict(line.split("=", 1) for line in
                      read(ROOT / "tools/arduino_high_perf/boards.txt").splitlines()
                      if line and not line.startswith("#"))

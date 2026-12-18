@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
+#include <esp_timer.h>
 
 // Two caller-owned persistent records: transport model and GUI snapshot.
 // GUI never waits for transport, and never holds the mutex while rendering.
@@ -51,8 +52,10 @@ template<class Detail> class OfeDisplayDetailExchange {
 
   class TransportGuard {
    public:
-    TransportGuard(OfeDisplayDetailExchange& owner, bool publishes) : owner_(owner), publishes_(publishes) {
+    TransportGuard(OfeDisplayDetailExchange& owner, bool publishes, uint32_t* wait_us = nullptr) : owner_(owner), publishes_(publishes) {
+      const int64_t started = wait_us ? esp_timer_get_time() : 0;
       xSemaphoreTake(owner_.mutex_, portMAX_DELAY);
+      if (wait_us) *wait_us = uint32_t(esp_timer_get_time() - started);
       owner_.transport_owner_.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
       const uint32_t requested = owner_.requested_.load(std::memory_order_acquire);
       if (owner_.applied_ != requested) {

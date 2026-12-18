@@ -447,7 +447,7 @@ public:
   bool resetWellerFilter(uint8_t addr);
   bool setWellerFilterRuntime(uint8_t addr, uint16_t minutes);
   bool calibrateFanIoProFilter(uint8_t addr, uint8_t action, uint16_t warn_raw = 0, uint16_t full_raw = 0);
-  bool setDisplaySettings(uint8_t addr, uint8_t brightness, uint8_t language, uint8_t theme, uint8_t screensaver_min = 0xFF, uint8_t backlight_mode = 0xFF, uint8_t backlight_timeout_min = 0xFF);
+  bool setDisplaySettings(uint8_t addr, uint8_t brightness, uint8_t language, uint8_t theme, uint8_t screensaver_min = 0xFF, uint8_t backlight_mode = 0xFF, uint8_t backlight_timeout_min = 0xFF, uint8_t rotation = 0xFF);
   bool setUniversalProfile(uint8_t addr, const char* profile, const char* station, uint32_t baud, const char* frame, const char* protocol, const char* checksum = "NONE", const char* line_end = "CR", const char* profile_text = nullptr);
   bool uploadUniversalProfileText(uint8_t addr, const char* profile_text);
   bool readUniversalProfileText(uint8_t addr, char* out, size_t out_len, uint32_t* out_crc = nullptr, bool* out_truncated = nullptr);

@@ -41,4 +41,5 @@ class MqttWebStatusTests(unittest.TestCase):
                 for condition in ('if (mqtt_network_reconnect_requested.exchange(false))','if (mqtt_reconfigure_requested)','if (!mqtt_enabled)'):
                     self.assertIn(condition+' {\n    mqtt_cache_connection_status(false);',loop)
                 service=function(mqtt,'mqtt_service_task')
-                self.assertIn('if (guard.locked()) mqtt_loop();',service)
+                self.assertIn('if (guard.locked() && read && (needs_read || (!mqtt_enabled && !mqtt_client.connected()))) mqtt_loop();',service)
+                self.assertLess(service.index('MasterReadScope read(needs_read);'), service.rindex('MqttConfigGuard guard;'))

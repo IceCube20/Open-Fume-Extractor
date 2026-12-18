@@ -88,6 +88,9 @@ int main() {
     const auto& before = *static_cast<const lv_font_fmt_txt_dsc_t*>(source->dsc);
     const auto& after = *static_cast<const lv_font_fmt_txt_dsc_t*>(font->dsc);
     assert(before.bpp == 4 && after.bpp == 8);
+#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR == 6 && LVGL_VERSION_PATCH >= 1
+    assert(after.glyph_bitmap_len > 0 && after.glyph_bitmap_len < cache.bytes());
+#endif
     assert(after.cmaps == before.cmaps && after.kern_dsc == before.kern_dsc);
     const unsigned allocations = font_heap::allocations;
     assert(cache.init() && font_heap::allocations == allocations);
@@ -107,6 +110,28 @@ int main() {
            comparisons, cache.bytes());
   }
   assert(!font_heap::live);
+#if LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR == 6 && LVGL_VERSION_PATCH >= 1
+  {
+    auto bounded = *source;
+    auto descriptor = *static_cast<const lv_font_fmt_txt_dsc_t*>(source->dsc);
+    uint32_t count = 1, bitmap_bytes = 0;
+    for (uint16_t i = 0; i < descriptor.cmap_num; ++i) count += descriptor.cmaps[i].range_length;
+    for (uint32_t i = 1; i < count; ++i) {
+      const auto& g = descriptor.glyph_dsc[i];
+      const uint32_t end = g.bitmap_index + (uint32_t(g.box_w) * g.box_h * 4U + 7U) / 8U;
+      if (end > bitmap_bytes) bitmap_bytes = end;
+    }
+    descriptor.glyph_bitmap_len = bitmap_bytes;
+    bounded.dsc = &descriptor;
+    ofe_rgb_font_cache::FontCache cache(&bounded);
+    assert(cache.init());
+    const auto& converted = *static_cast<const lv_font_fmt_txt_dsc_t*>(cache.font()->dsc);
+    assert(converted.glyph_bitmap_len > bitmap_bytes && converted.glyph_bitmap_len < cache.bytes());
+    for (uint32_t c = 32; c < 256; ++c) compare_glyph(&bounded, cache.font(), c, 0);
+    puts("PASS: LVGL 9.6.1 bounded A4 source retains pixels with correctly sized A8 cache");
+  }
+  assert(!font_heap::live);
+#endif
   ofe_rgb_font_cache::FontCache null_cache(nullptr);
   assert(!null_cache.init() && null_cache.font() == nullptr);
   auto bad = *source;

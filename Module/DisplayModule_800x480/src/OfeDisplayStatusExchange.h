@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <freertos/semphr.h>
+#include <esp_timer.h>
 
 // Transport owns model; the GUI owns a complete read view. Only the bounded
 // copy takes the mutex. LVGL, flash writes and network sends never run in a
@@ -66,8 +67,10 @@ template<class Status, class Summary, unsigned Capacity> class OfeDisplayStatusE
   }
   class TransportGuard {
    public:
-    explicit TransportGuard(OfeDisplayStatusExchange& owner) : owner_(owner) {
+    explicit TransportGuard(OfeDisplayStatusExchange& owner, uint32_t* wait_us = nullptr) : owner_(owner) {
+      const int64_t started = wait_us ? esp_timer_get_time() : 0;
       xSemaphoreTake(owner_.mutex_, portMAX_DELAY);
+      if (wait_us) *wait_us = uint32_t(esp_timer_get_time() - started);
       owner_.owner_.store(xTaskGetCurrentTaskHandle(), std::memory_order_release);
       State& state = *owner_.model_;
       state.previous = state.value;

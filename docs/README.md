@@ -6,6 +6,8 @@ die vertiefenden Funktionsreferenzen sind teilweise auf Englisch.
 
 | Dokument | Inhalt |
 |---|---|
+| [Projektweite Laufzeitpruefung (English, 2026-12-10)](Project-Runtime-Audit-2026-12-10.md) | OTA-Laengen, Display-Paketgrenzen, begrenzter UART-Empfang und sichere Einstellungsuebernahme |
+| [Task Status Snapshots 2.1.85RC](Task-Status-Snapshots-2.1.85RC.md) | Getrennte MCU-Web/MQTT-Lesekopien, Display-Statusmodelle, Speicherbedarf und Nebenlaeufigkeitstests |
 | [Release 2.1.82RC / Release Notes](RELEASE-2.1.82RC.md) | Aktueller Stand, Migration und bekannte Grenzen auf Deutsch und Englisch |
 | [P4-Audio / P4 Audio (Quellstand 2.1.78RC)](MCU-Audio-2.1.77RC.md) | Korrigierter Audiostart, elf Klangmuster, Lautstaerke, Hardwarepins und noch erforderlicher Hardwaretest |
 | [Eigene Sounds und Gong / Custom Sounds and Gong (2.1.79RC)](MCU-Audio-Import-2.1.79RC.md) | Browser-/USB-/SD-Import, vier dauerhafte Soundplaetze, Dateigrenzen und Fehlerschutz |
