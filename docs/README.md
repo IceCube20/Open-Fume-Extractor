@@ -6,6 +6,7 @@ die vertiefenden Funktionsreferenzen sind teilweise auf Englisch.
 
 | Dokument | Inhalt |
 |---|---|
+| [Projektgalerie / Project Gallery](PROJECT-GALLERY.md) | Ansichten aus der MCU-Weboberflaeche, dem Logikdesigner und Home Assistant |
 | [Projektweite Laufzeitpruefung (English, 2026-12-10)](Project-Runtime-Audit-2026-12-10.md) | OTA-Laengen, Display-Paketgrenzen, begrenzter UART-Empfang und sichere Einstellungsuebernahme |
 | [Task Status Snapshots 2.1.85RC](Task-Status-Snapshots-2.1.85RC.md) | Getrennte MCU-Web/MQTT-Lesekopien, Display-Statusmodelle, Speicherbedarf und Nebenlaeufigkeitstests |
 | [Release 2.1.82RC / Release Notes](RELEASE-2.1.82RC.md) | Aktueller Stand, Migration und bekannte Grenzen auf Deutsch und Englisch |

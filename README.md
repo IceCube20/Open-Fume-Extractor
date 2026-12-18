@@ -8,6 +8,14 @@ MQTT or a direct local connection without a broker.
 This repository contains the complete project source, ready-to-flash firmware
 images, a browser-based USB flasher and English end-user documentation.
 
+## Project Preview
+
+[![MCU-P4 web interface with live system and extraction status](docs/images/mcu-web-status.png)](docs/PROJECT-GALLERY.md)
+
+[Logic Designer](docs/PROJECT-GALLERY.md#logic-designer) and
+[Home Assistant dashboard](docs/PROJECT-GALLERY.md#home-assistant) views are in the
+[project gallery](docs/PROJECT-GALLERY.md).
+
 ## Start here
 
 1. Open the [browser-based USB flasher](https://icecube20.github.io/Open-Fume-Extractor/) in desktop Chrome or Edge.
