@@ -25,5 +25,5 @@ Authentifizierungs-Trailer an und erzeugt standardmäßig eine `.signed.bin`.
 ## Sicherheit
 
 Der private Ed25519-Schlüssel darf nicht ins Repository, in Firmware-Dateien
-oder in öffentliche Backups gelangen. Für die Verifikation ist im Master nur
+oder in öffentliche Backups gelangen. Für die Verifikation ist in der MCU nur
 der öffentliche Schlüssel eingebettet.
