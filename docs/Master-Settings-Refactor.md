@@ -1,6 +1,6 @@
-# Master Settings Refactor: Persistence Layer
+# MCU Settings Refactor: Persistence Layer
 
-Master 2.0.25RC-Developer moves control, main input/output and rule persistence
+MCU 2.0.25RC-Developer moves control, main input/output and rule persistence
 from inline header implementations into `src/MasterSettingsStore.cpp`.
 The header retains key constants, value types, key builders and declarations.
 It is not yet the sole owner of every persistent setting in the project.
@@ -47,7 +47,7 @@ encapsulate them separately without changing their formats or runtime timing.
 
 `tools/tests/settings_store_native/run.ps1` exercises the production store with
 fault-injected Preferences. Python integration tests check restore recovery,
-delegation and fail-closed web behavior. Build the ESP32 master before flashing.
+delegation and fail-closed web behavior. Build the ESP32 MCU before flashing.
 On hardware, change controls and routes, reboot, toggle MQTT off/on, save blank
 optional MQTT credentials, change LED/eco settings and export/import a backup.
 Continuous must return to off after restart.

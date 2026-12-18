@@ -1,23 +1,23 @@
 # Display Connection: RS485 and WiFi
 
-All four display variants can communicate with the master through the OFE RS485 bus
+All four display variants can communicate with the MCU through the OFE RS485 bus
 or through an authenticated WiFi pairing.
 
 ## Failover behavior
 
 - RS485 is used while the wired link is available.
 - If RS485 is lost and valid WiFi settings are stored, the display reconnects to
-  the master wirelessly.
+  the MCU wirelessly.
 - The header icon shows the active serial or WiFi transport.
 - WiFi reception uses the original arc glyph, with unused arcs visible in gray
   in both themes. See [WiFi indicator](Display-WiFi-Indicator.md).
-- The master keeps a paired WiFi display online without generating unnecessary
+- The MCU keeps a paired WiFi display online without generating unnecessary
   RS485 offline events.
 
 ## Pairing while RS485 is connected
 
 1. Start the display on the OFE bus.
-2. Open display pairing under the master's Network Setup page.
+2. Open display pairing under the MCU's Network Setup page.
 3. Show the pairing code for the display serial number.
 4. On the display open **System > Connection: RS485 / WiFi**.
 5. Import the network configuration and enter the pairing code.
@@ -28,25 +28,25 @@ or through an authenticated WiFi pairing.
 For direct Bluetooth setup:
 
 1. Open the display's connection page and start Bluetooth pairing.
-2. In the master's header select Bluetooth, then **Find displays**.
+2. In the MCU's header select Bluetooth, then **Find displays**.
 3. Select the matching display serial number from the results.
 4. Compare the six-digit code and confirm it on **both** devices.
 5. Allow the display to save the network settings and connect over WiFi.
 
 Discovery continues while searching, including displays entering pairing mode
-after the search began. The master shows search elapsed time. Bluetooth is used
+after the search began. The MCU shows search elapsed time. Bluetooth is used
 for provisioning, not for continuous display traffic. Internal RAM use increases
 temporarily while the radio's Bluetooth stack is active; application caches use
 PSRAM where suitable. Not all controller memory can be moved to PSRAM.
 
-SSID, WiFi password, master address and pairing code can be entered manually on
+SSID, WiFi password, MCU address and pairing code can be entered manually on
 the display System page. This permits a completely wireless first connection.
 Saved pairing can be removed on the display connection page.
 
 ## Screensaver And Backlight
 
 New display firmware exposes automatic backlight shutdown under the display
-settings in the master, MQTT and native HA. Choose **Off**, **Only in power
+settings in the MCU, MQTT and native HA. Choose **Off**, **Only in power
 saving** or **Always**, then select a delay from **1 to 60 minutes**. These
 controls are hidden for firmware without support.
 
@@ -109,7 +109,7 @@ owner-tested profile uses 24 MHz PCLK and a dedicated GUI task.
 
 The released image is **1.0.48RC**. It is not an S3 image, an MCU-P4 image or
 a generic P4 firmware. Use the firmware index for the current exact target.
-It requires a current P4-aware master. Do not flash it on an incompatible board
+It requires a current P4-aware MCU. Do not flash it on an incompatible board
 or chip revision. The high-performance SDK remains separate from this repository;
 see [Building](BUILDING.md) for the pinned preparation tools.
 

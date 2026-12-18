@@ -1,6 +1,6 @@
 # Module Guide
 
-OFE modules connect application-specific equipment to the 250 kbaud master bus.
+OFE modules connect application-specific equipment to the 250 kbaud MCU bus.
 Every module has its own firmware, serial number, persistent settings and status
 LEDs. Use the exact firmware target listed in [FIRMWARE.md](FIRMWARE.md).
 
@@ -10,7 +10,7 @@ LEDs. Use the exact firmware target listed in [FIRMWARE.md](FIRMWARE.md).
 2. Flash the matching `-merged.bin` image at address `0x0`.
 3. Check the 115200-baud serial log for the expected module name and firmware.
 4. Wire A, B and GND to the OFE bus and reconnect power.
-5. Scan and run address assignment from the master's **Bus Diagnostics** page.
+5. Scan and run address assignment from the MCU's **Bus Diagnostics** page.
 6. Open the module card and set a useful alias.
 7. Configure its local device bus, GPIOs or profile.
 8. Test inputs, outputs, fault behavior and restart persistence.
@@ -34,7 +34,7 @@ assignment. Do not manually give two connected devices the same final address.
 
 ## Module cards and aliases
 
-The master retrieves module identity, firmware, capabilities, telemetry, local
+The MCU retrieves module identity, firmware, capabilities, telemetry, local
 bus state and configurable entities. Aliases for module I/O are stored by the
 module and are reused by the web UI, displays, MQTT and Logic Designer.
 
@@ -53,7 +53,7 @@ case after commissioning. Details: [web interface](WEB-INTERFACE.md).
 ## JBC FAE Bus
 
 The JBC FAE Bus module monitors a compatible station's FAE connection and
-provides Work/Stand state to the master. Once its handshake is established,
+provides Work/Stand state to the MCU. Once its handshake is established,
 Stand is inferred while Work is off so both states remain meaningful.
 
 Commissioning checks:
@@ -107,7 +107,7 @@ received condition, not a fresh measurement. A powered-down Weller can report
 "replace soon" and change back after the fan runs; the firmware does not
 override the device's reported condition. Active alarms use freshness checks.
 
-This requires Master **2.0.51 RC** and Weller **1.1.83 RC**. Display **1.4.3 RC**
+This requires MCU **2.0.51 RC** and Weller **1.1.83 RC**. Display **1.4.3 RC**
 (AXS15231B), **1.4.10 RC** (RGB) and **1.0.13 RC** (ST7796) put Off first and
 translate the interval choices into the selected display language. The observed
 `r001`/`r000` commands have an unconfirmed purpose and are not sent automatically.
@@ -132,7 +132,7 @@ frequency is 10 Hz to 30 kHz. The editor marks unavailable or reserved GPIOs and
 shows their current purpose.
 
 At least one usable relay or PWM path is required while the main fan output is
-enabled. Disabling the main output removes the module from the master's list of
+enabled. Disabling the main output removes the module from the MCU's list of
 selectable extraction outputs.
 
 ### Additional channels
@@ -147,7 +147,7 @@ of these pins must use a suitable external pull-up or pull-down resistor; withou
 one, an open contact can leave the signal floating. These pins are input-only
 and cannot be used as relay, PWM or other output channels.
 
-Short input pulses are edge-latched by the module/master path so they can be
+Short input pulses are edge-latched by the module/MCU path so they can be
 used reliably by Additional Rules and Boolean logic.
 
 ### Addressable LED Indicators
@@ -234,13 +234,13 @@ See [DISPLAYS.md](DISPLAYS.md).
 
 ## Firmware updates
 
-Select the target module on the master's **Updates** page before choosing the
+Select the target module on the MCU's **Updates** page before choosing the
 normal signed `.bin`. Confirm that the detected target and version match the
 connected device.
 
 During an update:
 
-- keep module and master power stable
+- keep module and MCU power stable
 - do not disconnect the active transport
 - watch transfer speed, remaining bytes/time and bus quality
 - use **Cancel update** only once, then wait for the abort acknowledgement
@@ -257,6 +257,6 @@ locally over USB.
 - local device bus online when applicable
 - all configured inputs and outputs operate with correct polarity
 - main-output enable, power feedback and RPM are plausible
-- filter and device alarms reach master, displays and MQTT
+- filter and device alarms reach MCU, displays and MQTT
 - settings and profile survive a restart
 - OTA update and abort behavior have been tested

@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read master release version
+      - name: Read MCU-S3 release version
         id: release
         shell: bash
         run: |

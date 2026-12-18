@@ -1,6 +1,6 @@
 # OFE C6 compatibility catalog
 
-Starting with master 2.0.101RC-P4-Preview, the C6 update panel checks the OFE
+Starting with MCU-P4 2.0.101RC-P4-Preview, the C6 update panel checks the OFE
 catalog once when the Updates page opens. The check button repeats this on
 demand. The browser fetches the public JSON directly over HTTPS, with no OFE
 credentials or CSRF token. There is no background Internet polling on the P4.
@@ -179,24 +179,24 @@ and mismatched Hosted/C6 versions invalidate the response.
 The catalog is advisory. It never changes the firmware's pinned image URL,
 size, hash or SDK guard, never uploads an image and never starts installation.
 An online matching approval must also match all local image pins. A newer
-approval for another SDK is displayed as requiring an updated master SDK.
+approval for another SDK is displayed as requiring an updated MCU-P4 SDK.
 Unknown installed versions are not reported as a confirmed update.
 
 An unavailable, malformed or nonmatching catalog leaves the existing local
 approval available. A withdrawn entry is no longer an online approval; it is
-not a remotely enforced revocation of firmware already embedded in a master.
-Enforced revocation requires a new master release. This preserves offline
+not a remotely enforced revocation of firmware already embedded in an MCU-P4.
+Enforced revocation requires a new MCU-P4 release. This preserves offline
 operation and prevents a catalog edit or compromised metadata from granting
 permission to flash an arbitrary image.
 
 ## Releasing a new combination
 
-1. Verify the official image and host SDK, then update the master pins and
+1. Verify the official image and host SDK, then update the MCU-P4 pins and
    add its exact catalog combination in the same reviewed change.
 2. Run the catalog, native updater and browser tests, then the P4 build.
-3. Publish the master and catalog. Existing masters can report that a newer
+3. Publish the MCU-P4 and catalog. Existing MCUs can report that a newer
    SDK is required but cannot install an image they have not approved locally.
-4. After updating the master, the C6 update still requires stable Ethernet,
+4. After updating the MCU-P4, the C6 update still requires stable Ethernet,
    recovery availability and a separate explicit installation confirmation.
 
 Native C6 write/hash/lifecycle protections are unchanged from 2.0.100.
@@ -204,7 +204,7 @@ No board was flashed during catalog development.
 
 ## P4 status LED default
 
-At the owner's request, the public P4 master also enables the external OFE
+At the owner's request, the public MCU-P4 also enables the external OFE
 status LED on GPIO4 by default from 2.0.101. This is not the board's power LED.
 Local builds can still override the setting in `MasterBoardLocalConfig.h`;
 the owner's existing enabled setting is retained. Private/local configuration
@@ -226,4 +226,4 @@ offline/404 responses, empty and future-SDK catalogs, unknown installed
 versions, no automatic installation, and the existing staged C6 workflow.
 S3 compiler checks passed with the MQTT worker enabled and disabled. Browser
 tests used mocked servers; the new catalog has not yet been published or
-tested on a physical master. No device was flashed or GitHub push performed.
+tested on a physical MCU-P4. No device was flashed or GitHub push performed.

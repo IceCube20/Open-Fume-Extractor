@@ -1,4 +1,4 @@
-# Master CPU Optimization: 2.0.92 RC
+# MCU CPU Optimization: 2.0.92 RC
 
 ## Observed Baseline
 
@@ -35,7 +35,7 @@ failure. A 4 KiB plain string uses one String concat instead of 4,096 per-byte
 appends. Existing PSRAM-buffer numeric/escaping tests remain in place.
 
 This operation-count reduction is not a measured ESP32 CPU improvement. After
-updating only the master, compare with the same pages, HA polling interval,
+updating only the MCU, compare with the same pages, HA polling interval,
 MQTT settings and connected devices. Wait until startup/discovery has settled.
 Record core 0/core 1 CPU, task CPU, MQTT build/publish timings and minimum free
 heap/largest block. The reusable MQTT buffer can retain its high-water capacity;

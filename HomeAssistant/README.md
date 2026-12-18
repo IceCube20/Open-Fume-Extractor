@@ -44,9 +44,9 @@ Manual HACS steps:
    selector; it is not the recommended installation source.
 6. **Restart Home Assistant**, not just the integration.
 7. Open **Settings > Devices & services > Add integration > Open Fume Extractor**.
-8. Enter the master's IP/hostname and its **web** login, not a developer password.
+8. Enter the MCU's IP/hostname and its **web** login, not a developer password.
 
-The master and supported modules are created automatically. The native polling
+The MCU and supported modules are created automatically. The native polling
 interval is configurable from **0.5 to 60 seconds** in the integration options.
 MQTT Discovery does not need to be enabled for this native integration.
 
@@ -136,7 +136,7 @@ The integration options accept **0.5 to 60 seconds**, including fractional value
 The default stays at **5 seconds**; existing settings are preserved.
 From 0.1.31RC, subsecond intervals use precise start-to-start deadlines rather
 than whole-second alignment. A 0.5-second interval targets two polls per second
-and increases master/network load. Slow responses skip missed slots; requests
+and increases MCU/network load. Slow responses skip missed slots; requests
 never overlap or accumulate into catch-up bursts. Intervals of 1 second or more
 keep Home Assistant's standard scheduling. This does not change the module
 polling rate or guarantee delivery of every short input/output pulse.
@@ -144,7 +144,7 @@ See [precise polling](docs/precise-polling.md) for timing and test details.
 
 ## Dashboard cards
 
-The integration includes **OFE Overview**, **OFE Master**, **OFE Module** and
+The integration includes **OFE Overview**, **OFE MCU**, **OFE Module** and
 alarm cards, with module controls and animated OFE/EVT indicators.
 
 From **0.1.0rc25**, the integration automatically registers the bundled
@@ -182,15 +182,15 @@ strategy. Create a separate dashboard once; existing dashboards are not modified
 2. Open **Settings > Dashboards > Add dashboard > Community dashboards** and
    select **Open Fume Extractor**. If it is not listed yet, open an existing
    dashboard once so Lovelace loads the registered JavaScript module, then retry.
-3. Keep **All masters** selected or choose one master. Set a title and optionally
+3. Keep **All MCUs** selected or choose one MCU. Set a title and optionally
    enable diagnostics, then create the dashboard and add it to the sidebar.
 
-It shows the master and its registered modules, sorted by numeric bus address.
-New modules appear without editing cards; modules removed from the master's
+It shows the MCU and its registered modules, sorted by numeric bus address.
+New modules appear without editing cards; modules removed from the MCU's
 inventory disappear after integration reconciliation. Temporarily offline modules
-stay visible with their connection state. Multiple masters get separate tabs.
+stay visible with their connection state. Multiple MCUs get separate tabs.
 Only modules and entities provided by the native integration are included; MQTT
-devices are not duplicated. No additional master polling is started.
+devices are not duplicated. No additional MCU polling is started.
 
 From **0.1.30RC**, the automatic dashboard uses up to **four columns** on a
 laptop/desktop. It reduces to three, two or one as the available space narrows;
@@ -220,7 +220,7 @@ strategy:
   columns: 4
 ```
 
-The optional `master_uid` setting restricts the dashboard to one master. It uses
+The optional `master_uid` setting restricts the dashboard to one MCU. It uses
 the same UID shown in the OFE card editor, not an HA entity ID. The JavaScript
 resource must also be registered as described above.
 

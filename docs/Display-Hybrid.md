@@ -1,6 +1,6 @@
 # Displays über RS485 und WLAN
 
-Beide Displayfirmwares können den Master über den OFE-RS485-Bus oder gekoppelt
+Beide Displayfirmwares können die MCU über den OFE-RS485-Bus oder gekoppelt
 über WLAN erreichen. Die Bedienoberfläche und Moduladresse bleiben in beiden
 Betriebsarten gleich.
 
@@ -15,7 +15,7 @@ Benchmark sind weiterhin über die Systemseite erreichbar.
 
 ## Automatische Beleuchtungsabschaltung
 
-Ab Master 2.0.55 und den Display-Versionen 320x480 1.4.5RC, 800x480 1.4.12RC
+Ab MCU 2.0.55 und den Display-Versionen 320x480 1.4.5RC, 800x480 1.4.12RC
 und ST7796 320x480 1.0.15RC lässt sich die Hintergrundbeleuchtung unabhängig
 vom Ruhemodus abschalten. Die Einstellung gilt pro Display und funktioniert
 über RS485 und WLAN gleichermaßen.
@@ -29,7 +29,7 @@ vom Ruhemodus abschalten. Die Einstellung gilt pro Display und funktioniert
 - Statusmeldungen wecken nicht auf. Die normale Helligkeit bleibt gespeichert.
 - Es ist kein Tiefschlaf: Bus, WLAN und Steuerung bleiben aktiv.
 
-Die Optionen stehen auf der Systemseite des Displays, in seiner Master-Karte,
+Die Optionen stehen auf der Systemseite des Displays, in seiner MCU-Karte,
 über MQTT und ab Version 0.1.0rc24 in der nativen Home-Assistant-Integration
 bereit. Beide HA-Anbindungen bieten zusätzlich den Status der Beleuchtung an.
 Standardmäßig ist die automatische Abschaltung deaktiviert.
@@ -38,17 +38,17 @@ Standardmäßig ist die automatische Abschaltung deaktiviert.
 
 - Ist RS485 verfügbar, arbeitet das Display direkt am OFE-Bus.
 - Fällt die Busverbindung aus und gültige WLAN-Daten sind gespeichert, verbindet
-  sich das Display automatisch drahtlos mit dem Master.
+  sich das Display automatisch drahtlos mit der MCU.
 - Die Kopfzeile zeigt rechts Alarmglocke mit Anzahl, Eco, Bluetooth und den aktiven
   Transport mit dem seriellen oder WLAN-Symbol in festen Bereichen. Die Kopfzeile
   bleibt auch während Verbindungseinrichtung, Tastatureingabe und Codebestätigung
   sichtbar (ab Display 1.4.9RC / 1.4.16RC / 1.0.19RC).
-- Der Master kennzeichnet ein drahtlos verbundenes Display als WLAN-Modul und
+- Die MCU kennzeichnet ein drahtlos verbundenes Display als WLAN-Modul und
   zählt den Transportwechsel nicht als unnötiges Offline-Ereignis.
 
 ## WLAN-Zeitmessung im Entwicklermodus
 
-Die Master-Statusseite und die Bus-Diagnose zeigen ab **2.0.72RC** neben der
+Die MCU-Statusseite und die Bus-Diagnose zeigen ab **2.0.72RC** neben der
 Gesamtlast auch **Core 0 / Core 1** in Prozent. Die CLI-Statusabfrage enthält die
 gleichen Einzelwerte. Grundlage sind die bereits erfassten FreeRTOS-Leerlaufzeiten
 je Kern, nicht die Loop-Zeit. Das Messfenster bleibt unverändert; es entstehen
@@ -57,16 +57,16 @@ ohne verfügbare Laufzeitstatistik steht ein Strich. Die Gesamtlast bleibt der
 bisherige Mittelwert beider Kerne: 50 % insgesamt kann beispielsweise 100 % auf
 einem Kern und 0 % auf dem anderen bedeuten.
 
-Ab Master **2.0.71RC** und Display **1.4.25RC / 1.4.37RC / 1.0.35RC** gibt es
+Ab MCU **2.0.71RC** und Display **1.4.25RC / 1.4.37RC / 1.0.35RC** gibt es
 in der **Bus-Diagnose** den Schalter **WLAN-Zeitmessung**. Die Messung ist nach
-jedem Master-Neustart aus, wird nicht gespeichert und endet auch beim Abschalten
+jeder MCU-Neustart aus, wird nicht gespeichert und endet auch beim Abschalten
 des Entwicklermodus. Der Pfeil-Button daneben setzt nur diese Messwerte zurück,
 nicht die Busfehlerzähler. Nach einem Neustart oder einer neuen WLAN-Sitzung des
 Displays beginnt dessen Messreihe ebenfalls neu.
 
 Die Messung verwendet bestehende Live-/Cache-Anfragen und Antworten. Nach einer
 Versionsaushandlung in den vorhandenen Keepalive-Paketen tragen diese Nachrichten
-acht zusätzliche Bytes (Messversion 1). Ab Master **2.0.72RC** und Display
+acht zusätzliche Bytes (Messversion 1). Ab MCU **2.0.72RC** und Display
 **1.4.26RC / 1.4.38RC / 1.0.36RC** erweitert Messversion 2 dies auf zwölf Bytes.
 Version-1-Displays behalten das acht-Byte-Format; noch ältere Displays bleiben
 beim bisherigen Nutzdatenformat. Während der Aushandlung läuft der normale
@@ -76,7 +76,7 @@ zusätzlichen Probe-Telegramme.
 
 Die WLAN-Displaykarte zeigt jeweils den letzten Wert, Durchschnitt und Höchstwert:
 
-- **RTT:** Zeit im Master von der Paketvorbereitung bis zum Lesen der Antwort
+- **RTT:** Zeit in der MCU von der Paketvorbereitung bis zum Lesen der Antwort
   aus dem UDP-Socket. Enthält Hin- und Rückweg einschließlich Warteschlangen.
 - **Display-Bearbeitung:** Zeit im Display vom Lesen des UDP-Pakets bis zur
   Vorbereitung der Antwort. Enthält Authentifizierung und Befehlshandler,
@@ -84,24 +84,24 @@ Die WLAN-Displaykarte zeigt jeweils den letzten Wert, Durchschnitt und Höchstwe
 - **Transport + RX-Warteschlangen:** RTT minus Display-Bearbeitung. Enthält
   Funkstrecke, AP-/Netzwerk- und Socket-Warteschlangen sowie Sende-Protokolloverhead.
   Dies ist keine reine Messung der Funklaufzeit.
-- **Master bis Verarbeitung:** Zeit vom Lesen des Antwortpakets bis zur
+- **MCU bis Verarbeitung:** Zeit vom Lesen des Antwortpakets bis zur
   Übernahme durch den zuständigen synchronen oder asynchronen Antwortpfad.
   Enthält Empfangsprüfung und gegebenenfalls das Warten auf den Scheduler.
-- **Master RX-Lücke im RTT:** Größter Abstand zwischen UDP-Empfangsabfragen
+- **MCU RX-Lücke im RTT:** Größter Abstand zwischen UDP-Empfangsabfragen
   während genau dieser Anfrage, einschließlich der ersten und letzten Teillücke.
   Auch Abfragen ohne empfangenes Paket zählen. Eine große Lücke kann auf
-  verzögertes Abholen der Antwort im Master hinweisen.
+  verzögertes Abholen der Antwort in der MCU hinweisen.
 - **Display RX-Abstand vor Empfang:** Abstand der letzten zwei UDP-Abfragen
   beim Empfang der Anfrage (ab Messversion 2). Auch hier zählen leere Abfragen.
   Der Abstand kann schon vor dem Senden der Anfrage beginnen und ist deshalb
   keine zusätzliche RTT-Komponente. Ohne vorherige Abfrage bleibt er unbekannt.
 
 Unter **Langsamste Antwort** stehen RTT, Bearbeitung, Empfangsabstände und
-Master-Verarbeitung zusammen mit Befehl und Sequenznummer derselben Antwort.
+MCU-Verarbeitung zusammen mit Befehl und Sequenznummer derselben Antwort.
 Die Zuordnung erfolgt zusätzlich über ein Anfrage-Token, nicht nur über die
 wiederverwendbare Sequenznummer. Noch nicht gemessene Werte stehen als Strich,
 nicht als scheinbar perfekte Null. Dieser gemeinsame Datensatz hilft, einen
-einzelnen Ausreißer zwischen Master-Abholung, Display-Abholung und verbleibendem
+einzelnen Ausreißer zwischen MCU-Abholung, Display-Abholung und verbleibendem
 Transport einzugrenzen; er beweist allein noch keinen Fehler des Access Points.
 
 Alle Differenzen entstehen auf der jeweiligen lokalen Mikrosekunden-Uhr;
@@ -112,27 +112,27 @@ gemeinsamer Maximalfall addiert werden. Nur der Block **Langsamste Antwort**
 zeigt zusammengehörige Werte. Fehlende Antworten erscheinen weiterhin
 in den normalen Timeout-Zählern, nicht als erfundene Zeitmessung.
 
-Für einen Vergleich Master und betroffene Displays aktualisieren, die Messung
+Für einen Vergleich MCU und betroffene Displays aktualisieren, die Messung
 einschalten, dieselbe Detailseite bzw. dasselbe Blinkmuster verwenden und die
 Messwerte nach einigen Minuten aus der Bus-Diagnose übernehmen.
 
 ## Einrichtung mit vorhandenem RS485-Bus
 
 1. Display am OFE-Bus starten.
-2. Am Master unter **Netzwerk Setup** die Displaykopplung öffnen.
+2. Am MCU unter **Netzwerk Setup** die Displaykopplung öffnen.
 3. Kopplungscode für die Seriennummer des Displays anzeigen.
 4. Am Display **System > Verbindung: RS485 / WLAN** öffnen.
-5. WLAN-Daten vom Master übernehmen und den Kopplungscode bestätigen.
+5. WLAN-Daten von der MCU übernehmen und den Kopplungscode bestätigen.
 6. RS485 testweise abziehen und prüfen, ob das WLAN-Symbol erscheint.
 
 ## Direkte Bluetooth-Kopplung ohne RS485
 
-Ab Master **2.0.58RC** und Display **1.4.8RC / 1.4.15RC / 1.0.18RC** kann die
-Einrichtung direkt zwischen Master und Display erfolgen, ohne Handy:
+Ab MCU **2.0.58RC** und Display **1.4.8RC / 1.4.15RC / 1.0.18RC** kann die
+Einrichtung direkt zwischen MCU und Display erfolgen, ohne Handy:
 
-1. Der Master muss bereits mit dem gewünschten WLAN verbunden sein.
+1. Die MCU muss bereits mit dem gewünschten WLAN verbunden sein.
 2. Am Display **System > Verbindung > Per Bluetooth koppeln** öffnen.
-3. Im Master das Bluetooth-Symbol in der Kopfzeile öffnen, **Displays suchen**
+3. Im MCU das Bluetooth-Symbol in der Kopfzeile öffnen, **Displays suchen**
    wählen und das Display anhand der Seriennummer auswählen.
 4. Den sechsstelligen Zahlencode vergleichen und auf **beiden Geräten** bestätigen.
 5. Auf die erfolgreiche Speicherung warten. Danach läuft die Verbindung wie bisher
@@ -142,16 +142,16 @@ Bluetooth läuft nur während der Einrichtung, höchstens zwei Minuten. Nach Abs
 Abbruch oder Fehler wird es abgeschaltet. Das blaue Bluetooth-Symbol kennzeichnet
 das aktive Kopplungsfenster, nicht den normalen Datentransport.
 
-Am Display lässt sich unter **Master-Kopplung löschen** die Masteradresse mit dem
+Am Display lässt sich unter **MCU-Kopplung löschen** die Masteradresse mit dem
 Kopplungsschlüssel entfernen. WLAN-Zugangsdaten bleiben erhalten. Die automatische
-Übernahme vom RS485-Master wird dabei ausgeschaltet; **Vom Master** aktiviert sie
-wieder. Ein gespeicherter Geräteeintrag im Master wird dadurch nicht gelöscht.
+Übernahme vom RS485-MCU wird dabei ausgeschaltet; **Vom MCU** aktiviert sie
+wieder. Ein gespeicherter Geräteeintrag in der MCU wird dadurch nicht gelöscht.
 
 Zum Kompilieren ist zusätzlich **NimBLE-Arduino 2.5.1** erforderlich. Die vorhandenen
 Display-SDK-, PSRAM- und DMA-Einstellungen bleiben unverändert. Bei zu wenig freiem
 internem RAM wird die Bluetooth-Einrichtung mit einer Meldung abgelehnt.
 
-Für die korrigierte Speicherbelegung mindestens **Master 2.0.58RC** und die
+Für die korrigierte Speicherbelegung mindestens **MCU 2.0.58RC** und die
 Display-Versionen **1.4.8RC / 1.4.15RC / 1.0.18RC** verwenden. Die erste
 Bluetooth-Version wurde von SDK-Vorgaben auf internen Speicher und drei
 Verbindungsplätze zurückgestellt. Die neue projektspezifische
@@ -163,8 +163,8 @@ English instructions: [Direct Bluetooth Display Setup](Display-Bluetooth-Pairing
 
 ### RAM während der Kopplung
 
-Ab Master **2.0.59RC** und Display **1.4.10RC / 1.4.17RC / 1.0.20RC** hält der
-Master beim Suchen nur sechs passende OFE-Einträge vor. Nach dem Suchlauf wird
+Ab MCU **2.0.59RC** und Display **1.4.10RC / 1.4.17RC / 1.0.20RC** hält der
+MCU beim Suchen nur sechs passende OFE-Einträge vor. Nach dem Suchlauf wird
 Bluetooth bis zur Geräteauswahl abgeschaltet und anschließend für die gesicherte
 Verbindung neu gestartet. Der Controller-Duplikatcache ist auf 20 Einträge reduziert;
 das ist keine Begrenzung auf 20 auffindbare Geräte.
@@ -176,7 +176,7 @@ nicht zusicherbar. Displays müssen während des Kopplungsfensters weiter werben
 Nach Abschluss, Abbruch oder Zeitablauf wird Bluetooth wieder freigegeben; die
 Anzeige des minimalen Heaps bleibt als historischer Tiefstwert niedrig.
 
-Ab Master **2.0.60RC** liegt zusätzlich die Diagnose-Tabelle für alle 96 Busadressen
+Ab MCU **2.0.60RC** liegt zusätzlich die Diagnose-Tabelle für alle 96 Busadressen
 im PSRAM statt dauerhaft im internen RAM. Sie belegt mit dem aktuellen
 ESP32-Compiler 24.576 Bytes. Sämtliche Zähler und Timeout-Beobachtungen bleiben
 erhalten. Ist PSRAM nicht verfügbar, wird intern reserviert. Der Boot-Log bestätigt
@@ -188,7 +188,7 @@ Gerät geprüft werden.
 
 Die Display-Versionen **1.4.11RC / 1.4.18RC / 1.0.21RC** trennen den aktuellen
 Verbindungsstatus von den Rückmeldungen der Einrichtung. Auf 800x480 stehen WLAN
-und Master-Daten nebeneinander; auf den kleinen Displays untereinander in einer
+und MCU-Daten nebeneinander; auf den kleinen Displays untereinander in einer
 scrollbaren Ansicht. Die 44 Pixel hohen Bedienelemente folgen Sprache und
 Farbschema. Die Kopfzeile bleibt auch bei Tastatur und Bestätigungsdialog sichtbar.
 Während einer Kopplung kann Bluetooth direkt mit demselben Button abgebrochen
@@ -233,7 +233,7 @@ Firmwareupdates testen.
 |---|---|
 | Display bleibt bei Booting | seriellen Log auf LVGL-/PSRAM-Allokationsfehler prüfen |
 | Keine WLAN-Netze sichtbar | WLAN-Initialisierung und freien internen Heap prüfen |
-| Display offline trotz WLAN | Kopplung, Master-IP und Systemzeit prüfen |
+| Display offline trotz WLAN | Kopplung, MCU-IP und Systemzeit prüfen |
 | Artefakte am 800x480-Panel | richtige High-Performance-Boardplattform und 16 MHz PCLK prüfen |
-| Update wird nicht angezeigt | Displaykopplung und aktiven Transport im Master prüfen |
+| Update wird nicht angezeigt | Displaykopplung und aktiven Transport in der MCU prüfen |
 

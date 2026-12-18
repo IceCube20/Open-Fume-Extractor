@@ -42,12 +42,12 @@ Adressvergabe verwenden.
 
 ## 2. Firmware erstmals flashen
 
-Den Master und jedes Modul zunächst lokal per USB flashen. Die späteren Updates
-können über die Master-Webseite erfolgen. Für den Master muss das projektspezifische
+Die MCU und jedes Modul zunächst lokal per USB flashen. Die späteren Updates
+können über die MCU-Webseite erfolgen. Für die MCU muss das projektspezifische
 Partitionslayout verwendet werden; für das große RGB-Display ist die separate
 High-Performance-Plattform vorgesehen.
 
-Nach dem Start zeigt die serielle CLI des Masters mit `help` alle Befehle. Besonders
+Nach dem Start zeigt die serielle CLI der MCU mit `help` alle Befehle. Besonders
 nützlich sind:
 
 ```text
@@ -61,9 +61,9 @@ mqtt
 scan
 ```
 
-## 3. Master ins Netzwerk bringen
+## 3. MCU ins Netzwerk bringen
 
-Ohne gültige WLAN-Konfiguration startet der Master seinen Einrichtungszugangspunkt.
+Ohne gültige WLAN-Konfiguration startet die MCU seinen Einrichtungszugangspunkt.
 SSID und AP-Passwort werden dabei auf der seriellen Konsole
 ausgegeben. Beim ersten Start uebernimmt die Community-Firmware fuer den Benutzer
 `admin` das kompilierte Einrichtungskennwort `extractor123` und zeigt es seriell
@@ -95,7 +95,7 @@ werden getrennt gespeichert und angewendet.
 3. Falls Adressen Lücken oder Konflikte enthalten, **Adressvergabe** ausführen.
 4. Prüfen, ob jedes Modul mit Typ, Seriennummer, Firmware und Busqualität erscheint.
 
-Der Master speichert den Ausbau. Ein gelerntes, aber ausgeschaltetes Modul bleibt
+Die MCU speichert den Ausbau. Ein gelerntes, aber ausgeschaltetes Modul bleibt
 als offline sichtbar und löst eine entsprechende Alarmmeldung aus. Ein erneuter
 Scan kann nicht mehr vorhandene Module aus dem Ausbau entfernen.
 
@@ -108,7 +108,7 @@ Auf der Statusseite:
 
 1. **Haupteingang Absaugung** wählen, beispielsweise alle JBC-Module oder einen
    digitalen Fan/IO-Eingang.
-2. **Hauptausgang Absaugung** wählen. Bei **Auto** nimmt der Master einen verfügbaren
+2. **Hauptausgang Absaugung** wählen. Bei **Auto** nimmt die MCU einen verfügbaren
    geeigneten Ausgang; eine manuelle Auswahl bleibt an das konkrete Modul gebunden.
 3. Absaugstufe, Benutzerleistung, Work-/Stand-Nachlauf und optionale
    Nachlaufleistung einstellen.
@@ -140,9 +140,9 @@ Zusätzlich separat sichern:
 - Busqualität ohne Live-Misses
 - Hauptsignalweg schaltet den Ausgang korrekt
 - Nachlauf und Nachlaufleistung funktionieren
-- Display zeigt dieselben Alarme und Modulwerte wie der Master
+- Display zeigt dieselben Alarme und Modulwerte wie die MCU
 - MQTT-Entities sind in Home Assistant verfügbar
-- Einstellungen bleiben nach einem Master-Neustart erhalten
+- Einstellungen bleiben nach einem MCU-Neustart erhalten
 - Backup exportieren, testweise wiederherstellen und erneut prüfen
 - beim P4 LAN/WLAN-Wechsel und getrennte IP-Konfiguration pruefen
 - optionale lokale Verbindungswarnung und Fehler eines benoetigten Hauptausgangs getrennt testen

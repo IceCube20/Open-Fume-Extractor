@@ -1,6 +1,6 @@
 # Bus Timeout Tuning
 
-Date: 2026-09-28. Scope: Master firmware only, version 2.0.16RC-Developer.
+Date: 2026-09-28. Scope: MCU firmware only, version 2.0.16RC-Developer.
 
 ## Evidence
 
@@ -43,8 +43,8 @@ eliminate all faults. Avoid adding terminators at every intermediate module.
 
 - 68 Python regression tests passed, including a source integration check that
   the measured deadline values are used by the status and async display paths.
-- Master firmware compilation passed with the intended ESP32-S3 configuration.
-- No physical master was flashed in this pass. A multi-day hardware comparison
+- MCU firmware compilation passed with the intended ESP32-S3 configuration.
+- No physical MCU was flashed in this pass. A multi-day hardware comparison
   remains necessary, especially for CRC/LEN and actual module response jitter.
 
 ## Follow-up: 2.0.18RC-Developer
@@ -57,7 +57,7 @@ to 104 ms with a 50-ms deadline. Serial transport errors remained low (CRC 0,
 LEN 14, ESC 0 in that snapshot), so these are distinct problems.
 
 - Increase only the nonblocking WiFi-display async deadline from 750 to
-  1000 ms and its cap from 900 to 1200 ms. This does not make the master loop
+  1000 ms and its cap from 900 to 1200 ms. This does not make the MCU loop
   wait. A truly unresponsive display may take roughly 1.25 s longer to pass
   the five-miss offline threshold.
 - Increase only JBC FAE GET_STATE from 50 to 120 ms. FAST_POLL and JBC USB

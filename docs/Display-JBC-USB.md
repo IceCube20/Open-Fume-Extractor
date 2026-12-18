@@ -1,6 +1,6 @@
 # JBC USB Details on OFE Displays
 
-Twelve-entry pages and the compact layout require Master **2.0.64RC** and an updated display:
+Twelve-entry pages and the compact layout require MCU **2.0.64RC** and an updated display:
 
 | Display | Firmware |
 | --- | --- |
@@ -13,7 +13,7 @@ Open **Modules**, select the JBC USB module, and choose a detail category.
 The display language controls labels. The header and back navigation stay visible.
 Use the port selector for port-specific data and the arrow buttons for the next
 or previous twelve entries. Each category contains only values supported by the
-connected station and received by the Master.
+connected station and received by the MCU.
 
 Category/port selection and page arrows stay fixed while the value list scrolls.
 The 800x480 layout uses two columns. On smaller displays, read-only values use
@@ -41,7 +41,7 @@ are blocked until confirmation or cancellation; the header stays visible.
   for the requested value to be read back before allowing another edit. A
   timeout/rejection is shown inline; acceptance alone is not shown as success.
 - **Diagnostics:** module firmware/uptime/CPU, protocol and USB framing/transport
-  counters. Heap and maximum-loop values require the Master's developer mode.
+  counters. Heap and maximum-loop values require the MCU's developer mode.
 
 This covers the normal JBC USB entities and controls exposed to Home Assistant,
 plus basic transport diagnostics. It is not a dump of every raw JBC DLL service,
@@ -54,7 +54,7 @@ RS485 and WiFi use the same versioned detail packets and command validation. An
 older display continues to receive the existing compact B5/B6 telemetry; the
 previous extended-detail firmware keeps its six-entry pages. The twelve-entry
 window is explicitly negotiated, not inferred from resolution. A newer
-display falls back to that compact view when an older/unreachable Master cannot
+display falls back to that compact view when an older/unreachable MCU cannot
 provide extended pages; update both sides to use the new categories.
 
 Only the currently open category/port/window is requested. Refreshes stop during
@@ -65,7 +65,7 @@ The data is split over the existing bounded packets, not one oversized message.
 Pixel clocks, draw buffers, touch
 settings, Home refresh rates and OTA transport settings are unchanged.
 
-Commands carry the target module, control ID and station revision. The Master
+Commands carry the target module, control ID and station revision. The MCU
 checks the active detail target, station identity, connection, current capability,
 range and OTA state before forwarding a command. Repeated transport packets do not
 repeat the physical write. A station change cancels a pending display edit/write.
@@ -77,7 +77,7 @@ Unavailable values are shown as missing rather than invented zero readings.
 ## Verification
 
 Run `tools/tests/display_hybrid_native/run_jbc_detail.ps1` for the real codec,
-catalogue and Master handler regressions. Source checks are in
+catalogue and MCU handler regressions. Source checks are in
 `tools/tests/test_display_jbc_detail_source.py`. Board compiler checks do not
 replace testing on the actual panel and JBC station. Test both transports,
 station swaps, level switches, numeric changes, theme changes, screensaver/wake

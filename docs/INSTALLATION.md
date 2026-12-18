@@ -13,7 +13,7 @@
 See [PINOUT.md](PINOUT.md) for GPIO assignments.
 
 For the complete configuration workflow, continue with the
-[Master Guide](MASTER.md) and [Module Guide](MODULES.md).
+[MCU Guide](MASTER.md) and [Module Guide](MODULES.md).
 
 ## Firmware file types
 
@@ -22,7 +22,7 @@ Each target has two files:
 | File | Purpose |
 |---|---|
 | `*-merged.bin` | complete first flash: bootloader, partition table and application |
-| normal `*.bin` | cryptographically signed OTA package for the master update page |
+| normal `*.bin` | cryptographically signed OTA package for the MCU update page |
 
 Do not use the OTA file as a complete address-`0x0` image. Do not upload a merged
 file through the web updater.
@@ -75,15 +75,15 @@ Address families:
 | `0x50`-`0x5F` | Universal RS232 |
 | `0x60`-`0x6F` | Modbus RTU |
 
-## Master commissioning
+## MCU commissioning
 
 ### Default setup credentials
 
-After a first flash or network reset, the master starts its setup access point:
+After a first flash or network reset, the MCU starts its setup access point:
 
 | Setting | Default |
 |---|---|
-| WiFi access point | `OpenFumeExtractor-XXXXXXXX` (the suffix identifies the master) |
+| WiFi access point | `OpenFumeExtractor-XXXXXXXX` (the suffix identifies the MCU) |
 | WiFi password | `extractor123` |
 | Web username | `admin` |
 | Web password | `extractor123` |
@@ -92,7 +92,7 @@ Change the web password under **Network Setup** during initial commissioning.
 If the web credentials are lost, connect the serial console at 115200 baud and
 enter `webauth reset` to restore the compiled defaults.
 
-1. Open the IP address printed by the serial console or use the master setup
+1. Open the IP address printed by the serial console or use the MCU setup
    access point when no WiFi credentials are stored.
 2. Configure WiFi, web login and optionally MQTT under **Network Setup**.
 3. Open **Bus Diagnostics**, scan for modules and run address assignment if needed.
@@ -122,5 +122,5 @@ scan
 - after-run duration and after-run power work as configured
 - web UI and display show the same alarms and values
 - Home Assistant entities become available when MQTT is enabled
-- settings survive a master restart
+- settings survive an MCU restart
 - backup export and restore have been tested

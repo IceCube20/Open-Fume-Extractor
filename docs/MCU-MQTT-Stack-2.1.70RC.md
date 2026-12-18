@@ -24,7 +24,7 @@ Its disassembly shows:
 
 ## Change
 
-Move only the master-state JSON scratch array off the MQTT stack into a persistent
+Move only the MCU-state JSON scratch array off the MQTT stack into a persistent
 `OfePsramTextBuffer`. Reserve 2599 characters plus the terminator: exactly the old
 2600-byte budget. Prefer PSRAM, fall back to internal RAM, and skip publication
 safely if both allocations fail. Once reserved, reuse the allocation across ticks.
@@ -39,7 +39,7 @@ The canonical S3 source is synchronized to both generated P4 profiles.
 ## Validation
 
 `python tools/tests/mqtt_stack_native/run.py` compiles the actual production
-master-state function and a reference differing only in scratch storage.
+MCU-state function and a reference differing only in scratch storage.
 It checks byte-identical output, JSON parsing, LAN/WLAN, Unicode and escaping,
 oversize rejection, disconnected startup, allocation failure/retry, PSRAM and
 internal fallback, 200 reuses without further allocation, cadence and preservation

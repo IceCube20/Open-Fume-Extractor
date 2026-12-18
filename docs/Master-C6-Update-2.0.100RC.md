@@ -1,8 +1,8 @@
-# P4 master: C6 updates and LAN activity history
+# MCU-P4: C6 updates and LAN activity history
 
 The P4-only Updates section now supports staged updates of the ESP32-C6
 WiFi/Bluetooth coprocessor over the existing SDIO connection. There is no
-automatic installation. S3 masters do not expose these routes or controls.
+automatic installation. MCU-S3 devices do not expose these routes or controls.
 
 ## Approved firmware
 
@@ -43,14 +43,14 @@ No vendor binary is redistributed in this repository.
 
 The UI preserves an owned staging token across a browser reload. Another
 session cannot accidentally discard or install someone else's stage. Network
-changes, BLE pairing/scans and master/module updates are excluded while C6
+changes, BLE pairing/scans and MCU/module updates are excluded while C6
 maintenance is active. Ordinary extraction controls remain available.
 
 ## Failures and recovery
 
 There is no general abort API after C6 programming starts. Partial or failed
 data writes never proceed to END/ACTIVATE. A failed/uncertain BEGIN or subsequent
-error keeps maintenance locked and requests an explicit master restart rather
+error keeps maintenance locked and requests an explicit MCU-P4 restart rather
 than silently resuming other radio operations. Restore Ethernet if necessary,
 then restart. No automatic rollback is promised.
 

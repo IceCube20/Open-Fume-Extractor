@@ -34,10 +34,10 @@ accessible by scrolling. Widgets are reused, including when values change.
 JBC WORK and STAND use soldering-iron and parking symbols. On JBC USB these
 icons are limited to station activity, not time counters with similar names.
 The JBC USB loading view is prepared before navigation, with the legacy view
-reserved for unsupported Masters or allocation failures.
+reserved for unsupported MCUs or allocation failures.
 Address, firmware, alias/model and connection state share one compact identity row.
 Long names use ellipsis; a fixed area keeps the connection state visible.
-Master details add their IP to the common system block, without duplicating
+MCU details add their IP to the common system block, without duplicating
 CPU, heap, uptime or maximum loop time.
 
 Header icons share a 20 px target centered on the same line, with optical
@@ -69,15 +69,15 @@ from the writing status and progress bar.
 The module list begins directly below the fixed header. Home uses the same
 afterrun labels on both sizes. JBC activity has separate soldering-iron and parking
 icons in the card header, with counts summed across fresh per-module port masks, not OR-combined
-Master input bits. Incomplete multi-module data displays "--" until refreshed.
+MCU input bits. Incomplete multi-module data displays "--" until refreshed.
 FAE has no separate Stand message: a connected station without Work counts as
-Stand, matching the Master. USB station port masks retain their actual Stand bits.
+Stand, matching the MCU. USB station port masks retain their actual Stand bits.
 Parking is amber when active; both SVG-derived masks have antialiased edges.
 
 The supplied fan SVG uses a centered 21x21 mask with a fixed integer pivot.
 Its speed follows displayed output power (6 seconds/revolution near 0 percent,
 1.5 seconds/revolution at 100 percent); 0 percent and disabled outputs are still.
-Speed changes preserve the rotation angle. Module accents match the Master:
+Speed changes preserve the rotation angle. Module accents match the MCU:
 JBC #39c779, Fan/IO #4a90d9, Weller #55b9ca, Universal #f1b84b, Modbus #e28b52.
 Extraction and screensaver icons use their green status text colors.
 Inactive icons are gray. Home animations pause when leaving Home.

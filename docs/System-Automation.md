@@ -1,6 +1,6 @@
 # System Signals and Actions
 
-Feature versions: master 2.0.91RC; QSPI 1.4.35RC; S3 RGB 1.4.51RC;
+Feature versions: MCU 2.0.91RC; QSPI 1.4.35RC; S3 RGB 1.4.51RC;
 ST7796 1.0.45RC; P4 1.0.14RC. See the [firmware index](FIRMWARE.md)
 for signed OTA packages and merged USB images.
 
@@ -108,18 +108,18 @@ It remains true while the extractor is off. In automatic mode, the separate
 
 **Main output active** means the module is the current assigned main output AND
 the extractor output is enabled. It is false while idle, stays true through
-afterrun, and returns false when extraction stops. This is the master's control
+afterrun, and returns false when extraction stops. This is the MCU's control
 state, not a proof of physical motor rotation or a tacho feedback signal.
 
 Routing, boolean evaluation, `/state` masks and designer live badges use the same
-distinction. For these fixes, only the master requires recompiling/updating.
+distinction. For these fixes, only the MCU requires recompiling/updating.
 
 ## New Inputs
 
 | Signal | Scope |
 | --- | --- |
-| Power saving active | Master: at least one online module is in ECO |
-| Alarm / warning / error present | Existing master alarm centre; warnings and errors can coexist |
+| Power saving active | MCU: at least one online module is in ECO |
+| Alarm / warning / error present | Existing MCU alarm centre; warnings and errors can coexist |
 | Filter change soon / replace filter | Individual supported filter module or any matching module |
 | Filter data valid | Individual supported filter module or at least one matching module |
 | Module online | Individual registered OFE module, independent of its local device |
@@ -150,7 +150,7 @@ descriptor availability. No extra bus polling is introduced.
 Multiple producers are OR-combined. Deleting/disabling a rule or definition
 releases its request; another active producer still owns its request. These
 requests do not overwrite saved ECO, backlight or timeout settings and do not
-write to flash. Marker values start LOW after a master restart and are not a
+write to flash. Marker values start LOW after an MCU restart and are not a
 replacement for retained SR/RS block state. Cross-definition feedback is evaluated
 on subsequent engine evaluations; do not build un-timed oscillating feedback loops.
 
@@ -165,7 +165,7 @@ existing DISPLAY_STATUS frame carries a hold flag and a per-display wake sequenc
 the existing developer flag and clock trailer retain their offsets. There is no
 new command, task, or timer-driven bus polling.
 
-A backlight hold does not exit the screensaver; a wake pulse does. If the master
+A backlight hold does not exit the screensaver; a wake pulse does. If the MCU
 connection disappears, the hold lease expires after five seconds. The normal
 configured timeout then applies. Backlight changes and screensaver wake-ups remain
 owned by the existing GUI task. Update, pairing and extractor-related wake behaviour

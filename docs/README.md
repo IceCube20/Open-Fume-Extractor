@@ -46,7 +46,7 @@ die vertiefenden Funktionsreferenzen sind teilweise auf Englisch.
 | [Universal-/Modbus-Builder](Universal-Modbus-Builder.md) | Profilformat, Entities, Rollen und Testablauf |
 | [WO-Befehlszustaende (English)](Write-Only-Command-Targets.md) | Sollzustand statt falschem Aus nach Neuladen; MCU 2.1.54 und Modulanforderungen |
 | [Display Hybrid](Display-Hybrid.md) | RS485/WLAN/Bluetooth-Kopplung und Displayupdates |
-| [Bluetooth Display Setup (English)](Display-Bluetooth-Pairing.md) | Direct Master/display setup and forgetting a pairing |
+| [Bluetooth Display Setup (English)](Display-Bluetooth-Pairing.md) | Direct MCU/display setup and forgetting a pairing |
 
 Weitere technische Referenzen liegen direkt bei den betreffenden Modulen. Der
 Einstieg in das gesamte Projekt befindet sich in der [Projekt-README](../README.md).

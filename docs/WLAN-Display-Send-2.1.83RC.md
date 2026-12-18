@@ -45,7 +45,7 @@ example an encoding/authentication failure before sendto().
 - `python tools/tests/check_wifi_send_native.py`: actual Link and async MCU
   scheduler, 600 injected enqueue failures per MCU variant, no UART leakage
   or pending reply slot, later recovery, payload integrity, sequence wrap,
-  offline/lock/OTA guards, and real Master/display timing handlers.
+  offline/lock/OTA guards, and real MCU/display timing handlers.
 - `python tools/tests/check_wifi_send_native.py --sdk`: changed translation
   units and web-enabled sketches against the installed S3/P4 SDKs.
 - `python -m unittest discover -s tools/tests -p test_*.py`: source and UI

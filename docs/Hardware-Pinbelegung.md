@@ -243,10 +243,10 @@ unterscheiden sich ausdruecklich von den Waveshare-MCUs.
 
 ## Mechanik
 
-Der aktuelle Kassettenentwurf verwendet für Master und Module ein gemeinsames
+Der aktuelle Kassettenentwurf verwendet für MCU und Module ein gemeinsames
 Außenmaß von **30 x 100 x 100 mm**. Die Frontblende ist größer als die Kassette,
 damit sie am Hauptrahmen verschraubt werden kann. USB und RS485-Schraubklemme
-bleiben bei den Modulen hinten zugänglich; beim Master liegen beide USB-C-Anschlüsse
+bleiben bei den Modulen hinten zugänglich; bei der MCU liegen beide USB-C-Anschlüsse
 vorne. Diese Gehaeuseanordnung betrifft die MCU-S3; Anschlusspositionen der
 P4-Traegerboards unterscheiden sich.
 

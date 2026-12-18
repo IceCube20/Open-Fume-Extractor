@@ -3,7 +3,7 @@
 Display 800x480 **1.4.19RC** preserves the working JC8048W550 configuration:
 16 MHz PCLK, 12-line internal bounce buffers, one PSRAM framebuffer, 180-degree
 rotation, anti-aliasing and the existing internal-RAM reserve. It does not
-require SDK changes. Other display firmware and the Master are unchanged.
+require SDK changes. Other display firmware and the MCU are unchanged.
 
 ## Measured Baseline
 
@@ -64,7 +64,7 @@ No installed LVGL files or SDK settings are edited.
    The changed configuration also requires Arduino to rebuild the LVGL units;
    reusing an older BIN will not contain the diagnostic hooks.
 2. Check the startup log for `LVGL render diagnostics: ARMED`.
-3. With developer mode enabled on the Master, open **System > Display benchmark**
+3. With developer mode enabled on the MCU, open **System > Display benchmark**
    and press **Start**. Let the normal 12-second test finish.
 4. Capture the `DISPLAY BENCHMARK` line and all following `LVGL DIAG` lines.
 
@@ -159,7 +159,7 @@ DMA or OTA changes are combined with this rollback. Native tests cover the
 explicitly enabled, explicitly disabled and unconfigured/default modes.
 
 Recheck visible Home changes (power, Work, afterrun and RPM) on the panel. Their
-effective update rate also depends on incoming Master data and rendering time;
+effective update rate also depends on incoming MCU data and rendering time;
 100 ms is a coalescing limit, not a guarantee of 10 visible updates per second.
 Hardware confirmation is still required before calling the regression resolved.
 

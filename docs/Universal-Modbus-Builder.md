@@ -1,6 +1,6 @@
 # Universal-/Modbus-Builder
 
-Mit dem Builder beschreibt der Master Geräte, deren Protokoll nicht fest in der
+Mit dem Builder beschreibt die MCU Geräte, deren Protokoll nicht fest in der
 OFE-Firmware implementiert ist. Das Profil wird an das Universal-RS232- oder
 Modbus-RTU-Modul übertragen und dort persistent gespeichert. Weboberfläche,
 Displays, Logik-Designer und MQTT verwenden anschließend denselben Descriptor.
@@ -14,7 +14,7 @@ Displays, Logik-Designer und MQTT verwenden anschließend denselben Descriptor.
 
 ## Profil laden
 
-1. Universal- oder Modbus-Modul auf der Master-Statusseite öffnen.
+1. Universal- oder Modbus-Modul auf die MCU-Statusseite öffnen.
 2. Profil-Builder beziehungsweise Expertenmodus öffnen.
 3. Ein Profil aus `profiles/` laden oder neu anlegen.
 4. Profil prüfen und an das Modul übertragen.
@@ -150,7 +150,7 @@ lokalen Trace verifizieren.
 ## Builder-Nachbehandlung
 
 Skalierung, Bitmasken, Text-Mapping und Zeitformatierung sind Teil des Descriptors.
-Master, Display und MQTT sollen deshalb immer den nachbehandelten Anzeigewert
+MCU, Display und MQTT sollen deshalb immer den nachbehandelten Anzeigewert
 verwenden, nicht den rohen Register-/Telegrammwert.
 
 Nach einer Profiländerung werden nicht mehr vorhandene Entities aus Cache und
@@ -211,7 +211,7 @@ gewaehlter Hauptausgang bleibt unabhaengig vom Schalter ein Fehler.
 
 1. Einen Modbus-Slave oder PC-Simulator auf die konfigurierte Slave-Adresse setzen.
 2. Discrete Inputs, Coils, Input- und Holding-Register mit bekannten Werten füllen.
-3. Im Master den lokalen Gerätebus-Trace starten.
+3. Im MCU den lokalen Gerätebus-Trace starten.
 4. Lesezugriffe und CRC-Antworten prüfen.
 5. Number/Switch im Web ändern und Registerwert im Simulator kontrollieren.
 6. Dasselbe Entity in Display, MQTT und Logik-Designer prüfen.

@@ -1,8 +1,8 @@
-# Master 2.1.0: USB Storage and Partition Migration
+# MCU-P4 2.1.0: USB Storage and Partition Migration
 
 Prepared for the Waveshare ESP32-P4-Module-DEV-KIT PRE-V3 with 16 MB flash
 and 32 MB PSRAM. Firmware numbering rolls over to **2.1.0**, not 2.0.100.
-S3 master partition offsets and sizes are unchanged.
+MCU-S3 partition offsets and sizes are unchanged.
 
 ## USB Stick
 
@@ -28,7 +28,7 @@ References: [board](https://docs.waveshare.com/ESP32-P4-Module-DEV-KIT),
 [Espressif host API](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32p4/api-reference/peripherals/usb_host.html),
 [driver](https://github.com/espressif/esp-usb/tree/7d9431146f9078ebe4f0ac94e9a69e88cee64deb/host/class/msc/usb_host_msc).
 
-- One FAT/FAT32 volume; no exFAT/NTFS or USB hubs promised. The master never
+- One FAT/FAT32 volume; no exFAT/NTFS or USB hubs promised. The MCU-P4 never
   formats a stick. Unsupported media reports a mount error.
 - The header shows the Material Design `usb-flash-drive` icon when detected:
   green when mounted, yellow if detected but not mounted, absent when removed.
@@ -36,7 +36,7 @@ References: [board](https://docs.waveshare.com/ESP32-P4-Module-DEV-KIT),
 - Network/System lists files and supports config backup to `/OFE`, downloading
   files, loading an existing backup into the normal restore form, and eject.
   Backups contain credentials: confirm deliberately and protect the stick.
-- Updates can load a `.bin` from the stick into the existing master/module
+- Updates can load a `.bin` from the stick into the existing MCU/module
   update form. Select the module separately, review the recognized firmware,
   then press the normal update button. Existing chip/type/signature checks
   remain active. Nothing installs automatically on insertion or selection.
@@ -88,7 +88,7 @@ normal filesystem initialization may format the new LittleFS region.
 
 Before a USB upload:
 
-1. Download the master config backup using Network/System. Export profiles,
+1. Download the MCU-P4 config backup using Network/System. Export profiles,
    certificates and other needed files separately. Check that copies exist
    outside the device and protect files containing secrets.
 2. For rollback, use esptool to read and preserve the complete 16 MiB flash,
@@ -145,7 +145,7 @@ uncommitted work needs an approved, reviewed reconciliation.
 
 ## Other 2.1.0 Changes
 
-- Both master variants show chip model, revision, cores/clocks, flash,
+- Both MCU-P4 variants show chip model, revision, cores/clocks, flash,
   SDK-visible PSRAM and Arduino/IDF versions under Network/System.
   P4 C6 firmware and host compatibility versions are reported separately;
   a C6 silicon revision is not invented from its firmware version.

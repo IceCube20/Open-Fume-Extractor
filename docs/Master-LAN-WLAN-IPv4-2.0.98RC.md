@@ -1,6 +1,6 @@
 # Separate LAN and WLAN IPv4 settings
 
-The P4 master configuration page now has independent WLAN and LAN / Ethernet
+The MCU-P4 configuration page now has independent WLAN and LAN / Ethernet
 IPv4 sections. Each interface supports DHCP or a static IP with its own gateway,
 subnet mask, primary DNS and secondary DNS.
 
@@ -11,7 +11,7 @@ subnet mask, primary DNS and secondary DNS.
 - LAN is saved as a separate versioned, checksummed 24-byte NVS record with
   readback verification. Unchanged settings do not write flash again.
 - Older backups without LAN settings preserve the current LAN configuration.
-- New P4 backups include optional `eth_*` fields. S3 masters ignore these fields
+- New P4 backups include optional `eth_*` fields. MCU-S3 devices ignore these fields
   and continue to show WLAN settings only.
 - The P4 can configure LAN from its setup access point without a saved WLAN SSID.
 - Equal static LAN/WLAN addresses and invalid host/mask/gateway/DNS combinations
@@ -28,7 +28,7 @@ post-save redirect uses the newly configured static LAN address when applicable.
 When moving to DHCP, the hostname redirect is attempted first; a router may
 assign a different address, so the old address is only a best-effort fallback.
 
-Use different unused addresses for the P4's LAN and WLAN. An S3 master running
+Use different unused addresses for the P4's LAN and WLAN. An MCU-S3 running
 in parallel also needs its own address. This change does not alter router DHCP
 reservations or detect external address collisions.
 

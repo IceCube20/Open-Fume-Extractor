@@ -61,7 +61,7 @@ The S3 OTA log measured a maximum transport poll gap of about 64 ms, including a
 maximum flash handler time of about 60.6 ms. Local ACK enqueue was at most about
 1.4 ms and reported no send failures. These maxima cover that recorded interval,
 not every future stall. They do not show multi-second transport-task starvation,
-nor do they prove that locally accepted ACKs reached the Master.
+nor do they prove that locally accepted ACKs reached the MCU.
 
 The same RGB display updated over RS485 at approximately 10.6 kB/s without the
 WLAN delays. Internal heap during the recorded WLAN update stayed near 70 KiB,
@@ -75,13 +75,13 @@ by themselves.
 
 ## Controlled Test Order
 
-1. Keep the current Master packet size at 1024 B and record the S3 baseline.
+1. Keep the current MCU packet size at 1024 B and record the S3 baseline.
 2. Test only transport priority 2, using the existing
    `DISPLAY_RS485_TASK_PRIORITY` override; keep the WiFi buffers unchanged.
 3. Return to baseline priority and test only `useStaticBuffers(true)`, set before
    radio initialization. Check boot and OTA free/largest internal heap, actual
    LVGL draw-buffer size, Bluetooth pairing and rendering performance as well.
-4. Combine settings only if the separate tests justify it. Test smaller Master
+4. Combine settings only if the separate tests justify it. Test smaller MCU
    bulk packets separately, with the display settings held constant.
 
 Do not move all buffers to internal SRAM, change GUI priority, disable validation
@@ -99,7 +99,7 @@ WiFi buffers, bulk size, poll budget, delays, OTA writer, GUI task, panel clocks
 draw buffers and appearance remain unchanged. The existing explicit
 `DISPLAY_RS485_TASK_PRIORITY` build override remains supported for rollback.
 
-Install only the S3 RGB test build. Keep the Master firmware and its packet-size
+Install only the S3 RGB test build. Keep the MCU firmware and its packet-size
 selection unchanged for the comparison. Installing this firmware through OTA
 still uses the old running firmware's transport task; measure a subsequent update
 after the new version has booted. Confirm `1.4.45RC` and, if serial is available,
@@ -114,11 +114,11 @@ unrelated scheduling changes to this comparison.
 ## Priority Test Result And S3 Buffer Test: 1.4.46RC
 
 The user reported no improvement with the priority test. The update aborted at
-79036 bytes. The Master counted 115 bulk send attempts, 85 ACK-shaped replies,
+79036 bytes. The MCU counted 115 bulk send attempts, 85 ACK-shaped replies,
 41 ACK timeouts and 11 replies for other request IDs. Invalid/authentication,
 endpoint, session, offset and device-status rejection counters were zero; its
 maximum bulk polling gap was 8.6 ms. These figures show repeated unsuccessful
-ACK waits, not a measured multi-second Master receive-task stall. They do not
+ACK waits, not a measured multi-second MCU receive-task stall. They do not
 locate where requests or replies were lost or delayed.
 
 Version 1.4.46RC restores the RGB transport task's baseline priority 1 and tests
@@ -139,7 +139,7 @@ The existing internal-memory draw-buffer reserve guards remain unchanged and
 may select a smaller draw tile if required; record the actual LVGL buffer size
 as well as free/largest internal heap and Bluetooth pairing behavior.
 
-Keep the same Master firmware and 1024-byte bulk setting. Install through a
+Keep the same MCU firmware and 1024-byte bulk setting. Install through a
 working USB/RS485 route, confirm 1.4.46RC after reboot, then perform a subsequent
 WLAN OTA test. Poll cadence, batch limits, OTA writer and validation, graphics,
 panel timing and GUI scheduling are otherwise unchanged. No speed improvement
@@ -165,22 +165,22 @@ The user still measured approximately 4.1 kB/s. The recorded OTA interval shows:
 - Intervals with no new received bulk request while polling and the GUI continue.
 
 The measured callback and local ACK-enqueue durations do not account for the
-multi-second waits seen at the Master. Duplicate authenticated requests show
+multi-second waits seen at the MCU. Duplicate authenticated requests show
 that at least some retransmissions reached the display, but do not establish
 where the original ACK was delayed or lost. Successful socket enqueue is not
-proof of delivery. No simultaneous final Master counter sample was supplied,
+proof of delivery. No simultaneous final MCU counter sample was supplied,
 so totals from different points must not be subtracted to infer loss direction.
 
 The buffer profile has not demonstrated a benefit and should not be promoted
 as a performance improvement, particularly given the smaller render tile.
 Temporarily keep this running display build unchanged for a size comparison:
-on Master 2.0.78RC-Developer, test the same image and display with 1024 B and
+on MCU 2.0.78RC-Developer, test the same image and display with 1024 B and
 512 B selected under `WiFi packet size (test)`. Keep all other conditions fixed.
-Use a reference measurement on that same Master version first. If stopping a
+Use a reference measurement on that same MCU version first. If stopping a
 trial early, use the update page's abort button and wait for cancellation before
 starting another trial. Capture complete progress lines from both sizes.
 
-The Master selector is a diagnostic experiment, not a confirmed fix; 1024-byte
+The MCU selector is a diagnostic experiment, not a confirmed fix; 1024-byte
 payloads do not by themselves imply IP fragmentation. No additional display
 firmware build is needed for this comparison. The S3's older IDF/WiFi driver,
 radio conditions and shared RGB/external-memory traffic remain candidates, not

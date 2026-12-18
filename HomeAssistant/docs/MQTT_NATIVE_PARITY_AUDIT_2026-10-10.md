@@ -1,17 +1,17 @@
 # MQTT / Native Home Assistant Parity Audit
 
-Date: 2026-10-10. Baseline: Master 2.0.36RC-Developer, native integration 0.1.0rc7.
+Date: 2026-10-10. Baseline: MCU 2.0.36RC-Developer, native integration 0.1.0rc7.
 
 ## Correction Status
 
-Master **2.0.40** and integration **0.1.0rc12** extend the input/output icon map
+MCU **2.0.40** and integration **0.1.0rc12** extend the input/output icon map
 to all eight configurable Fan/IO and Fan/IO Pro channels. Previously only the
 first two channels had direction-specific icons; higher channels fell back to
 generic platform icons. Explicit descriptor icons remain authoritative. Eight
 new DE/EN fixtures cover both module types, all channels, aliases and explicit
 icon overrides, bringing the strict inventory/metadata comparison to 94 cases.
 
-Master **2.0.39** and integration **0.1.0rc11** align integer output-feedback
+MCU **2.0.39** and integration **0.1.0rc11** align integer output-feedback
 percentages and explicit entity icons throughout the tested catalogues. JBC time
 counters use days/hours/minutes in both transports, with numeric raw minutes in
 the `counter_minutes` attribute. Non-time counters remain integers. Fan/IO Pro
@@ -19,9 +19,9 @@ exposes the filter-runtime reset button only when runtime monitoring is enabled;
 both transports invoke the existing calibration action 7.
 
 Module uptime moving backwards now invalidates the acknowledged Eco state in
-all three master telemetry decoding paths. The existing scheduler reapplies it
+all three MCU telemetry decoding paths. The existing scheduler reapplies it
 without waiting for another power-saving transition. Visible UID labels in the
-master web UI are now Serial number / Seriennummer; API identities are unchanged.
+MCU web UI are now Serial number / Seriennummer; API identities are unchanged.
 
 Verification for this revision: 144 Home Assistant tests, 93 firmware source
 tests, native C++ command/catalogue/Eco tests, and desktop/mobile browser checks
@@ -35,7 +35,7 @@ Confirmed obsolete native entities are deleted, not just marked unavailable.
 Cleanup requires two matching complete online inventories, excludes missing,
 offline, updating and incomplete modules, and is scoped to the current OFE entry.
 Current entity IDs and explicit user names/precision overrides are preserved.
-Master **2.0.38** and integration **0.1.0rc10** extend the catalogue with supported
+MCU **2.0.38** and integration **0.1.0rc10** extend the catalogue with supported
 JBC station parameter controls, including global/individual level enables and
 level selection/setpoints. Control support and raw command payloads are tested
 against the actual firmware cache and protocol definitions. JTSE/CAP v1+ does
@@ -45,9 +45,9 @@ mode gates heap, minimum heap and maximum loop entities in both catalogues;
 existing owned native diagnostic entries are removed even for offline modules.
 
 The findings below document the **pre-fix baseline**, not the current build.
-They were corrected in Master **2.0.37RC-Developer** and integration **0.1.0rc8**:
+They were corrected in MCU **2.0.37RC-Developer** and integration **0.1.0rc8**:
 
-- MQTT now includes all nine previously missing master entities, JBC station
+- MQTT now includes all nine previously missing MCU entities, JBC station
   name/port count, supported class-specific counters, hot-air selected flow,
   preheater selected thermocouple temperatures, and both Weller filter controls.
 - Native Fan/IO RPM and Pro pressure duplication is removed; the surviving
@@ -83,9 +83,9 @@ No production firmware or integration code was changed during this audit.
 
 ## Findings
 
-### P2: Master MQTT discovery omits nine native entities
+### P2: MCU MQTT discovery omits nine native entities
 
-The populated Master fixture produces 29 MQTT entities and 38 native entities.
+The populated MCU fixture produces 29 MQTT entities and 38 native entities.
 MQTT lacks uptime, minimum free heap, maximum loop time, power-saving state,
 WORK, output-feedback RPM, output-feedback power, output fault, and restart.
 These are useful additions to MQTT, not native features to remove.
@@ -197,7 +197,7 @@ have identical results in German and English.
 
 | Fixture | MQTT | Native | Inventory difference |
 | --- | ---: | ---: | --- |
-| Master | 29 | 38 | Nine native-only entities |
+| MCU | 29 | 38 | Nine native-only entities |
 | JBC FAE | 16 | 16 | None |
 | JBC USB DDE | 26 | 29 | Station name, ports, one work counter |
 | JBC USB JTSE | 26 | 31 | Station name, ports, selected flow, two counters |
@@ -262,7 +262,7 @@ passing is therefore not evidence that the two transports are fully equivalent.
 ## Recommended Implementation Order
 
 1. Remove native duplicate Fan/IO sensors and add missing MQTT fault coverage.
-2. Add missing Master, JBC USB, and Weller MQTT entities and controls.
+2. Add missing MCU, JBC USB, and Weller MQTT entities and controls.
 3. Agree on per-field availability, retained identity, and write-only state rules.
 4. Align command validation/length handling without silently truncating text.
 5. Convert this audit into strict parity regression tests for supported behavior,

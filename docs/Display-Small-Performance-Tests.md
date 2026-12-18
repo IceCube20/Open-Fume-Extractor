@@ -20,7 +20,7 @@ render b48
 
 After each successful switch, open the existing System benchmark page and run
 the same 12-second benchmark. The result already includes the actual buffer
-size (`Tiles/B16`, `Tiles/B32`, or `Tiles/B48`). Keep radio state, master setup,
+size (`Tiles/B16`, `Tiles/B32`, or `Tiles/B48`). Keep radio state, MCU setup,
 panel clock and UI settings unchanged. Three runs per profile help distinguish
 a real change from variation between runs.
 
@@ -129,7 +129,7 @@ those counters only confirm software/driver progress, not valid physical LCD
 output. The root cause is not yet established. `DISPLAY_ST7796_ASYNC_DMA` now
 defaults to `0`, restoring the original Arduino register-driven SPI backend.
 Keep B32 and the dedicated GUI task; neither needs reverting. Recompile and
-flash only the ST7796 sketch to recover. No NVS reset or master update is needed.
+flash only the ST7796 sketch to recover. No NVS reset or MCU update is needed.
 
 The following describes the retained, **opt-in and not hardware-validated**
 experiment (`DISPLAY_ST7796_ASYNC_DMA=1`). Do not treat successful native or

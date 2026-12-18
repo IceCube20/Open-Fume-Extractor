@@ -4,14 +4,17 @@ Install a complete merged image with the [GitHub Pages web flasher](https://icec
 
 Release tree generated: **2026-12-18**
 
-The normal `.bin` files are Ed25519-signed OTA packages for the master web updater.
+The normal `.bin` files are Ed25519-signed OTA packages for the MCU web updater.
 The `*-merged.bin` files are complete images for an initial USB flash at address `0x0`.
+
+MCU-S3 and MCU-P4 retain the internal signature target `MASTER` and existing
+download filenames for update compatibility. These are not device display names.
 
 | Target | Version | Signature target | OTA file | Merged file |
 |---|---:|---|---|---|
-| OpenFumeExtractor-Master | `2.1.91RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.91RC.bin) | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.91RC-merged.bin) |
-| OpenFumeExtractor-MCU-P4 | `2.1.91RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.91RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.91RC-merged.bin) |
-| OpenFumeExtractor-MCU-P4-POE | `2.1.91RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.91RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.91RC-merged.bin) |
+| MCU-S3 | `2.1.91RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.91RC.bin) | [download](../firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.91RC-merged.bin) |
+| MCU-P4 PRE-V3 | `2.1.91RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.91RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.91RC-merged.bin) |
+| MCU-P4 PoE V3.1+ | `2.1.91RC` | `MASTER` | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.91RC.bin) | [download](../firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.91RC-merged.bin) |
 | JBC-FAE-Bus | `1.1.76RC` | `JBC_BUS` | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.76RC.bin) | [download](../firmware/JBC-FAE-Bus/JBC-FAE-Bus-1.1.76RC-merged.bin) |
 | JBC-USB | `1.1.92RC` | `JBC_USB` | [download](../firmware/JBC-USB/JBC-USB-1.1.92RC.bin) | [download](../firmware/JBC-USB/JBC-USB-1.1.92RC-merged.bin) |
 | Fan-IO | `1.1.86RC` | `FAN_IO` | [download](../firmware/Fan-IO/Fan-IO-1.1.86RC.bin) | [download](../firmware/Fan-IO/Fan-IO-1.1.86RC-merged.bin) |

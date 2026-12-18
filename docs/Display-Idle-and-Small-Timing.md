@@ -12,7 +12,7 @@ Local source changes, not yet published or flashed by the agent:
 ## Automatic Backlight Delay
 
 Previously, Only in power saving could keep an already expired idle timestamp
-while normal mode temporarily restored the light. Once the master re-entered
+while normal mode temporarily restored the light. Once the MCU re-entered
 Eco, often around a minute after extraction stopped, the light immediately
 turned off again despite a configured one-hour delay.
 

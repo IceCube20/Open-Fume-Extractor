@@ -76,7 +76,7 @@ ohne Neukompilierung. Siehe [Audio-Import](MCU-Audio-Import-2.1.79RC.md).
 
 ## Alarmzentrale
 
-Der Master erzeugt die Alarmtexte zentral und verteilt denselben Zustand an Web,
+Die MCU erzeugt die Alarmtexte zentral und verteilt denselben Zustand an Web,
 Displays und MQTT. Dadurch sollen Titel, Adresse, Text und Schweregrad überall
 identisch sein.
 
@@ -117,7 +117,7 @@ Schweregraden; laufende Updates erhalten einen Fortschrittsbalken.
 ## Status-LEDs
 
 Die Module verwenden zwei SK6812-GRBW-LEDs: **OFE** für Transport und **EVT** für
-Modul-/Anlagenzustand. Der Master synchronisiert Phase und globale Helligkeit.
+Modul-/Anlagenzustand. Die MCU synchronisiert Phase und globale Helligkeit.
 
 | Effekt | Bedeutung |
 |---|---|
@@ -182,11 +182,11 @@ Details und ein Beispiel: [Fan/IO LED Outputs](FANIO_LED_OUTPUTS.md).
 
 ## MQTT und Home Assistant
 
-Der Master veröffentlicht sein eigenes Gerät sowie je ein Gerät pro Modul. Namen,
+Die MCU veröffentlicht sein eigenes Gerät sowie je ein Gerät pro Modul. Namen,
 Aliase, Alarmtexte und Sprache folgen der Masterkonfiguration. Universal- und
 Modbus-Entities werden aus dem aktiven Descriptor erzeugt.
 
-Wird MQTT deaktiviert, publiziert der Master den Offline-/Availability-Zustand,
+Wird MQTT deaktiviert, publiziert die MCU den Offline-/Availability-Zustand,
 damit alte Werte in Home Assistant nicht fälschlich als aktuell erscheinen. Nach
 Profil-, Stationsklassen- oder Ausbauänderungen räumt der Discovery-Abgleich nicht
 mehr gültige Entities auf.

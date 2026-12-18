@@ -1,4 +1,4 @@
-# USB Census Correction, Master 2.1.2RC-P4-Preview
+# USB Census Correction, MCU-P4 2.1.2RC-P4-Preview
 
 Follow-up: [2.1.3 fixes the missing SDK enumeration-filter callback](Master-USB-Enumeration-2.1.3RC.md).
 The observations and verification below describe the historical 2.1.2 build.

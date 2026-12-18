@@ -50,7 +50,7 @@ reused and only the thin border strips change during blinking.
 
 - MCU: 2.1.81RC; S3, P4 PRE-V3 and P4 PoE share the implementation.
 - New capability: `CAP_MODULE_LOCATE`, bit 30.
-- New broadcast command: `CMD_LOCATE_SYNC`, 0x15, master source only.
+- New broadcast command: `CMD_LOCATE_SYNC`, 0x15, MCU source only.
 - Payload: 0xC8, version 1, 12-byte bitmap for addresses 0x10 through 0x6F.
 - Active maps refresh at the existing one-second LED-sync cadence; idle
   operation adds no periodic locate frames. An all-off map ends a session.

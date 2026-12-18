@@ -7,7 +7,7 @@ S3 version labels and display firmware are unaffected. The P4 manifest and
 release tooling use the RC suffix too; older Preview versions remain valid
 installed-version inputs during an OTA update.
 
-The visible Master-to-MCU rename accidentally also changed two technical paths
+The visible `Master`-to-`MCU` rename accidentally also changed two technical paths
 inside C++ strings containing JavaScript: `/update/MCU/end` and
 `/update/MCU/abort`. The registered server API remains `/update/master/...`.
 Both MCU variants therefore could upload an image but received HTTP 404 at

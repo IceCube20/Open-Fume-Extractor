@@ -90,7 +90,7 @@ rewrite during a stability pass would add substantial regression risk.
 
 | Target | App Bytes | Static RAM Bytes | Build |
 | --- | ---: | ---: | --- |
-| Master | 2,493,903 | 83,316 | Passed, ESP32-S3 / OPI PSRAM |
+| MCU | 2,493,903 | 83,316 | Passed, ESP32-S3 / OPI PSRAM |
 | Fan/IO | 336,412 | 31,372 | Passed, ESP32 |
 | Fan/IO Pro | 368,176 | 33,412 | Passed, ESP32 |
 | Universal RS232 | 400,365 | 90,596 | Passed, ESP32 |
@@ -99,7 +99,7 @@ rewrite during a stability pass would add substantial regression risk.
 | Display 800x480 | 1,755,546 | 89,836 | Passed, installed `ofe:esp32:ofe800` high-performance SDK |
 | Display ST7796 320x480 | 1,730,066 | 97,604 | Passed, ESP32-S3 / OPI PSRAM |
 
-Static RAM totals do not include runtime heap allocations or task stacks. Master
+Static RAM totals do not include runtime heap allocations or task stacks. MCU
 app usage is 74% of its 3,342,336-byte OTA slot, not 74% of the 16-MB flash chip.
 Display builds emit linker warnings about missing `.note.GNU-stack` sections in
 SDK/toolchain objects (`crtn.o` or `_floatdidf.o`); they complete successfully.
@@ -133,7 +133,7 @@ tests. No connected controller was flashed and no GitHub release was changed.
 
 | Target | Version |
 | --- | --- |
-| Master | 2.0.15RC-Developer |
+| MCU | 2.0.15RC-Developer |
 | Fan/IO | 1.1.74RC |
 | Fan/IO Pro | 1.1.69RC |
 | Universal RS232 | 1.0.72beta |
@@ -159,7 +159,7 @@ artifacts. Existing exported/signed binaries have not been overwritten.
 5. Send several Modbus output writes together. Inject wrong-slave replies, wrong
    write echoes and delayed replies. Check that readback is not replaced by
    command shadows and all intended OFF commands reach the slave.
-6. Let RS232 master traffic time out while an RW output still reports ON. Verify
+6. Let RS232 MCU traffic time out while an RW output still reports ON. Verify
    repeat commands do not reactivate the output.
 7. Change Fan/IO power, then factory-reset before the deferred-save deadline.
    Wait beyond that deadline and reboot; old power must not return.

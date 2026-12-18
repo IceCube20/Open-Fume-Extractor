@@ -1,4 +1,4 @@
-# USB Enumeration Filter, Master 2.1.3RC-P4-Preview
+# USB Enumeration Filter, MCU-P4 2.1.3RC-P4-Preview
 
 ## Confirmed Software Defect
 
@@ -30,7 +30,7 @@ included. The 2.1.0/2.1.1/2.1.2 16 MiB partition table is unchanged.
 The normal USB status, file selection, backups, trace exports, firmware
 selection and eject commands remain visible without developer mode.
 Technical host/observer/MSC flags, raw counts and VID/PID rows are shown only
-when the master reports developer mode enabled. `/usb/status` omits the
+when the MCU-P4 reports developer mode enabled. `/usb/status` omits the
 `diagnostics` object outside that mode; it is not merely CSS-hidden.
 The UI starts with diagnostic elements hidden and clears them on the next
 status refresh after developer mode is disabled. Serial troubleshooting logs

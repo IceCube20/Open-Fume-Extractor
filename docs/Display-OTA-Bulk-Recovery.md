@@ -1,6 +1,6 @@
 # Display OTA Bulk Recovery
 
-Local Master firmware: **2.0.76RC-Developer**. Not published or flashed by this change.
+Local MCU firmware: **2.0.76RC-Developer**. Not published or flashed by this change.
 
 ## Observed Transfer
 
@@ -32,7 +32,7 @@ Session begin/end clear recovery state, including across address reuse.
 
 ## Scope And Verification
 
-Only Master code changes are needed for this recovery. Display firmware, panel
+Only MCU code changes are needed for this recovery. Display firmware, panel
 timings, the SDK and flash erase/write behavior are unchanged. The cause of slow
 RS485 updates is **not established or fixed** by this WLAN change.
 
@@ -40,9 +40,9 @@ Native tests execute the production routing and recovery methods, covering old
 firmware, successful recovery, repeated failure backoff, session reset, device
 identity and millisecond rollover. Existing display OTA tests retain duplicate
 chunk, completeness, abort, failure and reboot coverage. Hardware throughput
-must still be measured after updating the Master.
+must still be measured after updating the MCU.
 
-## Master ACK Diagnostics: 2.0.77RC-Developer
+## MCU ACK Diagnostics: 2.0.77RC-Developer
 
 The S3 1.4.44RC log measured a maximum transport poll gap of about 64 ms,
 bulk validation of 594 us, processing of 60.6 ms and local ACK enqueue of
@@ -51,7 +51,7 @@ requests were received. These measurements do not prove where the reply was
 lost, delayed or rejected. A UniFi screenshot also showed strong recent RSSI
 and 0% reported TX retries; these are not an end-to-end UDP delivery guarantee.
 
-Master 2.0.77 adds developer-only `ACK-Diag` counters to the existing update
+MCU 2.0.77 adds developer-only `ACK-Diag` counters to the existing update
 progress line and the `bulk_ack` object in the protected update statistics:
 
 - `tx`, `tx_fail`: bulk send attempts and failed local sends.
@@ -77,14 +77,14 @@ good replies, corrupt/stale/wrong-session/wrong-offset replies, control traffic,
 socket failures, absent replies and timer rollover. The wire format, timeout and
 retry policy remain unchanged. No router settings are changed.
 
-Install only this Master test build; leave the S3 on 1.4.44RC. During the next
-WLAN OTA attempt capture the full Master progress line and the S3 `OTA WIFI`
+Install only this MCU test build; leave the S3 on 1.4.44RC. During the next
+WLAN OTA attempt capture the full MCU progress line and the S3 `OTA WIFI`
 lines for the same transfer. This change is diagnostic, not a claimed speed fix.
 
-## Master Reconnection And Size Experiment: 2.0.78RC-Developer
+## MCU Reconnection And Size Experiment: 2.0.78RC-Developer
 
 The reported AP restart exposed a separate reconnect bug: after a 12-second STA
-timeout the Master entered AP-only mode, and the active captive portal prevented
+timeout the MCU entered AP-only mode, and the active captive portal prevented
 all later STA retries. A reboot was then needed to reconnect.
 
 With saved credentials, fallback now retains AP+STA mode and retries association
@@ -103,12 +103,12 @@ and rejects values other than those three exact choices.
 
 A short PC ping sample to the S3 returned 10/10 small packets (13-49 ms), but
 9/10 packets with a 1072-byte payload (34-138 ms). The same larger sample to the
-Master returned 10/10 (5-48 ms). These were not synchronized controlled load
+MCU returned 10/10 (5-48 ms). These were not synchronized controlled load
 tests and do not establish a packet-size fault or a stable loss rate. The size
 selector exists to test that possibility without another display firmware build.
 
 Keep the display firmware, task priority and buffer configuration constant when
-comparing bulk sizes. Conversely, keep the Master packet size constant when
+comparing bulk sizes. Conversely, keep the MCU packet size constant when
 testing display task or WiFi buffer changes. Neither experiment is a confirmed
-fix for the observed S3 WLAN throughput. This local Master version has not been
+fix for the observed S3 WLAN throughput. This local MCU version has not been
 flashed or published by these changes.

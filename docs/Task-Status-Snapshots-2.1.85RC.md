@@ -63,7 +63,7 @@ Lebenszyklen und sind nicht Bestandteil dieses neuen Statusmodells.
 - The additional fixed transport aggregate is a few KiB, allocated once in
   PSRAM. GUI hot data stays internal-preferred (RGB) / static (small displays).
   Required snapshot/mutex allocation failures follow the existing fail-closed
-  cache boot path. Last-master time is an atomic scalar.
+  cache boot path. Last-MCU time is an atomic scalar.
 - No task priority, display timing, panel path, RS485 timeout budget or layout
   changed. Whole legacy status packets are not newly validated atomically;
   snapshot publication is an ownership boundary, not a new protocol validator.

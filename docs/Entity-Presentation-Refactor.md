@@ -1,6 +1,6 @@
 # Shared Entity Presentation
 
-The master uses `src/EntityPresentation.h` and `src/EntityPresentation.cpp` to
+The MCU uses `src/EntityPresentation.h` and `src/EntityPresentation.cpp` to
 prepare descriptor-based entities for the web UI, MQTT and display detail pages.
 This applies to Universal RS232, Modbus RTU and descriptor-based Fan/IO channels.
 Native module-specific telemetry and controls retain their existing transport.
@@ -10,12 +10,12 @@ Native module-specific telemetry and controls retain their existing transport.
 The core is independent of Arduino, NVS, Wi-Fi, RS485 and the scheduler. It uses
 bounded views and caller-owned buffers, with no heap allocation, locks or I/O.
 Views borrow descriptor memory; callers must not retain them across descriptor
-replacement. The existing master-loop ownership of module data is unchanged.
+replacement. The existing MCU-loop ownership of module data is unchanged.
 
 ## Value Contract
 
 - Module profile builders remain authoritative for scale, offset, bit masks,
-  value maps and formatted time values. The master does not apply these again.
+  value maps and formatted time values. The MCU does not apply these again.
 - Raw values are decoded once using the same UTF-8/text and little-endian binary
   rules. Numeric profile entities use signed int32 values, as published by the
   builders; built-in counters retain unsigned decoding. Diagnostic hexadecimal

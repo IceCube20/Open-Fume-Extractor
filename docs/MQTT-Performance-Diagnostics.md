@@ -1,10 +1,10 @@
 # MQTT Performance Diagnostics
 
-Master firmware 2.0.42 adds an MQTT block to **Status > Master-System** in developer mode. MQTT remains optional; publish intervals, topics, payloads and Home Assistant entity updates are unchanged.
+MCU firmware 2.0.42 adds an MQTT block to **Status > MCU-System** in developer mode. MQTT remains optional; publish intervals, topics, payloads and Home Assistant entity updates are unchanged.
 
 The block displays the latest completed five-second sample window:
 
-- **Live data preparation:** time spent constructing master and module state payloads. Discovery metadata construction is not included.
+- **Live data preparation:** time spent constructing MCU and module state payloads. Discovery metadata construction is not included.
 - **Publish:** time inside every MQTT publish call, including discovery and availability messages.
 - **Client loop:** time inside the MQTT client loop, including received command callbacks.
 - **msg/s:** attempted publishes per second. **KiB/s:** successfully handed-off payload bytes, excluding topic names and transport overhead.
@@ -20,6 +20,6 @@ For a useful comparison, keep modules, display pages and broker connection uncha
 
 Module `status` topics now publish their retained `online` / `offline` value only when it changes or has not yet been sent successfully in the current connection. A failed publish is retried on the next normal module cycle. Every successful MQTT reconnect resets the cache, including after broker, credentials or base-topic changes. Removing a retained module status also invalidates its address in the current namespace.
 
-The master status, Last Will, explicit shutdown/offline announcements, discovery, entity identities and command handling are unchanged. Master/module live state payloads, including offline snapshots, keep their previous update intervals. New subscribers receive the retained availability without waiting for a new change. The cache uses 64 static bytes and no dynamic allocations.
+The MCU status, Last Will, explicit shutdown/offline announcements, discovery, entity identities and command handling are unchanged. MCU/module live state payloads, including offline snapshots, keep their previous update intervals. New subscribers receive the retained availability without waiting for a new change. The cache uses 64 static bytes and no dynamic allocations.
 
 With seven online modules and the default 350 ms state interval, steady-state publishes should fall from roughly 43 to 23 per second. Actual rates vary with service scheduling and other messages. Compare the Publish phase and measured CPU after flashing; this estimate is not a promise of a proportional CPU reduction.

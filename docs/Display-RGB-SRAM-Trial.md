@@ -4,7 +4,7 @@ The tested SRAM profile is the **standard large S3 display build from 1.4.23RC**
 Use `Module/DisplayModule_800x480/DisplayModule_800x480.ino` for normal builds.
 The separate trial folder is retained as a labelled, generated snapshot, not
 an independently maintained firmware. Small displays, P4 memory configuration,
-Master, installed SDK and LVGL libraries are unchanged by this promotion.
+MCU, installed SDK and LVGL libraries are unchanged by this promotion.
 
 The user reported smoother scrolling without artifacts, fast Home updates,
 WiFi OTA around 30 kB/s and working Bluetooth. The supplied follow-up status
@@ -71,7 +71,7 @@ Do not promote this profile based on free-heap numbers alone.
    `LVGL widget pools: 32768 bytes PSRAM + 5 x 32768 bytes PSRAM`
    and `LVGL draw buffer: ... lines`. A confirmed 48-line allocation is the
    intended comparison; do not assume it happened if the log selects fewer.
-4. Connect to the same Master and run the normal OFE display benchmark. Record
+4. Connect to the same MCU and run the normal OFE display benchmark. Record
    its result plus `LVGL PERF` lines while scrolling the same module list.
 5. Check actual Home response, touch, text, artifacts, screensaver and WiFi
    OTA. Use the serial `heap` command after the workers have

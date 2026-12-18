@@ -1,6 +1,6 @@
-# Master Runtime Diagnostics
+# MCU Runtime Diagnostics
 
-Master **2.0.73RC** adds a **Master Runtime** block to the Status page and Bus
+MCU **2.0.73RC** adds a **MCU Runtime** block to the Status page and Bus
 Diagnostics while developer mode is enabled. It reuses the existing page polling;
 it does not create a diagnostic task or additional network requests.
 
@@ -47,7 +47,7 @@ profile from both JSON endpoints. Nothing is persisted to NVS.
 ## Comparing Results
 
 After startup/OTA settles, keep modules and display pages unchanged. Record several
-successive windows of overall/per-core CPU and Master Runtime. If HTTP or MQTT
+successive windows of overall/per-core CPU and MCU Runtime. If HTTP or MQTT
 dominates core 1, investigate that service before changing the bus scheduler. If
 the control loop dominates, use phase totals and the existing scheduler slow-job
 name to narrow it down. High elapsed scheduler time alone does not prove high

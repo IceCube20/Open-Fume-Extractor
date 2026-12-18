@@ -1,7 +1,7 @@
 # Open Fume Extractor 2.0.91 RC
 
-Community Master **2.0.91RC** and native Home Assistant integration **0.1.29RC**
-(HA/HACS version **0.1.29rc1**). The public master excludes developer mode and
+Community MCU **2.0.91RC** and native Home Assistant integration **0.1.29RC**
+(HA/HACS version **0.1.29rc1**). The public MCU excludes developer mode and
 private developer credentials. Signing private keys and build caches are not
 published.
 
@@ -23,9 +23,9 @@ published.
 - JBC Stand evaluation distinguishes FAE-bus and USB modules. Filter validity
   is separate from explicit filter warning/fault bits; missing or stale data
   must not be interpreted as a healthy filter.
-- Native HA includes an optional automatic community dashboard. Master/module
+- Native HA includes an optional automatic community dashboard. MCU/module
   cards follow the live integration inventory without extra polling. Multiple
-  masters have separate tabs, offline modules remain visible and removed modules
+  MCUs have separate tabs, offline modules remain visible and removed modules
   disappear after inventory reconciliation. Existing dashboards are untouched.
 
 ## Display Versions
@@ -39,7 +39,7 @@ published.
 
 Update displays to these versions to use the new wake/hold automation outputs.
 Older displays retain their normal operation; unsupported automation controls
-are not offered. The main-output state fix requires only the master update.
+are not offered. The main-output state fix requires only the MCU update.
 
 ## Updating
 

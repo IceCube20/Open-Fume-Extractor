@@ -1,7 +1,7 @@
 # Universal RS232 and Modbus RTU Profile Builder
 
 Profiles describe devices whose protocol is not compiled into a dedicated OFE
-module. The master transfers the profile to the Universal RS232 or Modbus RTU
+module. The MCU transfers the profile to the Universal RS232 or Modbus RTU
 module, where it is stored persistently. Web UI, displays, MQTT and the Logic
 Designer consume the same resulting descriptor.
 
@@ -126,6 +126,6 @@ muted. Do not use stale feedback as evidence of safe operation.
 5. Compare the processed value in web UI, display and MQTT.
 6. Disconnect the local bus and verify fault, alarm and LED behavior.
 
-After changing a profile, the master removes entities that no longer exist from
+After changing a profile, the MCU removes entities that no longer exist from
 its caches and MQTT Discovery. Reload the descriptor before rebooting devices.
 

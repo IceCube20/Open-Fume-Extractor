@@ -1,4 +1,4 @@
-# Waveshare ESP32-P4 Master Preparation
+# Waveshare MCU-P4 PRE-V3 Preparation
 
 Status: MCU-P4 release candidate (`2.1.7RC`), previously labelled P4-Preview.
 Flashing/setup, network switching and OTA have been reported working by the
@@ -22,8 +22,8 @@ not interchangeable. A board photograph is still useful for connector checks.
 
 | Connection | P4 GPIO / configuration |
 | --- | --- |
-| RS485 transceiver RO -> master RX | GPIO21 |
-| RS485 transceiver DI <- master TX | GPIO20 |
+| RS485 transceiver RO -> MCU-P4 RX | GPIO21 |
+| RS485 transceiver DI <- MCU-P4 TX | GPIO20 |
 | RS485 speed | 250000 baud, 8N1, same automatic-direction transceiver as S3 |
 | C6 SDIO CLK / CMD / D0 / D1 / D2 / D3 / reset | 18 / 19 / 14 / 15 / 16 / 17 / 54 |
 | IP101 PHY | address 1, MDC31, MDIO52, reset51, external RMII clock50 |
@@ -36,15 +36,16 @@ Use 3.3 V-compatible transceiver logic and a common ground. Do not connect A/B
 directly to GPIOs. There is no new DE/RE control implementation: an explicitly
 direction-controlled transceiver needs a separate adaptation.
 
-**Never run the S3 and P4 as masters on the same RS485 bus at the same time.**
+**Never run the S3 and P4 as MCUs on the same RS485 bus at the same time.**
 First boot the P4 on USB without the bus. Disconnect/power down the S3 before
 moving the transceiver. Do not restore a complete S3 flash image onto a P4.
 
 ## Shared Code
 
-`tools/boards/prepare_master_p4.py` stages the existing master into
-`MasterP4/OpenFumeExtractorMaster_P4/`. Changes belong in the canonical master;
-regenerate afterwards. A manifest detects edited generated files. Private
+The maintained sketches are `OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/`
+and `OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4/`. Shared changes originate
+in MCU-S3 and are propagated with the board preparation tools. A manifest
+detects edited generated files. Private
 configuration, build binaries and the S3 NimBLE allocator override are excluded.
 
 The shared logic, web UI, native HA API, MQTT, RS485 scheduling, display tunnel,
@@ -70,13 +71,13 @@ see [LAN indicators](Master-LAN-Indicators-2.0.99RC.md).
 Since 2.0.100 an explicit staged C6 updater is available on the P4 only:
 [C6 updater and LAN activity history](Master-C6-Update-2.0.100RC.md).
 BLE display provisioning still needs valid saved **WiFi credentials**
-even when the master uses LAN. LAN alone cannot supply a display SSID/password.
+even when the MCU-P4 uses LAN. LAN alone cannot supply a display SSID/password.
 Moving between different LAN/WiFi IP addresses can require re-provisioning the
-displays' stored master address. This is not a seamless IP-migration feature.
+displays' stored MCU-P4 address. This is not a seamless IP-migration feature.
 
-This master has its own UID and starts without the S3's saved settings. Configure
+This MCU-P4 has its own UID and starts without the S3's saved settings. Configure
 WiFi, MQTT, aliases and routing deliberately; existing HA devices do not
-automatically change their identity to the new master. No measured performance
+automatically change their identity to the new MCU-P4. No measured performance
 or RAM improvement is promised before an equivalent hardware load test.
 
 Private developer credentials are deliberately not inherited. Developer-only
@@ -149,11 +150,11 @@ App BIN SHA-256:
    stable factory UID, flash/PSRAM and no reset loop.
 2. Verify Ethernet DHCP/web UI, WiFi setup and reconnect after an AP restart.
 3. Verify BLE search, both code confirmations, stored display pairing, abort
-   and repeated pairing without a master reset; check heap recovery.
-4. Move the RS485 transceiver only with the old master off. Verify module
+   and repeated pairing without an MCU-P4 reset; check heap recovery.
+4. Move the RS485 transceiver only with the previous MCU powered off. Verify module
    discovery, control, ECO propagation, faults and safe output behavior.
 5. Test MQTT/native HA at identical rates, outputs and routing, all display
-   transports, then master/module OTA and aborted updates.
+   transports, then MCU/module OTA and aborted updates.
 6. Compare CPU per core, minimum/largest heap, loop/scheduler maxima, bus errors
    and update rates under the same load. Finish with a multi-hour soak test.
 

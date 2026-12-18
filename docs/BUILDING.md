@@ -1,13 +1,13 @@
 # Building from Source
 
-The repository contains Arduino sketches for the master, modules and all four
+The repository contains Arduino sketches for the MCU, modules and all four
 display variants. Generated build directories and the private release-signing key are
 deliberately excluded.
 
 ## Tested toolchain
 
 - Arduino IDE 2.x
-- Arduino-ESP32 3.3.12 for the master and standard targets (older tested images used 3.3.11)
+- Arduino-ESP32 3.3.12 for the MCU and standard targets (older tested images used 3.3.11)
 - Arduino-ESP32 3.2.0 plus the pinned high-performance SDK for the 800x480 display
 - Adafruit NeoPixel 1.15.5
 - LVGL 9.6.1 for the current display builds; reviewed 9.6.0 remains accepted
@@ -113,4 +113,4 @@ changing protocol parsing, display transport, persistence or firmware signing.
 
 The native Home Assistant integration and its tests are in `HomeAssistant/`.
 Its Python tests use `aiohttp`, `voluptuous` and `jinja2`; the native test runner
-also verifies the master's HA dispatch and MQTT availability/performance helpers.
+also verifies the MCU's HA dispatch and MQTT availability/performance helpers.

@@ -1,6 +1,6 @@
 # Request Timeout Diagnostics
 
-Master 2.0.26RC-Developer adds bounded, allocation-free observations of
+MCU 2.0.26RC-Developer adds bounded, allocation-free observations of
 synchronous RS485 request timeouts. No wire formats, module firmware, timeout
 limits, retry policies or UART settings are changed.
 
@@ -10,14 +10,14 @@ mode is enabled:
 - Separate GET_IO and SET_IO timeout totals. Other commands in the existing I/O
   timeout class remain visible as a separate remainder.
 - The last synchronous RS485 timeout's command, time limit and elapsed wait.
-- The largest interval between master receive-service attempts, including a
+- The largest interval between MCU receive-service attempts, including a
   final scheduling stall that expired the deadline before another attempt.
 - Valid physical frames and parser CRC, length, version, escape, overflow and
   short-frame counter deltas during the request.
 - Target-specific SEQ, CMD and recognized late-response deltas during the same
   wait. These distinguish a missing response from a valid but rejected reply.
 
-A large receive-service gap is evidence that the master was not servicing
+A large receive-service gap is evidence that the MCU was not servicing
 reception for that interval. It does not identify the delaying task. A small
 gap does not prove the module is at fault: line faults, missing responses or
 hardware UART overruns are still possible. The overflow delta above belongs
@@ -50,7 +50,7 @@ wait is captured, not every faulty frame.
 The snapshot is copied into the timeout record, so subsequent unrelated parser
 errors do not alter it. A later timeout without LEN errors shows no old header.
 The shared parser sources are synchronized across module projects, but only
-the master needs updating to use this diagnostic. No wire protocol changes or
+the MCU needs updating to use this diagnostic. No wire protocol changes or
 module update are required.
 
 ## VERSION and Valid-Frame Snapshots (2.0.28)
@@ -62,7 +62,7 @@ before both length and CRC validation, so none of this rejected header is
 verified. Short frames do not overwrite it.
 
 When the physical parser accepted valid frames during the failed wait, the
-master also retains the last physical frame's destination, source, sequence,
+MCU also retains the last physical frame's destination, source, sequence,
 command and payload length. Its `filtered` flag says whether the serial
 transport filter dropped it before the synchronous request received it. This
 observation is recorded even if a WLAN response is returned by the same poll;
@@ -83,7 +83,7 @@ All these snapshots are copied only into the failed request's RAM record and
 are gated by its current-wait counters. Later successful traffic cannot replace
 them, and a new timeout cannot display an old frame from an earlier wait. The
 developer-mode API gate remains server-side. No payloads are retained. Source
-copies of the shared bus implementation remain synchronized; only the master
+copies of the shared bus implementation remain synchronized; only the MCU
 needs flashing for these diagnostics. Timeouts, retry policy, scheduling and
 wire protocol are unchanged.
 
@@ -111,7 +111,7 @@ Diagnostic CRC checks do not increment normal CRC counters. No payloads are
 retained and a new LEN snapshot clears all earlier segment results.
 
 The shared bus sources are synchronized across module sketches. For this test,
-update the master to 2.0.29RC-Developer and the affected Fan/IO Pro to 1.1.70RC
+update the MCU to 2.0.29RC-Developer and the affected Fan/IO Pro to 1.1.70RC
 (Fan/IO: 1.1.75RC). Unlike the earlier diagnostic-only changes, the module
 must also be rebuilt/flashed to benefit from buffered response transmission.
 
@@ -136,12 +136,12 @@ timeout counters. CRC, LEN, ESC, wrong-command and sequence errors are not
 globally suppressed. WLAN bulk transfers keep their existing transfer-layer
 retry handling; these OFE request counters do not count bulk UDP packets.
 
-Only the master needs rebuilding/flashing for this change. Existing diagnostic
+Only the MCU needs rebuilding/flashing for this change. Existing diagnostic
 counts are not reset by starting an update.
 
 ## Hardware Check
 
-Update the master and affected Fan/IO module. Enable developer mode, open Bus Diagnostics and wait
+Update the MCU and affected Fan/IO module. Enable developer mode, open Bus Diagnostics and wait
 for a fresh Fan/IO timeout. Record its command, time limit, elapsed wait,
 receive-service gap and parser deltas. Compare several events before changing
 timing or assigning a root cause. The earlier I/O class alone does not prove

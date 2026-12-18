@@ -74,10 +74,10 @@ Open:
 `tools/benchmarks/DisplayRgbReference/DisplayRgbReference.ino`
 
 This is **temporary USB test firmware**, not an OFE module. It has no pairing,
-bus participation, extraction controls or OTA server/signature. The Master
+bus participation, extraction controls or OTA server/signature. The MCU
 will not receive display replies during this test. Use a spare display or an
 appropriate maintenance window. Restore the normal 1.4.22RC display firmware
-over USB afterward. Do not upload it through the Master or publish it as an
+over USB afterward. Do not upload it through the MCU or publish it as an
 OFE release. It does not read or rewrite the OFE configuration namespaces.
 
 Use the same installed **OFE 800x480 High Performance** board/SDK, CPU 240 MHz,
@@ -94,7 +94,7 @@ refresh period. No explicit PSRAM framebuffer writeback is added.
 
 Reference-only differences:
 
-- No OFE UI/cache tree, RS485 task, Master traffic, BLE, touch or OTA.
+- No OFE UI/cache tree, RS485 task, MCU traffic, BLE, touch or OTA.
 - Original LVGL benchmark graphics/fonts, not OFE graphics.
 - A 48 KiB internal LVGL pool plus five 48 KiB PSRAM pools. The upstream widgets
   demo requires a compile-time pool size of at least 38 KiB; OFE uses 32 KiB.

@@ -1,8 +1,8 @@
 # JBC USB MQTT Entity Reconciliation
 
-Master 2.0.52 RC repairs retained Home Assistant discovery entries left by a
+MCU 2.0.52 RC repairs retained Home Assistant discovery entries left by a
 previous station class, removed ports, unsupported counters or old control types.
-Only a master update is required; the JBC USB module and HA integration do not
+Only an MCU update is required; the JBC USB module and HA integration do not
 need a firmware/software change for this fix.
 
 The persisted manifest still performs normal differential cleanup. A separate
@@ -10,7 +10,7 @@ bounded repair pass also covers known JBC entities absent from that manifest,
 including installations migrated from older firmware. Full topic names are used
 for deletes, including long partial-counter names.
 
-Since Master 2.0.53, removal requires two matching discovery inventories while
+Since MCU 2.0.53, removal requires two matching discovery inventories while
 the module is online: either a recognized connected station or an explicit
 report that no station is connected. In the latter case only module diagnostics
 and connection/Work/Stand entities remain, even if old station ports are cached.

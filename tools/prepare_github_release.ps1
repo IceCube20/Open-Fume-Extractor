@@ -277,13 +277,16 @@ $lines.Add('Install a complete merged image with the [GitHub Pages web flasher](
 $lines.Add('')
 $lines.Add("Release tree generated: **$(Get-Date -Format 'yyyy-MM-dd')**")
 $lines.Add('')
-$lines.Add('The normal `.bin` files are Ed25519-signed OTA packages for the master web updater.')
+$lines.Add('The normal `.bin` files are Ed25519-signed OTA packages for the MCU web updater.')
 $lines.Add('The `*-merged.bin` files are complete images for an initial USB flash at address `0x0`.')
+$lines.Add('')
+$lines.Add('MCU-S3 and MCU-P4 retain the internal signature target `MASTER` and existing')
+$lines.Add('download filenames for update compatibility. These are not device display names.')
 $lines.Add('')
 $lines.Add('| Target | Version | Signature target | OTA file | Merged file |')
 $lines.Add('|---|---:|---|---|---|')
 foreach ($row in $rows) {
-  $lines.Add("| $($row.Name) | ``$($row.Version)`` | ``$($row.Target)`` | [download]($($row.Ota)) | [download]($($row.Merged)) |")
+  $lines.Add("| $($row.Label) | ``$($row.Version)`` | ``$($row.Target)`` | [download]($($row.Ota)) | [download]($($row.Merged)) |")
 }
 $lines.Add('')
 $lines.Add('## SHA-256 checksums')

@@ -25,7 +25,7 @@ wear while sliders are moving.
 
 ## Alarms
 
-The master is the authoritative alarm source for web UI, displays and MQTT.
+The MCU is the authoritative alarm source for web UI, displays and MQTT.
 
 Warning examples:
 
@@ -149,10 +149,10 @@ traces and updates retain their wake behavior. See
 
 ## MQTT and Home Assistant
 
-The master publishes itself and each module as separate Home Assistant devices.
+The MCU publishes itself and each module as separate Home Assistant devices.
 Language, module aliases, alarms and dynamic Universal/Modbus entities follow the
-master configuration. Availability is published when MQTT is disabled or the
-master disconnects, and obsolete Discovery entities are removed after profile or
+MCU configuration. Availability is published when MQTT is disabled or the
+MCU disconnects, and obsolete Discovery entities are removed after profile or
 station-class changes.
 
 ## Backup and restore

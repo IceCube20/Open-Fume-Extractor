@@ -1,4 +1,4 @@
-# P4 master: ESP-Hosted C6 update design
+# MCU-P4: ESP-Hosted C6 update design
 
 Status: implemented as an explicit staged updater in 2.0.100RC-P4-Preview.
 See [implementation and safety limits](Master-C6-Update-2.0.100RC.md).
@@ -29,7 +29,7 @@ timeouts, web progress, staged validation or recovery workflow.
 ## Proposed first implementation
 
 1. P4-only section on Updates: actual C6 version, expected compatible version,
-   readiness, progress and error stage. S3 masters do not show this section.
+   readiness, progress and error stage. MCU-S3 devices do not show this section.
 2. Explicit admin confirmation and authenticated/CSRF-protected endpoints.
    Initially require stable Ethernet for starting and completing the update.
 3. Allow only a reviewed C6 SDIO WiFi+Bluetooth image matching the host SDK,
@@ -40,7 +40,7 @@ timeouts, web progress, staged validation or recovery workflow.
    expected version and a trusted manifest/hash or signature. A downloaded hash
    alone is not authentication: use verified TLS/trusted release metadata.
 5. Acquire exclusive maintenance/Hosted ownership. Reject concurrent BLE
-   pairing, WiFi scanning and master/module updates. The normal LAN policy
+   pairing, WiFi scanning and MCU/module updates. The normal LAN policy
    must not stop or deinitialize the shared Hosted controller during this
    operation, even if WiFi was previously off because LAN is preferred.
 6. Write small bounded chunks through the official Hosted APIs in an isolated

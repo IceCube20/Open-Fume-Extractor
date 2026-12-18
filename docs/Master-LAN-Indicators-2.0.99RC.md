@@ -1,6 +1,6 @@
-# Master LAN indicators
+# MCU-P4 LAN indicators
 
-The Master System network cell no longer repeats the IP address. The existing
+The MCU-P4 System network cell no longer repeats the IP address. The existing
 IP cell remains authoritative. Ethernet now shows a Lucide ethernet-port icon
 with a green link LED, an amber activity LED, negotiated speed and WiFi-off
 state. WiFi mode retains the RSSI meter and SSID.

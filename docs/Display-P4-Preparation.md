@@ -29,7 +29,7 @@ The existing GitHub 2.0.75 release remains unchanged at P4 1.0.7alpha-P4Prep.
 **Status: preparatory port, version 1.0.6alpha-P4Prep. Software ECC + P4 RNG and the board owner's artifact-free RGB test profile integrated. Fill-only PPA tested by the owner without an FPS gain; the extended fill + image mode still requires hardware testing.**
 No release binary is supplied, signed or published. Do not flash this to an
 ESP32-S3 display. Existing S3 UI/driver code, SDKs and libraries remain unchanged.
-The shared protocol now includes `CAP_DISPLAY_P4` (bit 28), and the Master has
+The shared protocol now includes `CAP_DISPLAY_P4` (bit 28), and the MCU has
 P4-specific naming, firmware selection and image-header checks.
 
 Open the independent sketch:
@@ -65,22 +65,22 @@ or replaced, and no C6 firmware update is requested automatically.
 | Backlight | STC8 I2C power/PWM registers, including screensaver dimming and automatic light-off logic |
 | OFE bus | Existing protocol and display commands, UART RX48/TX47 |
 | WLAN | Existing authenticated OFE tunnel through ESP-Hosted C6; pins set before driver initialization |
-| Pairing | RS485 provisioning, manual WLAN/Master entry and direct Master-to-display Bluetooth |
+| Pairing | RS485 provisioning, manual WLAN/MCU entry and direct MCU-to-display Bluetooth |
 | Bluetooth | C6 ESP-Hosted + SDK NimBLE peripheral; same GATT UUIDs and two-sided numeric confirmation as S3 |
-| Master OTA | RS485 and authenticated WLAN bulk path enabled; dedicated P4 target and chip validation |
+| MCU OTA | RS485 and authenticated WLAN bulk path enabled; dedicated P4 target and chip validation |
 | USB programming | Initial build/upload route; actual board and chip revision must match |
 | Graphics acceleration | Optional PPA opaque fills or fills + eligible RGB565/RGB888 images via the separate High Performance board menu; unsupported tasks retain software rendering; software remains the default |
 
 The signature target is **`DISPLAY_P4_800X480`**, never the S3
-`DISPLAY_800X480`. Update the Master to this P4-aware source before OTA use.
-The P4-aware Master source is **2.0.61RC** (with the usual build-profile suffix).
-The Master checks both the signed package target and the ESP image's chip ID;
+`DISPLAY_800X480`. Update the MCU to this P4-aware source before OTA use.
+The P4-aware MCU source is **2.0.61RC** (with the usual build-profile suffix).
+The MCU checks both the signed package target and the ESP image's chip ID;
 the P4 additionally checks the streamed chip ID and OFE marker before committing
 the inactive application slot. Existing SHA-256/Ed25519 verification is retained.
 This task does not create production signatures, publish binaries or change keys.
 Firmware-update progress for other modules remains part of the copied UI.
 
-Do not use an older Master to update the P4: it does not know the new MCU bit.
+Do not use an oldie MCU to update the P4: it does not know the new MCU bit.
 Older firmware can still transport ordinary display commands, but is not an
 approved OTA host. Runtime connection, provisioning and controls remain untested
 on physical P4 hardware.
@@ -91,14 +91,14 @@ The P4 uses the SDK's native NimBLE APIs and Arduino's `hostedInitBLE()` /
 `hostedDeinitBLE()` C6 transport lifecycle, not the S3's NimBLE-Arduino controller
 initialization. Radio pins must already be configured. WiFi's shared SDIO
 reference remains active when pairing stops. No co-processor OTA is performed.
-OFE1 advertisements use display kind 3; the updated Master recognizes it as
+OFE1 advertisements use display kind 3; the updated MCU recognizes it as
 `Display P4 800x480`. Kinds 0, 1 and 2 retain their existing S3 meaning.
 
 Pairing is explicitly started on the display. Advertising expires after 120
 seconds. Once a peer connects, it gets a separate bounded 120-second attempt;
-the Master likewise starts a fresh attempt after selecting a display, rather
+the MCU likewise starts a fresh attempt after selecting a display, rather
 than consuming its search time. The Bluetooth stack can enforce an earlier
-security-procedure timeout. Press **Code matches** on both the Master web page
+security-procedure timeout. Press **Code matches** on both the MCU web page
 and the display after comparing the six-digit code. Only one peer
 is accepted. Writes require an authenticated, encrypted connection with a
 16-byte key, an approved comparison and a configuration addressed to this UID.
@@ -107,7 +107,7 @@ persistence. Reject/cancel/disconnect and invalid input do not commit credential
 Host callbacks never wait for the touchscreen. Stop/deinit run in the worker,
 not the host callback; a failed teardown prevents unsafe reinitialization.
 
-Master 2.0.75RC and P4 1.0.1alpha-P4Prep distinguish an early connection/security
+MCU 2.0.75RC and P4 1.0.1alpha-P4Prep distinguish an early connection/security
 failure from an actual OFE pairing deadline. On failure the UI retains the
 phase and numeric BLE error, without exposing WLAN credentials or keys. If
 pairing still fails after both confirmations, report the exact message from
@@ -189,8 +189,8 @@ error now identifies the exact check:
 The serial startup marker is
 `P4 BLE ECC: software-only + P4 hardware RNG + self-test v3`.
 
-For the reported P4 `1035` plus Master `531` failure, rebuild/reflash **only the
-P4** with the complete generated 1.0.4 folder and keep Master 2.0.75RC. Master
+For the reported P4 `1035` plus MCU `531` failure, rebuild/reflash **only the
+P4** with the complete generated 1.0.4 folder and keep MCU 2.0.75RC. MCU
 531 (`0x0213`) is the peer-termination consequence, not another timeout reason.
 Reopen pairing on both sides and compare/confirm the code again. Do not flash
 the C6 as a first response to this SDK crypto error.
@@ -291,7 +291,7 @@ Suggested starting board settings:
 - Flash: **16 MB**, PSRAM: **Enabled**.
 - Partition scheme: **16M Flash (3MB APP/9.9MB FATFS)** for the compile check.
   Both OTA application slots must be retained; send application `.bin` images
-  through the Master, never merged/bootloader images.
+  through the MCU, never merged/bootloader images.
 - Chip Variant: select the actual chip revision reported by the device/tools.
   `Before v3.00` uses the ES SDK / 360 MHz; `v3.00 or newer` uses the newer SDK /
   400 MHz. **Do not guess based on the advertised maximum clock.**
@@ -321,7 +321,7 @@ test item; this port never requests updating that firmware itself.
    then manual/RS485 WLAN provisioning and reconnect behavior.
 6. Check screensaver/light-off wake behavior, original appearance and all touch
    corners. Run the display benchmark and log `heap`, `tasks` and `perf`.
-7. Start Bluetooth on the display and search from the updated Master. Test matching
+7. Start Bluetooth on the display and search from the updated MCU. Test matching
    and rejected codes, cancellation, expiry, repeated pairing, persistence and WiFi
    recovery. Check internal heap after pairing stops.
 8. With controlled outputs disconnected, verify P4 identification and rejection

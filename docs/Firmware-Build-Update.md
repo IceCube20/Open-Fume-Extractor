@@ -17,8 +17,8 @@ Der zuletzt geprüfte lokale Stand verwendet:
 | GFX Library for Arduino | 1.6.9 | Displaycontroller |
 | LVGL | 9.6.0 | Displayoberflaeche |
 | Adafruit NeoPixel | 1.15.5 | SK6812-GRBW-Status-LEDs |
-| PubSubClient3 | 3.3.0 | MQTT im Master |
-| NimBLE-Arduino | 2.5.1 | temporäre Master-/Display-Kopplung über Bluetooth LE |
+| PubSubClient3 | 3.3.0 | MQTT in der MCU |
+| NimBLE-Arduino | 2.5.1 | temporäre MCU-/Display-Kopplung über Bluetooth LE |
 
 WiFi, WebServer, Preferences, LittleFS, Update, USB Host und FreeRTOS stammen
 aus dem installierten ESP32-Core. Bei einem reproduzierbaren Release die
@@ -104,7 +104,7 @@ Projektordner gesichert werden.
 
 Jeder Sketch liegt in einem eigenen Ordner und wird einzeln geöffnet. Nach dem
 Kompilieren die erzeugte `.bin` anhand der OFE-Signatur prüfen. Die Firmwareversion
-wird nur an einer Makro-Stelle im jeweiligen Sketch beziehungsweise beim Master
+wird nur an einer Makro-Stelle im jeweiligen Sketch beziehungsweise bei der MCU
 in `src/MasterBuildConfig.h` gepflegt.
 
 Oeffentliche MCU-Builds werden aus isolierten Community-Snapshots erzeugt:
@@ -132,9 +132,9 @@ Für kryptografisch freigegebene Community-Builds wird die fertige BIN zusätzli
 mit Ed25519 signiert. Siehe [FIRMWARE_SIGNING.md](../FIRMWARE_SIGNING.md).
 
 Der private Schlüssel darf nicht veröffentlicht oder in Firmware-/Projektbackups
-abgelegt werden. Der Master enthält nur den öffentlichen Verifikationsschlüssel.
+abgelegt werden. Die MCU enthält nur den öffentlichen Verifikationsschlüssel.
 
-## Update über den Master
+## Update über die MCU
 
 1. **Updates** oeffnen.
 2. Bei MCU-OTA die passende signierte App-BIN auswaehlen oder bei Modul-OTA zuerst das Zielmodul.
@@ -145,11 +145,11 @@ Fuer OTA die App-Datei verwenden, nicht die fuer den Erstflash zusammengefuegte
 `merged.bin`. MCU-Chip und Revisionsbereich muessen passen; auch der
 Entwicklermodus kann diese Hardwarepruefung nicht abschalten.
 
-Der Master zeigt bei der Modulauswahl die aktuell installierte Firmware und nach
+Die MCU zeigt bei der Modulauswahl die aktuell installierte Firmware und nach
 der Dateiprüfung die neue Firmwareversion. Display-Updates können über RS485 oder
 bei gekoppelten Displays über WLAN erfolgen.
 
-Wird ein Modulupdate abgebrochen, sendet der Master einen Abbruch an das Ziel,
+Wird ein Modulupdate abgebrochen, sendet die MCU einen Abbruch an das Ziel,
 damit es den Zustand **FW busy** verlässt. Bei einem Stromausfall während des
 Schreibens das Modul lokal per USB wiederherstellen.
 

@@ -65,7 +65,7 @@ OFE_STATUS_LED_ENABLE && OFE_STATUS_LED_PIN >= 0 && OFE_STATUS_LED_COUNT > 0
 ```
 
 The change was applied to the owner's Downloads test header and to the canonical
-Master header, then synchronized to all 11 module copies, including all four
+MCU header, then synchronized to all 11 module copies, including all four
 display ports. The P4 generator retains the shared source without a P4-only
 override. Configured physical LEDs retain their original implementation; logical
 LED state, web indicators and ECO state remain available without physical LEDs.
@@ -86,7 +86,7 @@ failure or will receive the same performance improvement.
 - Fixed native tests pass for missing pin, disabled LEDs, zero LEDs and a valid
   configured LED. The first three never construct/call NeoPixel. A valid LED
   still renders and skips identical color updates.
-- Shared-source check passes for Master and every module, including unchanged
+- Shared-source check passes for MCU and every module, including unchanged
   OFE bus headers and implementation.
 - Source regression checks cover the P4 generator and the shared LED guards.
 - Full V3 Arduino compile/link PASS in the independent build folder
@@ -110,7 +110,7 @@ failure or will receive the same performance improvement.
   the reviewed main-sketch blob; no GUI, timing or style edits were found. The
   native tests separately exercise enabled LEDs with pin -1, so the shared
   hardware guard is tested independently of that additional disable switch.
-- P4 source/profile checks: 47 PASS. Additional combined P4, Fan/IO and Master
+- P4 source/profile checks: 47 PASS. Additional combined P4, Fan/IO and MCU
   hardening source checks: 38 PASS (the sets overlap).
 - The owner subsequently confirmed that the test display no longer crashes.
   Long-term validation of the newly integrated ports is separate; do not claim

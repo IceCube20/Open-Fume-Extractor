@@ -56,20 +56,22 @@ images, a browser-based USB flasher and English end-user documentation.
 Add [the dedicated integration repository](https://github.com/IceCube20/Open-Fume-Extractor-Home-Assistant)
 as a **Custom repository** in HACS, category **Integration**. Download it,
 restart Home Assistant, then add **Open Fume Extractor** under Devices & services.
-Use the master address and its web login; no MQTT broker is required.
+Use the MCU address and its web login; no MQTT broker is required.
 Existing manual installations can switch to HACS without deleting their
 integration configuration. This is a custom repository, not a default HACS listing.
 From integration 0.1.0rc25, dashboard resources are registered and versioned
 automatically in normal Lovelace UI/storage mode. Restart HA and fully reload
 the browser/app after updating; YAML resources remain user-managed.
 From integration 0.1.29RC, an optional Open Fume Extractor community dashboard
-automatically follows the master's module inventory. Create it once under
+automatically follows the MCU's module inventory. Create it once under
 Settings > Dashboards > Add dashboard > Community dashboards. Existing
 dashboards are not changed.
 
 ## Source layout
 
-- `OpenFumeExtractorMaster/` - master firmware
+- [MCU-S3 firmware](OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/)
+- [MCU-P4 PRE-V3 firmware](OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4/)
+- [MCU-P4 PoE V3 firmware](OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4_POE/)
 - `Module/` - all RS485 module and display firmware sketches
 - `profiles/` - example Universal RS232 and Modbus RTU profiles
 - `examples/` - hardware and protocol examples
@@ -88,7 +90,7 @@ dashboards are not changed.
 - Home Assistant MQTT Discovery with TLS support
 - Native Home Assistant integration with configurable 0.5-60 second polling,
   dynamic module entities, OFE/EVT indicators and dashboard cards
-- Ed25519-signed master and module firmware updates
+- Ed25519-signed MCU and module firmware updates
 - AXS15231B 320x480, ST7796 320x480 and RGB 800x480 displays with
   RS485/WiFi failover and wireless OTA
 

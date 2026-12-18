@@ -5,7 +5,7 @@ not a claim that the observed transfer stall has already been reproduced or fixe
 
 ## Evidence And Scope
 
-The same Master delivered the P4 update at 43.5 kB/s, with 1024-byte bulk packets
+The same MCU delivered the P4 update at 43.5 kB/s, with 1024-byte bulk packets
 and no bulk fallbacks. The S3 RGB update had multi-second ACK waits and failed
 after bulk fallback. Its update page remained visible. These observations do not
 identify the precise origin of the missing response.
@@ -27,7 +27,7 @@ timeout, abort and reboot policies remain unchanged. The adapter checks the
 expected image size, calls `esp_ota_end` to validate the image, and only then calls
 `esp_ota_set_boot_partition`. Failed or incomplete transfers never intentionally
 select the new partition for boot. Espressif's image validation is not a replacement
-for the OFE cryptographic signature checks already performed by the Master.
+for the OFE cryptographic signature checks already performed by the MCU.
 
 Panel timings, graphics and the high-performance SDK are unchanged. P4 and the
 two small display ports retain their Arduino update writer. No release binaries
@@ -38,7 +38,7 @@ or public repositories are updated by this source change.
 1. Compile and install 1.4.43RC on the S3 RGB display, preferably over USB. An OTA
    transfer to the old running firmware still uses its old writer, even if the
    uploaded image contains this change.
-2. Once 1.4.43RC is running, repeat the WLAN update and capture the full Master
+2. Once 1.4.43RC is running, repeat the WLAN update and capture the full MCU
    progress line, including `OTA Bulk/OFE`, ACK times and fallback count.
 3. If USB logging is available, capture `OTA FLASH: IDF sequential` lines. They
    show cumulative write count, average/max write duration, and the last IDF error.
@@ -86,5 +86,5 @@ disabled and preserve their existing static WiFi buffers and DNS policies. P4
 also retains disabled diagnostics and its original writer.
 
 Install 1.4.44RC on the S3 through the now-working RS485 path or USB. Once it is
-running, repeat WLAN OTA and capture matching `OTA WIFI`, `OTA FLASH` and Master
+running, repeat WLAN OTA and capture matching `OTA WIFI`, `OTA FLASH` and MCU
 progress lines. This is a diagnostic build, not a claimed throughput fix.

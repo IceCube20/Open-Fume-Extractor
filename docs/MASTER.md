@@ -1,6 +1,7 @@
 # MCU Guide
 
 The Open Fume Extractor MCU (Main Control Unit) is the central controller for the OFE RS485 bus.
+Choose MCU-S3 for ESP32-S3 hardware or the matching MCU-P4 board profile for ESP32-P4 hardware.
 It discovers modules, assigns addresses, evaluates extraction and Boolean logic,
 publishes Home Assistant entities, forwards alarms to displays and distributes
 signed firmware updates.
@@ -8,21 +9,21 @@ signed firmware updates.
 ## Before powering the system
 
 - Verify all wiring against [PINOUT.md](PINOUT.md).
-- Use a stable 5 V supply with enough reserve for the master, displays, modules
+- Use a stable 5 V supply with enough reserve for the MCU, displays, modules
   and status LEDs.
 - Keep the OFE bus linear, connect a common ground and terminate only the two
   physical ends with 120 ohms.
 - Do not connect mains voltage, motor current or RS232 voltage levels directly
   to an ESP32 GPIO.
 
-## Install the master firmware
+## Install the MCU firmware
 
 For a new controller, use the
 [browser-based USB flasher](https://icecube20.github.io/Open-Fume-Extractor/)
 and select the exact **MCU-S3**, **MCU-P4 PRE-V3** or **MCU-P4 PoE V3** target. The `-merged.bin` image is a complete
 first-install image and is written at address `0x0`.
 
-Use the normal signed `.bin` file only on the master's **Updates** page. Never
+Use the normal signed `.bin` file only on the MCU's **Updates** page. Never
 upload a merged image through OTA.
 
 MCU-S3 supports 16 modules; both P4 profiles support 32. The PRE-V3 P4 and
@@ -31,7 +32,7 @@ See [Installation](INSTALLATION.md) and the [PoE board guide](MCU-P4-PoE-V3.md).
 
 ## First-time setup
 
-After a first flash or `network reset`, the master starts a setup access point.
+After a first flash or `network reset`, the MCU starts a setup access point.
 
 | Setting | Default |
 |---|---|
@@ -41,10 +42,10 @@ After a first flash or `network reset`, the master starts a setup access point.
 | Web password | `extractor123` |
 
 1. Connect to the setup access point.
-2. Open the master page and replace the default web password when prompted.
+2. Open the MCU page and replace the default web password when prompted.
 3. Select a WiFi network or enter its SSID manually.
 4. Choose DHCP or enter the static IP, gateway, subnet and DNS settings.
-5. Wait for the master to reconnect, then open the displayed IP address or its
+5. Wait for the MCU to reconnect, then open the displayed IP address or its
    `.local` hostname.
 6. Download a backup after commissioning is complete.
 
@@ -70,7 +71,7 @@ Open **Bus Diagnostics** after wiring the OFE bus.
 4. Repeat the scan to reconcile the persistent inventory. Devices that are no
    longer present can then be removed from the installation and MQTT Discovery.
 
-The master identifies modules by type and serial number. A single module of a
+The MCU identifies modules by type and serial number. A single module of a
 family is assigned the first address in that family's range.
 
 ## Configure the main signal path
@@ -153,8 +154,8 @@ For Home Assistant:
 4. Save the settings and wait for Discovery reconciliation. MQTT live values
    alone do not enable new device discovery or obsolete entity removal.
 
-The master publishes itself and every module as a separate device. Names,
-language, dynamic profile entities and alarms follow the master. When MQTT is
+The MCU publishes itself and every module as a separate device. Names,
+language, dynamic profile entities and alarms follow the MCU. When MQTT is
 disabled, availability is published before disconnecting so entities become
 unavailable rather than remaining stale.
 
@@ -168,10 +169,10 @@ commissioning.
 ## Firmware updates
 
 The **Updates** page reads the target and version embedded in a selected file
-before flashing. The target must match the master or selected module, and the
+before flashing. The target must match the MCU or selected module, and the
 Ed25519 signature must be valid.
 
-- Master OTA updates reboot the master when complete.
+- MCU OTA updates reboot the MCU when complete.
 - Module OTA updates are forwarded over RS485 or the authenticated display WiFi
   tunnel where supported.
 - Cancel an update with the page's abort control and wait for the target to
@@ -212,7 +213,7 @@ main routing, extraction settings, rules, MQTT and display pairing.
 
 ## Status LEDs and alarms
 
-The master is the authoritative alarm source for web UI, displays and MQTT.
+The MCU is the authoritative alarm source for web UI, displays and MQTT.
 Yellow indicates a warning, while red indicates a critical fault. Status LED
 brightness can be changed under **Network/System > Status LEDs**.
 Physical and virtual MCU EVT indications use the same alarm policy from
@@ -242,7 +243,7 @@ network reset
 restart
 ```
 
-Use `network reset` only when a new first-time setup is intended. The master
+Use `network reset` only when a new first-time setup is intended. The MCU
 reboots into setup mode after clearing network configuration.
 
 ## Commissioning checklist

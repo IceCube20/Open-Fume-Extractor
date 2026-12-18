@@ -2,7 +2,7 @@
 
 Community release with signed OTA packages, complete merged USB images and
 the native Home Assistant integration **0.1.0rc19**. Developer mode and private
-credentials are not enabled in the published master. Signing keys stay private.
+credentials are not enabled in the published MCU. Signing keys stay private.
 
 ## Changes since 2.0.30 RC
 
@@ -15,7 +15,7 @@ credentials are not enabled in the published master. Signing keys stay private.
   unchanged availability publications. Network scanning is deferred to improve
   Network/System page responsiveness.
 - Improved timeout diagnostics, including malformed response length/header
-  details and master receive-service gaps. Transport errors are still reported;
+  details and MCU receive-service gaps. Transport errors are still reported;
   the update/restart window does not globally suppress bus diagnostics.
 - Power-saving state is synchronized again when a module restarts.
 - Weller cached filter readings remain visible when its local device is
@@ -29,7 +29,7 @@ credentials are not enabled in the published master. Signing keys stay private.
 
 | Target | Version |
 |---|---|
-| Community master | 2.0.51RC |
+| Community MCU | 2.0.51RC |
 | Weller Zero Smog | 1.1.83RC |
 | AXS15231B Display 320x480 | 1.4.3RC |
 | RGB Display 800x480 | 1.4.10RC |

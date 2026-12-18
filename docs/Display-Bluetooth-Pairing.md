@@ -1,28 +1,28 @@
 # Direct Bluetooth Display Setup
 
-Recommended Master build: **2.0.62RC** or newer. The Bluetooth memory fixes require
+Recommended MCU build: **2.0.62RC** or newer. The Bluetooth memory fixes require
 Display 320x480 **1.4.11RC**, Display 800x480 **1.4.18RC** or Display ST7796 320x480
 **1.0.21RC**, or newer versions of those display builds.
 
 These builds fix an SDK configuration conflict in the first Bluetooth builds:
 Arduino's SDK defaults selected internal memory and three connections despite the
-original command-line settings. This could exhaust the Master's internal RAM.
+original command-line settings. This could exhaust the MCU's internal RAM.
 
-Bluetooth is a temporary setup channel between the Master and a display. It
+Bluetooth is a temporary setup channel between the MCU and a display. It
 does not replace the normal RS485/WiFi connection, and no phone is required.
-The Master must already be connected to the WiFi network the display will use.
+The MCU must already be connected to the WiFi network the display will use.
 
 ## Pair Without an RS485 Cable
 
 1. On the display, open **System > Connection > Pair via Bluetooth**.
-2. Open the Master's web interface and click the Bluetooth icon in the header.
+2. Open the MCU's web interface and click the Bluetooth icon in the header.
    Click **Find displays**, then **Pair** next to the matching serial number.
 3. Compare the six-digit code in the web interface with the code on the physical
    display. Confirm **Code matches** on both devices only if the codes agree.
-4. Wait for **Display paired**. The display saves the Master's WiFi credentials,
+4. Wait for **Display paired**. The display saves the MCU's WiFi credentials,
    address and its individual pairing key, then uses the existing WiFi transport.
 
-The Master repeats short scans throughout its two-minute search window, so a
+The MCU repeats short scans throughout its two-minute search window, so a
 display switched into pairing mode later can still appear. **Search running:
 00:23 / 02:00** shows elapsed time and the search limit; reloading the page does
 not reset it. The timer remains visible between scan cycles and disappears when
@@ -42,7 +42,7 @@ visible. Its right-hand indicators are alarm/count, Eco, Bluetooth and WiFi/seri
 each has a reserved position even when inactive.
 
 The connection panel separates the current connection from setup feedback. WiFi
-and Master settings use two columns on the 800x480 display and a scrollable
+and MCU settings use two columns on the 800x480 display and a scrollable
 single column on the smaller displays. Controls have consistent 44-pixel touch
 targets and follow the selected language and theme. The Bluetooth button changes
 to **Cancel Bluetooth** during an active pairing window. Unsaved field edits are
@@ -55,7 +55,7 @@ Active Bluetooth still requires internal RAM for the controller and RTOS resourc
 it cannot operate entirely from PSRAM with the bundled Arduino SDKs. Do not move
 Bluetooth or flash-writing task stacks to PSRAM or override internal allocations.
 
-The Master now processes scan advertisements immediately and retains at most six
+The MCU now processes scan advertisements immediately and retains at most six
 matching OFE identities, not a list of unrelated nearby devices. It scans for up
 to four seconds, then releases the radio for up to three seconds before the next
 scan, retaining the result list throughout. Selecting a display during a scan
@@ -69,23 +69,23 @@ release its temporary resources. The exact heap change must be measured on the
 hardware; a fixed 120 KiB during active pairing is not guaranteed. The minimum-heap
 reading remains low after recovery because it is a historical low-water mark.
 
-Master 2.0.60RC also moves the fixed 96-address bus-diagnostics table from internal
+MCU 2.0.60RC also moves the fixed 96-address bus-diagnostics table from internal
 static storage to PSRAM: 24,576 bytes with the current ESP32 ABI. All counters and
 timeout observations remain available. An internal allocation is used if PSRAM
 is unavailable. This is separate from Bluetooth's temporary allocations; actual
 free-heap readings still depend on active tasks and network connections. At boot,
 `[MEM] Bus diagnostics: 24576 bytes in PSRAM` confirms successful placement.
 
-## Forget a Master
+## Forget an MCU
 
-Open the connection panel on the display, select **Forget master pairing** and
-confirm. The Master address and pairing key are deleted after verified persistent
+Open the connection panel on the display, select **Forget MCU pairing** and
+confirm. The MCU address and pairing key are deleted after verified persistent
 storage. The WiFi SSID and password remain saved. Automatic configuration from the
-RS485 Master is disabled until explicitly re-enabled with **From master**.
+RS485 MCU is disabled until explicitly re-enabled with **From MCU**.
 
 This deletes the pairing on that display. It does not delete its remembered device
-entry on the Master and does not prevent it from operating over a physical RS485
-connection. Remove unused device entries on the Master separately.
+entry on the MCU and does not prevent it from operating over a physical RS485
+connection. Remove unused device entries on the MCU separately.
 
 ## Build and Verify
 
@@ -100,10 +100,10 @@ connection. Remove unused device entries on the Master separately.
 - BLE is initialized only on demand. Its controller and some task/event resources
   still need internal RAM. The safety guard remains unchanged: 56 KiB free and a
   16 KiB block before radio startup, with at least 20 KiB remaining after startup.
-  A rejected Master setup reports its last memory check in the web interface.
+  A rejected MCU setup reports its last memory check in the web interface.
 - WiFi credentials are sent only after encrypted, authenticated BLE pairing with
   numeric comparison. The HTTP setup controls use the existing web authentication
-  and CSRF protection. Use a trusted local network for the Master's web interface.
-- After flashing the new Master and display firmware, test pairing, cancellation,
+  and CSRF protection. Use a trusted local network for the MCU's web interface.
+- After flashing the new MCU and display firmware, test pairing, cancellation,
   power-cycle persistence, forgetting, and RS485/WiFi OTA on the actual hardware.
   Automated compiler, protocol and UI tests cannot validate radio or panel timing.

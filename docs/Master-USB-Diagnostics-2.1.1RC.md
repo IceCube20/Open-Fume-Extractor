@@ -1,4 +1,4 @@
-# USB Recognition Diagnostics, Master 2.1.1RC-P4-Preview
+# USB Recognition Diagnostics, MCU-P4 2.1.1RC-P4-Preview
 
 **Diagnostic limitation discovered after the owner's hardware test:** IDF hides
 hub NEW/GONE events from application clients, and the library's device count

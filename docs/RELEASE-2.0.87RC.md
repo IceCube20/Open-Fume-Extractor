@@ -1,7 +1,7 @@
 # Open Fume Extractor 2.0.87 RC
 
-Community Master **2.0.87RC**, JBC FAE Bus **1.1.70RC** and native Home Assistant
-integration **0.1.28RC** (HA/HACS version **0.1.28rc1**). The public master excludes developer mode and private
+Community MCU **2.0.87RC**, JBC FAE Bus **1.1.70RC** and native Home Assistant
+integration **0.1.28RC** (HA/HACS version **0.1.28rc1**). The public MCU excludes developer mode and private
 developer credentials. Signing private keys and build caches are not published.
 
 ## Changes Since 2.0.75 RC
@@ -10,7 +10,7 @@ developer credentials. Signing private keys and build caches are not published.
   while rotating larger module metrics and descriptor-based values fairly.
 - Display firmware-update cancellation offers a Back action and returns to Home
   after ten seconds. Normal firmware-update error screens remain distinguishable.
-- WiFi reconnect recovery on the master preserves the setup portal during
+- WiFi reconnect recovery on the MCU preserves the setup portal during
   background connection attempts and reconnects after an access-point restart.
 - WiFi OTA diagnostics distinguish ACK/session/request/offset problems, and
   confirmed bulk-capable displays can recover from a temporary legacy fallback.
@@ -27,7 +27,7 @@ developer credentials. Signing private keys and build caches are not published.
   include decoded results with stable headings; malformed/unpaired frames are
   retained. JSON includes decoded events and transaction metadata.
 - Trace filenames identify the project, bus, module type, address and timestamp.
-- Master module cards use inset header accents and uniform pixel-aligned system
+- MCU module cards use inset header accents and uniform pixel-aligned system
   separators. The module table uses the same icons/colors as the cards.
 - Native Home Assistant polling is configurable from **0.5 to 60 seconds**.
   The existing default and stored preferences remain unchanged.
@@ -45,9 +45,9 @@ initial USB installation at address 0x0. Select the exact module/display hardwar
 in the [firmware index](FIRMWARE.md) or the
 [online flasher](https://icecube20.github.io/Open-Fume-Extractor/).
 
-The developer firmware used during testing is not the public master download.
+The developer firmware used during testing is not the public MCU download.
 OFE module firmware versions and JBC-facing emulated firmware strings are
-different identities. The F1 string does not limit how many stations the master
+different identities. The F1 string does not limit how many stations the MCU
 can combine for one extractor and does not establish complete DME compatibility.
 
 Home Assistant: update the custom integration through its dedicated HACS

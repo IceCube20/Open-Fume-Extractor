@@ -37,7 +37,7 @@ The actual runtime sampler and DE/EN rendering tests include the fifth task
 and its core-0 CPU label. Python regressions and ESP32 syntax checks are run.
 
 This is not a hardware/TLS/OTA soak test or a linked firmware build. After
-building/flashing only the master, compare both core percentages, the two MQTT
+building/flashing only the MCU, compare both core percentages, the two MQTT
 task loads, failed publishes, heap and bus latency against 2.0.94 under the
 same workload. Exercise broker disconnect/reconnect, retained discovery,
-Bluetooth pairing and master/module OTA before considering it release-ready.
+Bluetooth pairing and MCU/module OTA before considering it release-ready.

@@ -1,7 +1,7 @@
 # Open Fume Extractor 2.0.30 RC
 
-This release contains the current community master and firmware for all ten
-module/display targets. The community master does not enable developer mode;
+This release contains the current community MCU and firmware for all ten
+module/display targets. The community MCU does not enable developer mode;
 private developer configuration and signing keys are not included.
 
 ## Changes since 2.0.12 RC
@@ -36,7 +36,7 @@ uses the same merged images.
 
 ## Verification and remaining limitations
 
-Master builds and source/native regression tests passed. The user-tested system
+MCU builds and source/native regression tests passed. The user-tested system
 showed no normal RS485 module timeouts in its most recent diagnostic sample.
 This is not a guarantee of error-free operation under all wiring and loads.
 

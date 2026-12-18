@@ -31,6 +31,6 @@ removal, aliases, selections, validity/online transitions, PSRAM allocation
 failure and changes during a rebuild. Existing Python regressions and the
 ESP32 syntax check are also run. No device performance gain is claimed yet.
 
-After flashing only the master, compare the 2.0.93/2.0.94 HA preparation and
+After flashing only the MCU, compare the 2.0.93/2.0.94 HA preparation and
 per-core/task CPU measurements under identical connected-module, MQTT and
 browser conditions, after caches warm up. No HA reinstall is required.

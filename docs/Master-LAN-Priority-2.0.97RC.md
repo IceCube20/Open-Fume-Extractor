@@ -1,6 +1,6 @@
 # Ethernet Priority and Network Status
 
-Version: `2.0.97RC-P4-Preview` for the Waveshare P4 master. The shared web status
+Version: `2.0.97RC-P4-Preview` for the Waveshare MCU-P4. The shared web status
 also distinguishes WiFi, setup AP and offline state on the S3. No hardware was
 flashed automatically; the owner reported successful flashing/setup of the
 previous P4 preview.
@@ -13,7 +13,7 @@ previous P4 preview.
 - On LAN/IP loss, saved WiFi is started automatically. Without saved credentials
   the setup AP and captive DNS return. Existing retry/static-IP behavior stays
   in place. LAN comes back into preference when it obtains an IP again.
-- BLE pairing, master OTA and module OTA defer WiFi shutdown. A quiet interval
+- BLE pairing, MCU-P4 OTA and module OTA defer WiFi shutdown. A quiet interval
   after those operations protects their final acknowledgements. The C6 is not
   manually powered down or reset by the policy; its SDK keeps BLE/WiFi ownership
   separate. Actual C6 radio behavior still needs a physical check.
@@ -26,7 +26,7 @@ previous P4 preview.
 
 ## Display
 
-All master web pages share one fixed-size network-icon slot next to Bluetooth:
+All MCU-P4 web pages share one fixed-size network-icon slot next to Bluetooth:
 
 - Green Ethernet-port symbol: active Ethernet.
 - Green WiFi symbol: active WiFi station.
@@ -45,19 +45,19 @@ provisioning is possible. Icons use explicit `network_transport`,
 ## Check on Hardware
 
 1. Boot with LAN and saved WiFi: Ethernet web UI works; after a short interval,
-   the master disappears as a WiFi station and the header shows Ethernet.
+   the MCU-P4 disappears as a WiFi station and the header shows Ethernet.
 2. Start/cancel Bluetooth pairing on LAN, then pair a display. BLE must work
-   while master WiFi is off; check for resets and correct saved pairing.
+   while MCU-P4 WiFi is off; check for resets and correct saved pairing.
 3. Unplug LAN: saved WiFi reconnects, or the setup AP returns if unconfigured.
    Restore LAN: Ethernet becomes active and WiFi switches off again.
-4. Exercise an explicit WiFi scan and module/master OTA. Verify no shutdown
+4. Exercise an explicit WiFi scan and module/MCU OTA. Verify no shutdown
    occurs during those operations and that their final acknowledgements arrive.
 5. Verify MQTT availability/discovery and control after each network change.
 
 LAN and WiFi can have different IP addresses. Existing browser sessions and
 clients configured with a literal old IP do not automatically migrate; use the
 reachable address/hostname or update the client configuration. Display pairing
-still requires saved WiFi credentials even when the master itself uses LAN.
+still requires saved WiFi credentials even when the MCU-P4 itself uses LAN.
 
 Native tests exercise the actual WiFi lifecycle and policy, including guards,
 credentials, recovery, scans, backoff and millisecond rollover. Browser tests
@@ -81,4 +81,4 @@ App BIN SHA-256:
 `8b69e9bb7285adc8f0e49d89614b98676127a3428a26ee6aa2f5aac23be110cb`
 
 No flash or GitHub upload was performed. Physical LAN-loss/recovery and
-Bluetooth operation with master WiFi off remain to be verified on the board.
+Bluetooth operation with MCU-P4 WiFi off remain to be verified on the board.

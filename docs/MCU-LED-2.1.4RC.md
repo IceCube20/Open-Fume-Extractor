@@ -1,10 +1,10 @@
-# MCU Names and Master Status LEDs, 2.1.4RC
+# MCU Names and MCU Status LEDs, 2.1.4RC
 
 ## Observations and Scope
 
 The owner reported occasional white EVT flashes and uneven animation during
-master OTA on both S3 and P4. `OfeStatusLed::pulseBusActivity()` was already a
-no-op. Normal master EVT events do not use the white channel; the established
+MCU OTA on both S3 and P4. `OfeStatusLed::pulseBusActivity()` was already a
+no-op. Normal MCU EVT events do not use the white channel; the established
 firmware-update blue/white breathing effect intentionally does. The healthy
 OFE/bus LED also intentionally transitions to white.
 
@@ -28,16 +28,16 @@ during flash cache-disabled intervals in the
 override in one atomic 32-bit state. A single core-1 task at priority 2 renders
 every 20 ms, with a 4096-byte stack. It reads no registry or scheduler objects.
 The scheduler service only publishes state. If task allocation fails, only
-the normal master loop renders. Disabled LEDs do not allocate the LED task.
+the normal MCU loop renders. Disabled LEDs do not allocate the LED task.
 
 `MasterStatusPixels` preserves NeoPixel GRBW byte packing and the existing
 10 MHz, 8/4 versus 4/8 tick encoding. It reserves two RMT blocks (96 symbols)
 for the complete 64-bit frame and termination. A fixed internal symbol array
 remains owned until blocking transmission completes, and NeoPixel's 300 us
-latch interval is preserved. The master transport explicitly supports up to
+latch interval is preserved. The MCU transport explicitly supports up to
 two status LEDs; module/display LED transports were not changed.
 
-Master OTA and the reboot-pending interval now select the update indication,
+MCU OTA and the reboot-pending interval now select the update indication,
 as does module OTA. Leaving the OTA override restores the published normal
 event. Flash/cache-critical sections can still pause scheduling; this is not
 a guarantee of uninterrupted animation during every flash erase. No bundled
@@ -45,7 +45,7 @@ SDK, global NeoPixel library, GPIO, LED colors or effect curves were modified.
 
 ## Names and Compatibility
 
-- Hardware model: `MCU-S3` or `MCU-P4`, meaning `Master Control Unit`.
+- Hardware model: `MCU-S3` or `MCU-P4`, meaning `Main Control Unit`.
 - Web state adds `master_model` and `master_model_description`; `master_name`
   includes the product and MCU model. The status firmware caption names the MCU.
 - MQTT discovery uses the MCU model and a matching device name.
@@ -60,11 +60,11 @@ The HA source changes are local, not a new published HACS release.
 
 ## Verification
 
-Native tests execute the actual master LED headers with hardware adapters:
+Native tests execute the actual MCU LED headers with hardware adapters:
 GRBW bit order, all 64 symbols, latch timing, task-only pixel ownership,
 autonomous rendering without loop ticks, concurrent atomic setters, OTA
 override restoration, allocation-failure fallback, the default LED count and
-no white-channel output for the master's normal EVT states.
+no white-channel output for the MCU's normal EVT states.
 
 Firmware Python regression suite: 341 tests passed. HA suite: 185 tests passed,
 including live model metadata with unchanged device/entity identities and

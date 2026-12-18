@@ -46,7 +46,7 @@ refreshed `GitHub-Release` tree after the generator completes successfully.
 ## File selection
 
 - The web flasher uses only `*-merged.bin` files.
-- Signed normal `.bin` files belong in the master or display OTA updater.
+- Signed normal `.bin` files belong in the MCU or display OTA updater.
 - Selecting the wrong module family can make a device unbootable until the
   correct merged image is written again.
 - Display 320x480, Display ST7796 320x480 and Display 800x480 are separate targets.

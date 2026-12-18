@@ -6,10 +6,10 @@ source change. P4 and small-panel behavior is unchanged.
 ## Why This Test
 
 The user reports that transport priority 2, the SDK-default WiFi buffer profile
-and smaller bulk packets did not resolve slow S3 RGB WLAN OTA. A P4 using Master
+and smaller bulk packets did not resolve slow S3 RGB WLAN OTA. A P4 using MCU
 2.0.78RC-Developer and 1024-byte bulk packets achieved about 41.8 kB/s with zero
 ACK timeouts, stale-request replies or fallbacks in the supplied progress sample.
-This makes a general Master throughput limit less likely, not impossible.
+This makes a general MCU throughput limit less likely, not impossible.
 
 The S3 log measured flash writes below 63 ms, local ACK enqueue below 1.5 ms and
 transport polling gaps below 66 ms. These application measurements do not locate
@@ -51,7 +51,7 @@ select a test clock equal to or higher than the configured normal PCLK.
 
 1. Install 1.4.49RC through the working USB/RS485 route and reboot. That initial
    installation still executes the old firmware's OTA code.
-2. Keep the Master version, AP, image and 1024-byte packet setting fixed. Run
+2. Keep the MCU version, AP, image and 1024-byte packet setting fixed. Run
    `wifidiag` on the S3 serial console and capture its output.
 3. Start a subsequent WLAN update with the probe disabled and capture a baseline
    progress line. During that same transfer, send `rgbprobe 15` to the S3.
@@ -62,11 +62,11 @@ select a test clock equal to or higher than the configured normal PCLK.
    then optionally `rgbprobe 13`. If the panel
    loses the image or starts cycling colors, immediately use `rgbprobe normal`.
    If restoring the clock does not recover the image, abort the update through
-   the Master and restart the display. These are unverified hardware settings.
+   the MCU and restart the display. These are unverified hardware settings.
 6. Send `rgbprobe normal` and compare again after the 16-MHz restore request.
    Do not start a display benchmark during this comparison.
 
-Master timeout/retry counters and maximum timings are cumulative for the update;
+MCU timeout/retry counters and maximum timings are cumulative for the update;
 they will not fall when a probe improves the current path. Compare changes in
 those counters, the current ACK time and the sustained progress rate, rather
 than expecting the historical maximum ACK time to reset after a clock change.
@@ -99,7 +99,7 @@ accepted 6000000 Hz, and the theoretical scan report changed from 39.0 to 14.6 H
 After the transition, the bulk receive count rose from 137 to 1641 without any
 additional cached duplicates (the counter stayed at 2). Flash writes stayed near
 58 ms, with a maximum below 63 ms. The user reported good throughput but did not
-provide a numerical Master progress-rate sample or a reverse-clock comparison.
+provide a numerical MCU progress-rate sample or a reverse-clock comparison.
 
 The panel itself started cycling red/green/blue instead of showing the update
 page. The user reports that the image returned after restarting the display.
