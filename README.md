@@ -15,6 +15,7 @@ images, a browser-based USB flasher and English end-user documentation.
 [Logic Designer](docs/PROJECT-GALLERY.md#logic-designer) and
 [Home Assistant dashboard](docs/PROJECT-GALLERY.md#home-assistant) views are in the
 [project gallery](docs/PROJECT-GALLERY.md).
+The gallery also includes [full video demos and cropped display photos](docs/PROJECT-GALLERY.md#display-photos).
 
 ## Start here
 
