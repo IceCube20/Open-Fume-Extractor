@@ -33,7 +33,8 @@ and local files first; app OTA does not update the partition table. Read the
 
 ## Documentation
 
-- [2.2.0 RC release notes / Release-Hinweise](docs/RELEASE-2.2.0RC.md)
+- [2.2.1 RC release notes / Release-Hinweise](docs/RELEASE-2.2.1RC.md)
+- [Scrollable display alarms and matching screensaver totals](docs/Display-Alarm-List-2.2.1RC.md)
 - [MCU-S3: 5 MiB OTA slots and USB migration](docs/MCU-S3-5MiB-OTA-2.1.98RC.md)
 - [iPhone captive setup and protected login](docs/MCU-Captive-Setup-2.1.99RC.md)
 - [Current firmware versions and downloads](docs/FIRMWARE.md)

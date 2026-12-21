@@ -9,6 +9,7 @@ struct DisplayUniversalControlPending;
 
 #include <Arduino.h>
 #include "src/OfeDisplayCapacity.h"
+#include "src/OfeDisplayAlarmPages.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "src/OfeDisplayGuiTask.h"
@@ -269,7 +270,7 @@ static constexpr uint32_t DISPLAY_NATIVE_CAP = (1UL << 22);
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 59
+#define OFE_MODULE_FW_PATCH 61
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -610,6 +611,7 @@ struct DisplayStatus {
   uint8_t master_alarm_type[6] = {0};
   uint8_t master_alarm_code[6] = {0};
   uint16_t master_alarm_value[6] = {0};
+  ofe_display_alarms::Cache master_alarm_pages;
   char master_alarm_title[40] = {0};
   char master_alarm_detail[72] = {0};
   char master_alarm_titles[3][40] = {{0}};
@@ -1324,6 +1326,9 @@ static lv_obj_t* ui_module_detail_screen = nullptr;
 static lv_obj_t* ui_alarm_screen = nullptr;
 static lv_obj_t* ui_alarm_list = nullptr;
 static lv_obj_t* ui_alarm_rows[8] = {nullptr};
+static lv_obj_t* ui_alarm_spacer = nullptr;
+static void lv_alarm_scroll_event(lv_event_t*);
+static uint8_t lv_update_alarm_center();
 static lv_obj_t* ui_alarm_titles[8] = {nullptr};
 static lv_obj_t* ui_alarm_details[8] = {nullptr};
 static lv_obj_t* ui_system_screen = nullptr;
@@ -4230,21 +4235,14 @@ static int8_t screensaver_first_alarm_index() {
 static uint8_t screensaver_alarm_count() {
   if (!master_link_online()) return 1;
   if (!status.master_alarm_valid) return 0;
-  uint8_t visible = 0;
-  for (uint8_t i = 0; i < status.master_alarm_item_count; ++i) {
-    if (!screensaver_alarm_hidden(i)) ++visible;
-  }
-  if (!visible && status.master_alarm_count) return status.master_alarm_count;
-  return visible;
+  return status.master_alarm_count;
 }
 
 static bool screensaver_alarm_is_critical() {
   if (!master_link_online()) return true;
   if (!status.master_alarm_valid) return false;
-  for (uint8_t i = 0; i < status.master_alarm_item_count; ++i) {
-    if (!screensaver_alarm_hidden(i) && (status.master_alarm_critical_mask & (1U << i))) return true;
-  }
-  return false;
+  // Bit 7 also reports critical alarms beyond the legacy six detail entries.
+  return status.master_alarm_count && status.master_alarm_critical_mask;
 }
 
 static String screensaver_alarm_title() {
@@ -6103,6 +6101,14 @@ static void lv_create_app_screens() {
   lv_obj_set_style_pad_all(ui_alarm_list, 0, 0);
   lv_obj_set_scroll_dir(ui_alarm_list, LV_DIR_VER);
   lv_obj_set_scrollbar_mode(ui_alarm_list, LV_SCROLLBAR_MODE_ACTIVE);
+  ui_alarm_spacer = lv_obj_create(ui_alarm_list);
+  lv_obj_set_pos(ui_alarm_spacer, 0, 0);
+  lv_obj_set_size(ui_alarm_spacer, 1, 1);
+  lv_obj_set_style_bg_opa(ui_alarm_spacer, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(ui_alarm_spacer, 0, 0);
+  lv_obj_clear_flag(ui_alarm_spacer, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(ui_alarm_spacer, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(ui_alarm_list, lv_alarm_scroll_event, LV_EVENT_SCROLL, nullptr);
   lv_obj_clear_flag(ui_alarm_list, LV_OBJ_FLAG_SCROLL_MOMENTUM);
   // Alarm UI has exactly eight backing pointer slots. Keep this loop
   // independent from the Universal/Modbus control capacity.
@@ -7171,46 +7177,7 @@ static uint8_t lv_alarm_count_now() {
   return 0;
 }
 
-static uint8_t lv_update_alarm_center() {
-  uint8_t count = 0;
-  uint8_t reported_count = 0;
-  if (!master_link_online()) {
-    reported_count = 1;
-    lv_alarm_add(count, tr("MCU connection lost", "MCU-Verbindung verloren"),
-      tr("No current bus data", "Keine aktuellen Busdaten"), true);
-  } else if (status.master_alarm_valid) {
-    reported_count = status.master_alarm_count;
-    for (uint8_t i = 0; i < status.master_alarm_item_count && i < 6 && count < 8; ++i) {
-      lv_alarm_add(count,
-        master_alarm_title_text(status.master_alarm_addr[i], status.master_alarm_type[i], status.master_alarm_code[i]),
-        master_alarm_detail_text(status.master_alarm_code[i], status.master_alarm_value[i], status.master_alarm_type[i]),
-        (status.master_alarm_critical_mask & (1U << i)) != 0);
-    }
-    if (reported_count > count && count < 8) {
-      const uint8_t missing = reported_count - count;
-      String detail = missing == 1
-        ? String(tr("Waiting for alarm details", "Alarmdetails werden aktualisiert"))
-        : (String("+") + String(missing) + tr(" more alarms", " weitere Alarme"));
-      lv_alarm_add(count,
-        tr("Alarms reported by MCU", "Alarme von der MCU gemeldet"),
-        detail,
-        status.master_alarm_critical_mask != 0);
-    }
-  }
-  if (reported_count == 0 && count == 0 && ui_alarm_rows[0]) {
-    lv_set_text_c(ui_alarm_titles[0], tr("No active alarms", "Keine aktiven Alarme"));
-    lv_set_text_c(ui_alarm_details[0], tr("All connected systems are operating normally", "Alle verbundenen Systeme arbeiten normal"));
-    lv_obj_set_style_bg_color(ui_alarm_rows[0], ui_theme_color(0x102B22, 0xE5F7EC), 0);
-    lv_obj_set_style_border_color(ui_alarm_rows[0], lv_color_hex(0x2DFF88), 0);
-    lv_set_visible(ui_alarm_rows[0], true);
-    lv_obj_set_style_shadow_color(ui_alarm_rows[0], lv_color_hex(0x2DFF88), 0);
-  }
-  const uint8_t first_hidden = (reported_count == 0 && count == 0) ? 1 : count;
-  for (uint8_t i = first_hidden; i < 8; ++i) lv_set_visible(ui_alarm_rows[i], false);
-  active_alarm_count = reported_count ? reported_count : count;
-  lv_update_alarm_header_ui();
-  return active_alarm_count;
-}
+#include "src/OfeDisplayAlarmListUi.inc.h"
 
 static void lv_update_app_values() {
   if (ui_needs_defer()) {
@@ -8098,6 +8065,9 @@ static bool status_changed_for_draw() {
     status.route_jbc_output != last_drawn_status.route_jbc_output ||
     status.jbc_stat_error != last_drawn_status.jbc_stat_error ||
     status.master_alarm_valid != last_drawn_status.master_alarm_valid ||
+    status.master_alarm_pages.generation != last_drawn_status.master_alarm_pages.generation ||
+    status.master_alarm_pages.available != last_drawn_status.master_alarm_pages.available ||
+    status.master_alarm_pages.active != last_drawn_status.master_alarm_pages.active ||
     status.master_alarm_count != last_drawn_status.master_alarm_count ||
     status.master_alarm_item_count != last_drawn_status.master_alarm_item_count ||
     status.master_alarm_critical_mask != last_drawn_status.master_alarm_critical_mask ||
@@ -9505,6 +9475,8 @@ static void handle_display_status(const Frame& req) {
     }
   }
   if (alarm_block_seen) {
+    status.master_alarm_pages.syncLegacy(parsed_alarm_count, parsed_item_count, parsed_critical_mask,
+      parsed_addr, parsed_type, parsed_code, parsed_value);
     status.master_alarm_valid = true;
     status.master_alarm_count = parsed_alarm_count;
     if (parsed_alarm_count == 0 || parsed_item_count > 0 || status.master_alarm_item_count == 0) {
@@ -9655,6 +9627,8 @@ static void handle_display_event(const Frame& req) {
 
 static void apply_display_alarm_payload(uint8_t parsed_alarm_count, uint8_t parsed_item_count, uint8_t parsed_critical_mask,
     const uint8_t* parsed_addr, const uint8_t* parsed_type, const uint8_t* parsed_code, const uint16_t* parsed_value) {
+  status.master_alarm_pages.syncLegacy(parsed_alarm_count, parsed_item_count, parsed_critical_mask,
+    parsed_addr, parsed_type, parsed_code, parsed_value);
   status.master_alarm_valid = true;
   status.master_alarm_count = parsed_alarm_count;
   status.master_alarm_item_count = parsed_item_count;
@@ -9685,7 +9659,9 @@ static void handle_display_alarms(const Frame& req) {
   const uint8_t parsed_alarm_count = req.payload[p++];
   uint8_t parsed_item_count = req.payload[p++];
   const uint8_t parsed_critical_mask = req.payload[p++];
-  if (parsed_item_count > 6) parsed_item_count = 6;
+  if (parsed_item_count > 6 || parsed_item_count > parsed_alarm_count) {
+    send_status_response(req, STATUS_BAD_VALUE); return;
+  }
   if (p + (uint16_t)parsed_item_count * 6U > req.len) {
     send_status_response(req, STATUS_BAD_LEN);
     return;
@@ -9701,8 +9677,14 @@ static void handle_display_alarms(const Frame& req) {
     p++; // reserved
     parsed_value[item] = get_u16_le(req.payload + p); p += 2;
   }
+  if (p < req.len && (!ofe_display_alarms::Cache::valid(req.payload + p, req.len - p) ||
+      req.payload[p + 2] != parsed_alarm_count)) {
+    send_status_response(req, STATUS_BAD_VALUE); return;
+  }
   apply_display_alarm_payload(parsed_alarm_count, parsed_item_count, parsed_critical_mask,
     parsed_addr, parsed_type, parsed_code, parsed_value);
+  if (p < req.len) status.master_alarm_pages.apply(req.payload + p, req.len - p);
+  else status.master_alarm_pages.reset();
   send_status_response(req, STATUS_OK);
   if (ui_needs_defer()) ui_defer_flags(UI_DEFER_APP_VALUES);
   else lv_update_app_values();

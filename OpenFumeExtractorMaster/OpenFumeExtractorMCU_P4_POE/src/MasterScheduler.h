@@ -547,6 +547,7 @@ private:
     uint8_t type = 0;
     uint8_t code = 0;
     uint16_t value = 0;
+    bool critical = false;
   };
   struct DisplayAlarmSnapshot {
     uint8_t alarm_count = 0;
@@ -556,8 +557,11 @@ private:
     uint8_t critical_mask = 0;
     uint16_t jbc_error = 0;
     DisplayAlarmItem items[DISPLAY_ALARM_MAX_ITEMS];
+    DisplayAlarmItem page[DISPLAY_ALARM_MAX_ITEMS];
+    uint8_t page_start = 0, page_count = 0;
+    uint32_t signature = 2166136261UL;
   };
-  void buildDisplayAlarmSnapshot(bool jbc_present, DisplayAlarmSnapshot& snapshot) const;
+  void buildDisplayAlarmSnapshot(bool jbc_present, DisplayAlarmSnapshot& snapshot, uint8_t start = 0) const;
 
   void pushDisplayStatus();
   bool pushDisplayCache();

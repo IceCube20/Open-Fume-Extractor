@@ -48,9 +48,12 @@ class S3PartitionTests(unittest.TestCase):
             self.assertEqual(offset % (0x10000 if kind == 'app' else 0x1000), 0)
             self.assertEqual(size % 0x1000, 0)
 
-    def test_s3_alternative_matches_active_csv(self):
+    def test_optional_s3_alternative_matches_active_csv(self):
         sketch = ROOT/'OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3'
-        self.assertEqual((sketch/'partitions.csv').read_bytes(), (sketch/'partitions_16mb_large_nvs.csv').read_bytes())
+        alternative = sketch/'partitions_16mb_large_nvs.csv'
+        if not alternative.exists():
+            self.skipTest('Optional legacy filename removed; active layout is checked separately')
+        self.assertEqual((sketch/'partitions.csv').read_bytes(), alternative.read_bytes())
 
     def test_s3_build_scripts_use_the_real_five_mib_limit(self):
         for name in ('build_master_s3.ps1', 'build_community_release.ps1'):

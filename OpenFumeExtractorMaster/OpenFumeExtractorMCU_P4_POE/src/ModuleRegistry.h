@@ -572,6 +572,8 @@ struct ModuleRecord {
   // alarm/list/detail/entity response bursts in a single loop iteration.
   uint32_t display_alarm_signature = 0;
   uint32_t display_alarm_last_ms = 0;
+  uint32_t display_alarm_transfer_signature = 0;
+  uint8_t display_alarm_page_start = 0, display_async_alarm_next = 0;
   uint8_t display_cache_service_rr = 0;
   uint8_t display_cache_pending_mask = 0;
   uint8_t display_cache_list_start = 0;

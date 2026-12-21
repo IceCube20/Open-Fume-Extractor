@@ -18,7 +18,9 @@ nicht verändert. Die veröffentlichten 2.1.97RC-Dateien behalten ihr altes Layo
 
 Die Partitionsdatei liegt im normalen S3-Sketch unter
 `OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/partitions.csv`.
-`partitions_16mb_large_nvs.csv` im selben S3-Ordner ist eine identische Alternative.
+Maßgeblich ist die aktive `partitions.csv`. Der frühere alternative Dateiname
+`partitions_16mb_large_nvs.csv` ist für den Build nicht erforderlich. Falls diese
+optionale Datei noch vorhanden ist, muss ihr Inhalt mit der aktiven Datei übereinstimmen.
 Die App bleibt für Erstinstallationen an `0x10000`. Beide Slots sind gleich groß;
 das Schema endet bei `0x1000000` und passt überschneidungsfrei in 16 MiB Flash.
 

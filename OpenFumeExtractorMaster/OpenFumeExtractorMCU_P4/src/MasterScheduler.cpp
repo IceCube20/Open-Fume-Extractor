@@ -2203,6 +2203,8 @@ bool MasterScheduler::request(uint8_t dst, uint8_t cmd, const uint8_t* payload, 
         rec->display_cache_next_ms = 0;
         rec->display_alarm_signature = 0;
         rec->display_alarm_last_ms = 0;
+        rec->display_alarm_transfer_signature = 0;
+        rec->display_alarm_page_start = rec->display_async_alarm_next = 0;
       }
       // Offline means the module's local Eco state can no longer be trusted.
       // Clear it now so a later reconnect is always resynchronized.
@@ -2337,6 +2339,8 @@ void MasterScheduler::recordRequestTimeout(uint8_t dst, uint8_t cmd, uint8_t seq
     rec->display_cache_next_ms = 0;
     rec->display_alarm_signature = 0;
     rec->display_alarm_last_ms = 0;
+    rec->display_alarm_transfer_signature = 0;
+    rec->display_alarm_page_start = rec->display_async_alarm_next = 0;
     rec->eco_mode = false;
     rec->eco_state_known = false;
     rec->light_sleep = false;
@@ -2353,9 +2357,12 @@ void MasterScheduler::completeDisplayCacheResponse(ModuleRecord& display, uint8_
   constexpr uint8_t DISP_CACHE_UNIVERSAL = 0x08;
   switch (cmd & 0x7F) {
     case CMD_DISPLAY_ALARMS:
-      display.display_cache_pending_mask &= (uint8_t)~DISP_CACHE_ALARMS;
-      display.display_alarm_signature = display.display_async_alarm_signature;
-      display.display_alarm_last_ms = millis();
+      display.display_alarm_page_start = display.display_async_alarm_next;
+      if (!display.display_alarm_page_start) {
+        display.display_cache_pending_mask &= (uint8_t)~DISP_CACHE_ALARMS;
+        display.display_alarm_signature = display.display_async_alarm_signature;
+        display.display_alarm_last_ms = millis();
+      }
       break;
     case CMD_DISPLAY_MODULE_LIST:
       display.display_cache_pending_mask &= (uint8_t)~DISP_CACHE_LIST;
@@ -6147,18 +6154,7 @@ void MasterScheduler::processDisplayStatusResponse(ModuleRecord& display, const 
   }
   DisplayAlarmSnapshot alarm_snapshot;
   buildDisplayAlarmSnapshot(jbc_present, alarm_snapshot);
-  uint32_t alarm_sig = 2166136261UL;
-  auto mix = [&](uint8_t v) { alarm_sig ^= v; alarm_sig *= 16777619UL; };
-  mix(alarm_snapshot.alarm_count);
-  mix(alarm_snapshot.item_count);
-  mix(alarm_snapshot.critical_mask);
-  mix((uint8_t)(alarm_snapshot.jbc_error & 0xFF));
-  mix((uint8_t)(alarm_snapshot.jbc_error >> 8));
-  for (uint8_t i = 0; i < alarm_snapshot.item_count; ++i) {
-    const DisplayAlarmItem& item = alarm_snapshot.items[i];
-    mix(item.addr); mix(item.type); mix(item.code);
-    mix((uint8_t)(item.value & 0xFF)); mix((uint8_t)(item.value >> 8));
-  }
+  const uint32_t alarm_sig = alarm_snapshot.signature;
 
   const uint32_t now_ms = millis();
   if (alarm_sig != display.display_alarm_signature ||
@@ -6839,25 +6835,8 @@ bool MasterScheduler::sendDisplayStatus(uint8_t addr) {
     constexpr uint8_t DISP_CACHE_DETAIL = 0x04;
     constexpr uint8_t DISP_CACHE_UNIVERSAL = 0x08;
 
-    auto alarm_signature = [&]() -> uint32_t {
-      uint32_t h = 2166136261UL;
-      auto mix = [&](uint8_t v) { h ^= v; h *= 16777619UL; };
-      mix(alarm_snapshot.alarm_count);
-      mix(alarm_snapshot.item_count);
-      mix(alarm_snapshot.critical_mask);
-      mix((uint8_t)(alarm_snapshot.jbc_error & 0xFF));
-      mix((uint8_t)(alarm_snapshot.jbc_error >> 8));
-      for (uint8_t i = 0; i < alarm_snapshot.item_count; ++i) {
-        const DisplayAlarmItem& item = alarm_snapshot.items[i];
-        mix(item.addr); mix(item.type); mix(item.code);
-        mix((uint8_t)(item.value & 0xFF));
-        mix((uint8_t)(item.value >> 8));
-      }
-      return h;
-    };
-
     const uint32_t now_ms = millis();
-    const uint32_t alarm_sig = alarm_signature();
+    const uint32_t alarm_sig = alarm_snapshot.signature;
     if (alarm_sig != display->display_alarm_signature ||
         !display->display_alarm_last_ms ||
         (uint32_t)(now_ms - display->display_alarm_last_ms) >= 5000UL) {
@@ -6893,11 +6872,18 @@ bool MasterScheduler::sendDisplayStatus(uint8_t addr) {
 
 void MasterScheduler::buildDisplayAlarmSnapshot(
     bool jbc_present,
-    DisplayAlarmSnapshot& snapshot) const {
+    DisplayAlarmSnapshot& snapshot, uint8_t start) const {
   snapshot = DisplayAlarmSnapshot();
+  snapshot.page_start = start;
   bool active_output_fault_alarm = false;
 
   auto set_alarm = [&](uint8_t addr, uint8_t type, uint8_t code, uint16_t value, bool critical) {
+    auto mix = [&](uint8_t v) { snapshot.signature ^= v; snapshot.signature *= 16777619UL; };
+    mix(addr); mix(type); mix(code); mix(uint8_t(value)); mix(uint8_t(value >> 8)); mix(critical ? 1 : 0);
+    if (snapshot.alarm_count >= start && snapshot.page_count < DISPLAY_ALARM_MAX_ITEMS) {
+      DisplayAlarmItem& item = snapshot.page[snapshot.page_count++];
+      item.addr = addr; item.type = type; item.code = code; item.value = value; item.critical = critical;
+    }
     if (critical) { if (snapshot.error_count < 99) ++snapshot.error_count; }
     else { if (snapshot.warning_count < 99) ++snapshot.warning_count; }
     if (snapshot.item_count < DISPLAY_ALARM_MAX_ITEMS) {
@@ -6906,9 +6892,11 @@ void MasterScheduler::buildDisplayAlarmSnapshot(
       item.type = type;
       item.code = code;
       item.value = value;
+      item.critical = critical;
       if (critical) snapshot.critical_mask |= (uint8_t)(1U << snapshot.item_count);
       ++snapshot.item_count;
     }
+    else if (critical) snapshot.critical_mask |= 0x80; // Critical alarms beyond the legacy six.
     if (snapshot.alarm_count < 99) ++snapshot.alarm_count;
   };
 
@@ -6953,7 +6941,8 @@ void MasterScheduler::buildDisplayAlarmSnapshot(
     }
 
     if ((alarm.connection_warning || alarm.connection_error) && (rec.caps & CAP_WELLER_INTERFACE)) {
-      set_alarm(rec.addr, rec.type, DISPLAY_ALARM_WELLER_LINK, rec.weller_uart_age_sec, alarm.connection_error);
+      // The detail text does not use age; a ticking age must not restart paging.
+      set_alarm(rec.addr, rec.type, DISPLAY_ALARM_WELLER_LINK, 0, alarm.connection_error);
       continue;
     }
     if ((alarm.connection_warning || alarm.connection_error) &&
@@ -6974,6 +6963,7 @@ void MasterScheduler::buildDisplayAlarmSnapshot(
 bool MasterScheduler::sendDisplayAlarms(
     uint8_t display_addr,
     const DisplayAlarmSnapshot& snapshot) {
+  static_assert(MAX_PAYLOAD >= 85, "Alarm pages must fit one bus frame");
   uint8_t payload[MAX_PAYLOAD];
   uint8_t len = 0;
   payload[len++] = 1; // frame version
@@ -6992,18 +6982,26 @@ bool MasterScheduler::sendDisplayAlarms(
     len += 2;
   }
 
+  // Optional tail: old displays still consume the unchanged v1 six-item prefix.
+  payload[len++] = 0xAC;
+  payload[len++] = 1;
+  payload[len++] = snapshot.alarm_count;
+  payload[len++] = snapshot.page_start;
+  payload[len++] = snapshot.page_count;
+  put_u32_le(payload + len, snapshot.signature); len += 4;
+  for (uint8_t i = 0; i < snapshot.page_count; ++i) {
+    const DisplayAlarmItem& item = snapshot.page[i];
+    payload[len++] = item.addr; payload[len++] = item.type; payload[len++] = item.code;
+    payload[len++] = item.critical ? 1 : 0;
+    put_u16_le(payload + len, item.value); len += 2;
+  }
+  if (ModuleRecord* display = registry_.find(display_addr)) {
+    const uint8_t next = snapshot.page_start + snapshot.page_count;
+    display->display_async_alarm_next = next < snapshot.alarm_count ? next : 0;
+    display->display_async_alarm_signature = snapshot.signature;
+  }
+
   if (master_display_wifi.active(display_addr)) {
-    if (ModuleRecord* display = registry_.find(display_addr)) {
-      uint32_t h = 2166136261UL;
-      auto mix = [&](uint8_t v) { h ^= v; h *= 16777619UL; };
-      mix(snapshot.alarm_count); mix(snapshot.item_count); mix(snapshot.critical_mask);
-      mix((uint8_t)(snapshot.jbc_error & 0xFF)); mix((uint8_t)(snapshot.jbc_error >> 8));
-      for (uint8_t i = 0; i < snapshot.item_count; ++i) {
-        mix(snapshot.items[i].addr); mix(snapshot.items[i].type); mix(snapshot.items[i].code);
-        mix((uint8_t)(snapshot.items[i].value & 0xFF)); mix((uint8_t)(snapshot.items[i].value >> 8));
-      }
-      display->display_async_alarm_signature = h;
-    }
     return startAsyncDisplayRequest(display_addr, CMD_DISPLAY_ALARMS, payload, len, DISPLAY_WIFI_ASYNC_TIMEOUT_MS);
   }
   Frame resp;
@@ -8049,21 +8047,16 @@ bool MasterScheduler::pushDisplayCache() {
         if (m.online && (m.caps & CAP_JBC_ACTIVITY)) { jbc_present = true; break; }
       }
       DisplayAlarmSnapshot snapshot;
-      buildDisplayAlarmSnapshot(jbc_present, snapshot);
-      uint32_t h = 2166136261UL;
-      auto mix = [&](uint8_t v) { h ^= v; h *= 16777619UL; };
-      mix(snapshot.alarm_count); mix(snapshot.item_count); mix(snapshot.critical_mask);
-      mix((uint8_t)(snapshot.jbc_error & 0xFF)); mix((uint8_t)(snapshot.jbc_error >> 8));
-      for (uint8_t i = 0; i < snapshot.item_count; ++i) {
-        const DisplayAlarmItem& item = snapshot.items[i];
-        mix(item.addr); mix(item.type); mix(item.code);
-        mix((uint8_t)(item.value & 0xFF)); mix((uint8_t)(item.value >> 8));
+      buildDisplayAlarmSnapshot(jbc_present, snapshot, rec.display_alarm_page_start);
+      if (snapshot.signature != rec.display_alarm_transfer_signature ||
+          rec.display_alarm_page_start >= snapshot.alarm_count) {
+        rec.display_alarm_page_start = 0;
+        buildDisplayAlarmSnapshot(jbc_present, snapshot);
       }
+      rec.display_alarm_transfer_signature = snapshot.signature;
       const bool ok = sendDisplayAlarms(rec.addr, snapshot);
       if (ok && !rec.display_async_pending) {
-        rec.display_alarm_signature = h;
-        rec.display_alarm_last_ms = millis();
-        rec.display_cache_pending_mask &= (uint8_t)~DISP_CACHE_ALARMS;
+        completeDisplayCacheResponse(rec, CMD_DISPLAY_ALARMS);
       }
       cache_attempt_done(ok);
       return true;

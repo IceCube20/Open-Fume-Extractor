@@ -1,6 +1,6 @@
 # MCU Web Interface: Everyday Use
 
-Applies to MCU-S3 and both MCU-P4 profiles in 2.2.0RC. See the
+Applies to MCU-S3 and both MCU-P4 profiles in 2.2.1RC. See the
 [MCU guide](MASTER.md) for first setup and the [firmware index](FIRMWARE.md)
 for the exact installation image.
 

@@ -19,7 +19,7 @@ public:
   ofe_module_alarm::State moduleAlarmState(const ModuleRecord& rec) const {
     return ofe_module_alarm::evaluate(rec, active_output_addr_, preferred_output_addr_);
   }
-  void buildDisplayAlarmSnapshot(bool, DisplayAlarmSnapshot&) const;
+  void buildDisplayAlarmSnapshot(bool, DisplayAlarmSnapshot&, uint8_t start = 0) const;
 };
 #include "alarm_snapshot.inc"
 #include "home_metrics.inc"
@@ -138,5 +138,31 @@ int main() {
     rec.io_fault_mask = 4; check(0, 1);
     rec.output_fault_mask = 0; rec.io_fault_mask = 0; check(0, 0);
   }
-  puts("PASS: actual MCU alarms and Home packets: optional/muted Weller/Universal/Modbus links, required outputs, stale roles, other faults and recovery");
+  MasterScheduler full;
+  assert(full.registry_.begin());
+  const uint8_t capacity = ModuleRegistry::MAX_MODULES;
+  for (uint8_t i = 0; i < capacity; ++i) {
+    auto* entry = full.registry_.upsert(uint8_t(0x20 + i));
+    assert(entry);
+    entry->online = true; entry->role_output = true;
+    entry->type = MODULE_FAN_IO; entry->io_fault_mask = 6;
+  }
+  full.buildDisplayAlarmSnapshot(false, state);
+  assert(state.alarm_count == 2 * capacity && state.item_count == 6);
+  assert(state.critical_mask & 0x80); // Errors outside the legacy six remain visible.
+  const uint32_t generation = state.signature;
+  uint8_t seen = 0;
+  for (uint8_t start = 0; start < 2 * capacity; start += 6) {
+    full.buildDisplayAlarmSnapshot(false, state, start);
+    assert(state.signature == generation && state.page_start == start);
+    for (uint8_t i = 0; i < state.page_count; ++i, ++seen) {
+      assert(state.page[i].addr == 0x20 + (start + i) / 2);
+      assert(state.page[i].critical == bool((start + i) % 2));
+    }
+  }
+  assert(seen == 2 * capacity);
+  full.registry_.at(capacity - 1).io_fault_mask = 4;
+  full.buildDisplayAlarmSnapshot(false, state);
+  assert(state.signature != generation && state.alarm_count == 2 * capacity - 1);
+  puts("PASS: real MCU alarm policy, full S3/P4 capacity, every page and changes beyond item six");
 }
