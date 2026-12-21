@@ -34,6 +34,7 @@ struct MasterScheduler {
     return ofe_module_alarm::evaluate(r,active_output_addr_,preferred_output_addr_);
   }
 } scheduler;
+static const MasterScheduler& master_read_scheduler() { return scheduler; }
 #include "scheduler.inc.h"
 #include "web.inc.h"
 #include "receivers.inc.h"

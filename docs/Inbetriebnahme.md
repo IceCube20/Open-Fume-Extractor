@@ -1,8 +1,22 @@
 # Inbetriebnahme
 
-Diese Anleitung beschreibt den ersten Start eines vollstaendigen OFE-Systems mit MCU 2.1.52RC.
+Diese Anleitung beschreibt den ersten Start eines vollständigen OFE-Systems mit MCU 2.1.97RC.
 Die Bedienoberflaeche nennt den Controller **MCU-S3** oder **MCU-P4**.
 Aktuelle Bedienhinweise stehen in [Bedienung und Diagnose](Bedienung-Diagnose.md).
+
+## Modul-Verbindungsanzeige ab MCU 2.1.97RC / neuen Modul-Builds
+
+Die OFE-LED wird erst nach einer direkt an das jeweilige Modul gerichteten
+MCU-Anfrage grün. Allgemeine LED-Synchronisation und Such-Broadcasts allein
+gelten nicht als Erkennung. Anschließend halten gültige LED-Sync-Nachrichten
+die Verbindung wie bisher aufrecht. Nach mehr als acht Sekunden ohne Kontakt
+ist erneut eine direkte Ansprache nötig; die Broadcasts können einen bereits
+abgelaufenen Verbindungsstatus nicht wiederbeleben.
+
+Hierfür müssen die **Modul-Firmwares einschließlich der Displays** aktualisiert
+werden, nicht nur die MCU. Weder Busprotokoll noch Abfragerate werden geändert.
+Die deutschen Texte der MCU-Weboberfläche und der vier Displays wurden ebenfalls
+auf fehlende Umlaute geprüft und korrigiert.
 
 ## Voraussetzungen
 
@@ -98,6 +112,22 @@ werden getrennt gespeichert und angewendet.
 Die MCU speichert den Ausbau. Ein gelerntes, aber ausgeschaltetes Modul bleibt
 als offline sichtbar und löst eine entsprechende Alarmmeldung aus. Ein erneuter
 Scan kann nicht mehr vorhandene Module aus dem Ausbau entfernen.
+
+Ab MCU 2.1.95RC startet **Module scannen** direkt die vollstaendige UID- und
+Legacy-Erkennung wie beim JOIN, anschliessend folgen die INFO-Abfragen.
+Gemerkte Identitaeten/Adressen bleiben waehrend der Erkennung erhalten; erst
+am Ende werden nicht mehr vorhandene Module entfernt. Die globale Busaufzeichnung
+enthaelt nun auch die Suchbefehle und deren Antworten.
+Die Rueckmeldung **Scan angefordert** bestaetigt den angenommenen
+Auftrag; die Ergebnisse erscheinen anschliessend automatisch. Abgewiesene
+Auftraege oder Netzwerkfehler werden angezeigt. Eine wartende Hotplug-Anmeldung
+ersetzt keinen laufenden Scan mehr.
+
+Ab 2.1.96RC bleibt der Laufhinweis nur bis zum tatsaechlichen Ende des
+angeforderten Suchlaufs sichtbar und verschwindet dann einschliesslich Abstand.
+Beide Buttons werden danach wieder freigegeben. Fehlermeldungen werden nach
+zehn Sekunden ausgeblendet. Die Abschlussmeldung nutzt die vorhandene
+Statusabfrage, ohne zusaetzliche Netzwerkabfragen.
 
 ## 5. Absaugung konfigurieren
 

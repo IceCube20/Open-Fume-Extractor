@@ -1445,6 +1445,13 @@ uint16_t MasterScheduler::ofeWireBytesApprox(const Frame& frame) {
 void MasterScheduler::busDiagRecordTx(const Frame& frame) {
   const bool network = link_.lastTxWasNetwork();
   const uint16_t wire = ofeWireBytesApprox(frame);
+  if (!network && trace_stats_.active && trace_stats_.target_addr == 0 &&
+      frame.dst == ADDR_BROADCAST &&
+      (frame.cmd == CMD_DISCOVER_UID || frame.cmd == CMD_DISCOVER_MODULES)) {
+    ++trace_stats_.requests;
+    traceLog(ADDR_BROADCAST, TRACE_TX, frame.cmd, STATUS_OK, frame.payload, frame.len,
+             0, "discovery broadcast", frame.seq);
+  }
   // The top OFE counter represents the physical RS485 wire. Per-module
   // counters also include authenticated WLAN traffic so hybrid displays stay
   // visible in the topology and retain meaningful request/rate diagnostics.
@@ -1464,6 +1471,12 @@ void MasterScheduler::busDiagRecordTx(const Frame& frame) {
 void MasterScheduler::busDiagRecordRx(const Frame& frame) {
   const bool network = link_.lastRxWasNetwork();
   const uint16_t wire = ofeWireBytesApprox(frame);
+  if (!network && trace_stats_.active && trace_stats_.target_addr == 0 &&
+      (frame.cmd == (CMD_DISCOVER_UID | 0x80) || frame.cmd == (CMD_DISCOVER_MODULES | 0x80))) {
+    ++trace_stats_.responses;
+    traceLog(frame.src, TRACE_RX, frame.cmd, frame.len ? frame.payload[0] : 0xFF,
+             frame.payload, frame.len, 0, "discovery response", frame.seq);
+  }
   if (!network) {
     ++ofe_rx_frames_;
     ofe_rx_wire_bytes_ += wire;
@@ -2666,7 +2679,9 @@ void MasterScheduler::scanKnownModules() {
 
 void MasterScheduler::requestScanKnownModules(bool with_auto_address, bool prune_missing) {
   startup_scan_recovery_.cancel();
-  startScanJob(with_auto_address, prune_missing, false);
+  // An explicit Web scan needs the same UID + legacy discovery as JOIN.
+  // An INFO-only sweep cannot recover unknown or conflicting powered modules.
+  startScanJob(with_auto_address || prune_missing, prune_missing, false);
 }
 
 void MasterScheduler::requestStartupScan() {
@@ -2684,6 +2699,7 @@ void MasterScheduler::pollStartupScan() {
 }
 
 void MasterScheduler::startScanJob(bool with_auto_address, bool prune_missing, bool missing_only) {
+  if (++scan_job_id_ == 0) ++scan_job_id_;
   scan_job_active_ = true;
   scan_job_missing_only_ = missing_only;
   scan_job_auto_address_ = with_auto_address;
@@ -2708,7 +2724,9 @@ void MasterScheduler::pollScanJob() {
   if (last_scan_job_step_ms_ && (uint32_t)(now - last_scan_job_step_ms_) < 5UL) return;
 
   if (!scan_job_auto_done_) {
-    autoAddressModules(!scan_job_prune_missing_);
+    // Keep remembered identities/addresses until the complete scan has finished.
+    // Pruning belongs to the final INFO pass, not the discovery/readdress phase.
+    autoAddressModules(true);
     scan_job_auto_done_ = true;
     last_scan_job_step_ms_ = millis();
     return;
@@ -2735,6 +2753,7 @@ void MasterScheduler::pollScanJob() {
   selectRoles();
   updateJbcAggregate();
   updateInputRouting();
+  scan_job_completed_id_ = scan_job_id_;
   scan_job_finished_ = true;
 }
 
@@ -9383,8 +9402,8 @@ uint8_t MasterScheduler::autoAddressModules(bool preserve_remembered) {
   // onto an offline module's address and overwrite that registry identity even
   // though prune_missing=false.
   //
-  // A manual Web scan with prune_missing=true deliberately passes
-  // preserve_remembered=false, keeping the previous compact/reclaim behavior.
+  // Keep the legacy compact/reclaim option for callers explicitly passing
+  // preserve_remembered=false. Web scans retain identities through discovery.
   uint8_t desired_addr[ModuleRegistry::MAX_MODULES] = {0};
   // Wireless displays do not answer physical broadcast discovery. Their live
   // addresses must still be reserved, including during a manual compact scan.
@@ -9901,7 +9920,7 @@ void MasterScheduler::tick() {
       { const uint32_t job_us = micros(); pollOfflineModules(); noteSchedulerJob(SCHED_JOB_OFFLINE, job_us); }
     }
 
-    if (pending_hotplug_scan_ && !uid_discovery_running_ && (uint32_t)(now - pending_hotplug_scan_ms_) >= 600UL) {
+    if (pending_hotplug_scan_ && !scan_job_active_ && !uid_discovery_running_ && (uint32_t)(now - pending_hotplug_scan_ms_) >= 600UL) {
       pending_hotplug_scan_ = false;
       const bool full_scan = pending_hotplug_full_scan_;
       const uint8_t hotplug_addr = pending_hotplug_addr_;

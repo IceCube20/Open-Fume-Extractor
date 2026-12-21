@@ -1,10 +1,18 @@
 # MCU Web Interface: Everyday Use
 
-Applies to MCU-S3 and both MCU-P4 profiles in 2.1.52RC. See the
+Applies to MCU-S3 and both MCU-P4 profiles in 2.1.97RC. See the
 [MCU guide](MASTER.md) for first setup and the [firmware index](FIRMWARE.md)
 for the exact installation image.
 
 ## Appearance and Layout
+
+With MCU 2.1.97RC and the refreshed module firmware, a module's OFE LED first
+needs a directly addressed MCU request before indicating an established link.
+LED-sync and discovery broadcasts alone do not establish it. Valid LED sync
+keeps that existing link alive, but cannot revive it after the eight-second
+timeout without a new direct request. This requires updating the modules,
+including displays, not just the MCU; the bus format and polling rate are unchanged.
+German UI text on the MCU and four displays also has corrected umlauts.
 
 The header's appearance selector offers **Auto**, **Light** and **Dark**.
 Auto follows the browser's light/dark preference. The selection is saved in that
@@ -21,7 +29,31 @@ MCU-S3 supports 16 modules, MCU-P4 supports 32.
 The native HA overview card has its own one-to-four-column setting. It is not
 the MCU's five-card layout and cannot exceed the containing HA section's width.
 
+### Ethernet Activity on MCU-P4
+
+The LAN symbol uses green for link and yellow for measured TX/RX activity.
+From 2.1.93RC, delayed activity is displayed as 60 ms pulses separated by at
+least 60 ms off, so sustained traffic remains visibly active rather than solid.
+Idle data never starts a free-running blink; disconnecting clears the indicator.
+This is a visual approximation, not the PHY's electrical LED signal. Network
+traffic, monitoring and polling rates are unchanged.
+
 ## Module Cards and Connection Monitoring
+
+From 2.1.95RC, **Scan Modules** directly runs the complete UID/legacy discovery
+used by JOIN, followed by addressed INFO probes. Remembered identities/addresses
+are retained through discovery; pruning only happens at the end. Global physical
+traces also include discovery requests and responses.
+**Scan requested** acknowledges the accepted job, not its completion;
+results update automatically. Queue, authentication and network failures are
+shown instead of silently appearing successful. Pending hotplug work waits for
+the current scan to finish.
+
+From 2.1.96RC, scan/address-assignment feedback follows its job ID through the
+existing status updates. It disappears when that job completes, including its
+empty spacing, and both buttons become available again. Errors expire after ten
+seconds. Old status replies cannot prematurely dismiss a running operation;
+no additional polling is required.
 
 Check both transport levels: **OFE online** means the module is reachable;
 **device connected** refers to its attached JBC station, Weller, RS232 device

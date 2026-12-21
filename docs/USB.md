@@ -78,6 +78,13 @@ Keep separate backups before overwriting an installation's configuration.
 - **Universal/Modbus profile:** load the file into the editor, validate it and
   explicitly transfer/commit it to the module.
 
+From MCU 2.1.92RC, both graphical editors also have an **Import** action for a
+file on the computer/phone and **Load from USB / SD** on MCU-P4. Select a matching
+`.ofeprofile`, `.txt` or `.json` profile, up to 8192 bytes. The imported draft is
+marked unsaved; review it before **Generate & save**. Cancelled selections and
+rejected files leave the existing draft unchanged. MCU-S3 supports local browser
+import/export, but has no USB/SD picker.
+
 The picker filters relevant file extensions, but an extension alone never
 establishes validity. Selecting a file does not bypass a signature, chip,
 board/revision, profile or backup check and never starts flashing by itself.

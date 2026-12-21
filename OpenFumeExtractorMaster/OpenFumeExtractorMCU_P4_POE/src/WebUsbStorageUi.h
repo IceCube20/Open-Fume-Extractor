@@ -8,8 +8,8 @@ if(!root){
   picker.innerHTML='<div class="usb-picker-head"><h2 id="usb-picker-title"></h2><button type="button" class="secondary usb-picker-close"></button></div><section id="usb-storage" data-usb-purpose="picker"></section><form class="usb-picker-footer"><label hidden for="usb-picker-name"></label><input hidden id="usb-picker-name" autocomplete="off" data-no-dirty="1"><div class="usb-picker-error" role="status"></div><div class="usb-picker-buttons"><button type="button" class="secondary usb-picker-cancel"></button><button type="submit" class="usb-picker-confirm"></button></div></form>';
   document.body.appendChild(picker);root=picker.querySelector('#usb-storage');
 }
-const de=document.getElementById('lang_sel')?.value!=='en';
-const t=(a,b)=>de?a:b;
+const isGerman=()=>document.documentElement.lang?(document.documentElement.lang!=='en'):document.getElementById('lang_sel')?.value!=='en';
+const t=(a,b)=>isGerman()?a:b;
 let status=null,busy=false,polling=false,selection='',listSignature='',notice='',noticeError=false;
 let activeDirectory='',exportPending=false,downloadToken=0,driveSignature='';const openDirectories=new Set(['']);
 const purpose=root.dataset.usbPurpose;
@@ -85,7 +85,7 @@ root.innerHTML=`<style>
 <details class="usb-diagnostics" hidden><summary>${t('USB-Diagnose','USB diagnostics')}</summary><div id="usb-host-status" hidden class="muted" style="margin-top:8px"></div><ul id="usb-host-devices" hidden style="padding-left:20px;margin:8px 0"></ul></details>
 <dialog id="usb-dialog" class="usb-dialog"><form><h3></h3><div class="usb-dialog-fields"></div><div class="usb-dialog-error" role="status"></div><div class="usb-dialog-actions"><button type="button" class="secondary usb-dialog-cancel">${t('Abbrechen','Cancel')}</button><button type="submit" class="usb-dialog-submit"></button></div></form></dialog>`;
 const $=id=>root.querySelector('#usb-'+id),output=$('status'),list=$('file'),search=$('search'),filter=$('kind'),sort=$('sort'),actions=root.querySelector('.usb-actions');
-const groups={all:t('Alle Dateien','All files'),firmware:'Firmware',backup:t('Sicherungen','Backups'),logs:t('Protokolle','Logs'),profile:t('Profile','Profiles'),data:t('Daten','Data')};
+let groups={all:t('Alle Dateien','All files'),firmware:'Firmware',backup:t('Sicherungen','Backups'),logs:t('Protokolle','Logs'),profile:t('Profile','Profiles'),data:t('Daten','Data')};
 for(const [value,name] of Object.entries(groups))filter.add(new Option(name,value));
 for(const [value,name] of [['name','Name A-Z'],['name-desc','Name Z-A'],['size',t('Gr\u00f6\u00dfe \u2191','Size \u2191')],['size-desc',t('Gr\u00f6\u00dfe \u2193','Size \u2193')]])sort.add(new Option(name,value));
 const filePath=f=>typeof f.path==='string'?f.path:(f.folder?'OFE/':'')+f.name;
@@ -95,7 +95,7 @@ const parentPath=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 const directories=()=>status?.mounted?(status.directories||[{index:0,path:''},...((status.files||[]).some(f=>f.folder)?[{index:1,path:'OFE'}]:[])]):[];
 const selectedDirectory=()=>directories().find(d=>d.path===activeDirectory)||directories().find(d=>!d.path);
 function category(f){return /\.bin$/i.test(f.name)?'firmware':/\.ofeprofile$/i.test(f.name)?'profile':/\.json$/i.test(f.name)&&/backup|sicherung/i.test(f.name)?'backup':/\.(csv|log|txt|ndjson)$/i.test(f.name)||/trace|diagnostic/i.test(f.name)?'logs':'data';}
-function size(bytes){const unit=bytes<1024?0:bytes<1048576?1:bytes<1073741824?2:3;return new Intl.NumberFormat(de?'de-DE':'en-GB',{maximumFractionDigits:1}).format(bytes/1024**unit)+[' B',' KiB',' MiB',' GiB'][unit];}
+function size(bytes){const unit=bytes<1024?0:bytes<1048576?1:bytes<1073741824?2:3;return new Intl.NumberFormat(isGerman()?'de-DE':'en-GB',{maximumFractionDigits:1}).format(bytes/1024**unit)+[' B',' KiB',' MiB',' GiB'][unit];}
 const buttons=[];
 const transferLimit=()=>Math.min(status?.transfer_limit??2147483647,2147483647);
 const uploadChunkLimit=()=>Number.isSafeInteger(status?.upload_chunk_limit)&&status.upload_chunk_limit>0?Math.min(status.upload_chunk_limit,65536):8192;
@@ -138,15 +138,15 @@ function controls(){
   if(picker&&pending)picker.querySelector('.usb-picker-confirm').disabled=locked||pending.invalid||(pending.mode==='read'&&(!f||!accepts(f,pending.accept)||f.size>readLimit()));
 }
 function files(){
-  const all=status?.mounted?(status.files||[]):[],dirs=directories(),query=search.value.trim().toLocaleLowerCase(de?'de':'en');
+  const all=status?.mounted?(status.files||[]):[],dirs=directories(),query=search.value.trim().toLocaleLowerCase(isGerman()?'de':'en');
   const rootLabel=driveLabel(selectedDrive()),rootKind=driveKind(selectedDrive());
-  const visible=all.filter(f=>(!pending||pending.mode!=='read'||accepts(f,pending.accept))&&(filter.value==='all'||category(f)===filter.value)&&filePath(f).toLocaleLowerCase(de?'de':'en').includes(query));
-  const collator=new Intl.Collator(de?'de':'en',{numeric:true,sensitivity:'base'}),descending=sort.value.endsWith('desc')?-1:1;
+  const visible=all.filter(f=>(!pending||pending.mode!=='read'||accepts(f,pending.accept))&&(filter.value==='all'||category(f)===filter.value)&&filePath(f).toLocaleLowerCase(isGerman()?'de':'en').includes(query));
+  const collator=new Intl.Collator(isGerman()?'de':'en',{numeric:true,sensitivity:'base'}),descending=sort.value.endsWith('desc')?-1:1;
   visible.sort((a,b)=>descending*((sort.value.startsWith('size')?a.size-b.size:0)||collator.compare(filePath(a),filePath(b))));
   const relevant=new Set(['']);
   function ancestors(path){for(;;){relevant.add(path);if(!path)break;path=parentPath(path);}}
   for(const f of visible)ancestors(parentPath(filePath(f)));
-  if(filter.value==='all')for(const d of dirs)if(!query||d.path.toLocaleLowerCase(de?'de':'en').includes(query))ancestors(d.path);
+  if(filter.value==='all')for(const d of dirs)if(!query||d.path.toLocaleLowerCase(isGerman()?'de':'en').includes(query))ancestors(d.path);
   const signature=JSON.stringify([status?.drive,status?.drive_instance,status?.detected,status?.mounted,rootLabel,rootKind,all,dirs,search.value,filter.value,sort.value,[...openDirectories].sort()]);
   if(signature!==listSignature){
     listSignature=signature;const fragment=document.createDocumentFragment();
@@ -184,7 +184,7 @@ function files(){
 }
 function filterChanged(){
   if(search.value.trim()||filter.value!=='all')for(const f of status?.files||[]){
-    if((filter.value==='all'||category(f)===filter.value)&&filePath(f).toLocaleLowerCase(de?'de':'en').includes(search.value.trim().toLocaleLowerCase(de?'de':'en'))){
+    if((filter.value==='all'||category(f)===filter.value)&&filePath(f).toLocaleLowerCase(isGerman()?'de':'en').includes(search.value.trim().toLocaleLowerCase(isGerman()?'de':'en'))){
       let path=parentPath(filePath(f));for(;;){openDirectories.add(path);if(!path)break;path=parentPath(path);}
     }
   }
@@ -214,7 +214,7 @@ const statusMessage=message=>({
   'SD unmount failed; do not remove card':t('SD-Karte konnte nicht ausgeh\u00e4ngt werden; Karte nicht entfernen','SD unmount failed; do not remove card')
 }[message]||message);
 function show(text,error=false){output.textContent=text;output.dataset.error=String(error);output.dataset.success=String(!!notice&&!error);}
-function rateText(rate){return new Intl.NumberFormat(de?'de-DE':'en-GB',{maximumFractionDigits:1}).format(rate/(rate>=1048576?1048576:1024))+(rate>=1048576?' MiB/s':' KiB/s');}
+function rateText(rate){return new Intl.NumberFormat(isGerman()?'de-DE':'en-GB',{maximumFractionDigits:1}).format(rate/(rate>=1048576?1048576:1024))+(rate>=1048576?' MiB/s':' KiB/s');}
 function remainingText(seconds){const s=Math.max(1,Math.ceil(seconds));return s<60?s+' s':s<3600?Math.floor(s/60)+' min '+s%60+' s':Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min';}
 function progress(label,name='',done=0,total=0,detail={}){
   show(label);const box=root.querySelector('.usb-progress'),track=box.querySelector('[role=progressbar]'),known=total>0||detail.known;box.hidden=false;box.dataset.indeterminate=String(!known||!!detail.committing);
@@ -243,7 +243,7 @@ async function api(path,params,expected=context()){
   return r.json();
 }
 function stamp(){return new Date().toISOString().replace(/[:.]/g,'-');}
-function button(label,action,needsSelection=false,symbol='file',parent=actions,iconOnly=false){const b=document.createElement('button');b.type='button';b.className='secondary'+(iconOnly?' usb-icon-button':'');b.innerHTML=icon(symbol);if(!iconOnly)b.append(document.createTextNode(label));b.title=b.ariaLabel=label;b.dataset.selection=needsSelection?'1':'0';b.onclick=()=>run(action);parent.appendChild(b);buttons.push(b);return b;}
+function button(label,action,needsSelection=false,symbol='file',parent=actions,iconOnly=false){const b=document.createElement('button');b.type='button';b.className='secondary'+(iconOnly?' usb-icon-button':'');b.innerHTML=icon(symbol);if(!iconOnly)b.append(document.createTextNode(''));b.usbLocalize=()=>{const text=typeof label==='function'?label():label;b.title=b.ariaLabel=text;if(!iconOnly&&b.lastChild.nodeValue!==text)b.lastChild.nodeValue=text};b.usbLocalize();b.dataset.selection=needsSelection?'1':'0';b.onclick=()=>run(action);parent.appendChild(b);buttons.push(b);return b;}
 function render(s){
   if(downloadToken&&(!s.mounted||s.token!==downloadToken||s.phase==='idle'||s.phase==='error')){downloadToken=0;if(s.phase==='error'){notice=statusMessage(s.message);noticeError=true;}}
   if(status&&(status.mounted!==s.mounted||!sameDrive(s,context()))){selection='';activeDirectory='';openDirectories.clear();openDirectories.add('');notice='';noticeError=false;}status=s;
@@ -322,7 +322,7 @@ cancelTransferButton.onclick=()=>{void cancelTransfer();};
 async function run(action){if(busy)return;busy=true;notice='';noticeError=false;controls();try{await action();}catch(e){notice=String(e);noticeError=true;}finally{const result=notice,error=noticeError;busy=false;root.querySelector('.usb-progress').hidden=true;await poll();if(result){notice=result;noticeError=error;show(notice,noticeError);}controls();}}
 async function prepareRead(){
   const expected=context(),f=chosen();if(!f)throw Error(t('Keine Datei','No file'));
-  if(pending?.mode==='read'&&f.size>readLimit())throw Error(t('Datei ist fuer diesen Import zu gross','File is too large for this import'));
+  if(pending?.mode==='read'&&f.size>readLimit())throw Error(t('Datei ist für diesen Import zu groß','File is too large for this import'));
   progress(t('Datei wird gelesen','Reading file'),filePath(f));
   await api('command',{action:'read',index:f.index},expected);
   const ready=await wait('ready',expected);render(ready);return {file:f,token:ready.token,expected};
@@ -387,7 +387,7 @@ function edit(action,exportData=null,expected=context()){
   const upload=action==='upload'?field(t('Datei','File'),'usb-upload','file'):null;
   const name=field(t('Name','Name'),'usb-new-name','text');name.required=true;name.autocomplete='off';name.value=exportData?.name||(action==='move'?(f?.name||sourcePath.slice(sourcePath.lastIndexOf('/')+1)):'');
   const label=document.createElement('label'),target=document.createElement('select'),targetWrap=document.createElement('div');label.htmlFor='usb-destination';label.textContent=t('Zielordner','Destination folder');target.id='usb-destination';target.dataset.noDirty='1';
-  const choices=directories().filter(d=>!movingDirectory||d.path!==sourcePath&&!d.path.startsWith(sourcePath+'/')).sort((a,b)=>a.path.localeCompare(b.path,de?'de':'en',{numeric:true}));
+  const choices=directories().filter(d=>!movingDirectory||d.path!==sourcePath&&!d.path.startsWith(sourcePath+'/')).sort((a,b)=>a.path.localeCompare(b.path,isGerman()?'de':'en',{numeric:true}));
   for(const d of choices)target.add(new Option('/'+d.path,String(d.index)));target.value=String((movingDirectory?choices.find(d=>d.path===parentPath(sourcePath)):current)?.index??0);targetWrap.append(label,target);fields.append(targetWrap);
   const path=document.createElement('div');path.className='usb-dialog-path';fields.appendChild(path);
   const updatePath=()=>{path.textContent='/'+(choices.find(d=>String(d.index)===target.value)?.path||'');};target.onchange=updatePath;updatePath();
@@ -418,15 +418,15 @@ function edit(action,exportData=null,expected=context()){
   dialog.showModal();(upload||name).focus();
 }
 const tools=root.querySelector('.usb-tools'),globalActions=root.querySelector('.usb-global');
-const expand=button(t('Alle Ordner aufklappen','Expand all folders'),()=>{},false,'expand',tools,true);
+const expand=button(()=>t('Alle Ordner aufklappen','Expand all folders'),()=>{},false,'expand',tools,true);
 expand.onclick=()=>{const dirs=directories();if(dirs.every(d=>openDirectories.has(d.path))){openDirectories.clear();openDirectories.add('');}else for(const d of dirs)openDirectories.add(d.path);files();};
-button(t('Datei hochladen','Upload file'),()=>{},false,'upload',globalActions).onclick=()=>edit('upload');
-button(t('Neuer Ordner','New folder'),()=>{},false,'folderPlus',globalActions).onclick=()=>edit('mkdir');
-button(t('Aktualisieren','Refresh'),async()=>{progress(t('Dateiliste wird aktualisiert','Refreshing files'));await api('command',{action:'refresh'});await wait('idle');},false,'refresh',tools,true);
-button(t('Auswerfen','Eject'),async()=>{progress(t('Laufwerk wird ausgeworfen','Ejecting drive'));await api('command',{action:'eject'});await wait('ejected');notice=t('Laufwerk kann entfernt werden','Drive can be removed');},false,'eject',tools,true);
-button(t('Herunterladen','Download'),async()=>{const {file,token}=await prepareRead(),a=document.createElement('a');a.href='/usb/file?token='+token;a.download=file.name;document.body.appendChild(a);a.click();a.remove();downloadToken=token;notice=t('Download gestartet: ','Download started: ')+file.name;show(notice);},true,'download').transfer=true;
-const move=button(t('Verschieben / Umbenennen','Move / Rename'),()=>{},false,'move');move.onclick=()=>edit('move');move.accept=f=>!!f||!!selectedDirectory()?.path;
-const remove=button(t('Löschen','Delete'),async()=>{
+button(()=>t('Datei hochladen','Upload file'),()=>{},false,'upload',globalActions).onclick=()=>edit('upload');
+button(()=>t('Neuer Ordner','New folder'),()=>{},false,'folderPlus',globalActions).onclick=()=>edit('mkdir');
+button(()=>t('Aktualisieren','Refresh'),async()=>{progress(t('Dateiliste wird aktualisiert','Refreshing files'));await api('command',{action:'refresh'});await wait('idle');},false,'refresh',tools,true);
+button(()=>t('Auswerfen','Eject'),async()=>{progress(t('Laufwerk wird ausgeworfen','Ejecting drive'));await api('command',{action:'eject'});await wait('ejected');notice=t('Laufwerk kann entfernt werden','Drive can be removed');},false,'eject',tools,true);
+button(()=>t('Herunterladen','Download'),async()=>{const {file,token}=await prepareRead(),a=document.createElement('a');a.href='/usb/file?token='+token;a.download=file.name;document.body.appendChild(a);a.click();a.remove();downloadToken=token;notice=t('Download gestartet: ','Download started: ')+file.name;show(notice);},true,'download').transfer=true;
+const move=button(()=>t('Verschieben / Umbenennen','Move / Rename'),()=>{},false,'move');move.onclick=()=>edit('move');move.accept=f=>!!f||!!selectedDirectory()?.path;
+const remove=button(()=>t('Löschen','Delete'),async()=>{
   const f=chosen(),d=selectedDirectory();if(!f&&!d?.path)return;
   const path=f?filePath(f):d.path;
   if(!confirm((f?t('Datei endgültig löschen?','Permanently delete file?'):t('Leeren Ordner endgültig löschen?','Permanently delete empty folder?'))+'\n/'+path))return;
@@ -435,20 +435,20 @@ const remove=button(t('Löschen','Delete'),async()=>{
   selection='';if(!f)activeDirectory=parentPath(d.path);notice=t('Gelöscht: ','Deleted: ')+path;
 },false,'trash',actions,true);remove.classList.add('danger');remove.accept=f=>!!f||!!selectedDirectory()?.path;
 if(purpose==='config'){
-  button(t('Backup auf USB / SD','Backup to USB / SD'),()=>{},false,'save',globalActions).onclick=()=>{if(confirm(t('Das Backup enthält Zugangsdaten. Auf diesem Laufwerk speichern?','The backup contains credentials. Save to this drive?')))void exportFrom('/config/export','open-fume-extractor-backup-'+stamp()+'.json');};
-  button(t('Backup auswählen','Select backup'),async()=>{const file=await selected();if(!/\.json$/i.test(file.name))throw Error('JSON required');await loadBackupFile(file);notice=t('Backup zur Prüfung ausgewählt','Backup selected for review');document.getElementById('backup_import_btn')?.scrollIntoView({block:'center'});},true,'backup').accept=f=>!!f&&/\.json$/i.test(f.name);
+  button(()=>t('Backup auf USB / SD','Backup to USB / SD'),()=>{},false,'save',globalActions).onclick=()=>{if(confirm(t('Das Backup enthält Zugangsdaten. Auf diesem Laufwerk speichern?','The backup contains credentials. Save to this drive?')))void exportFrom('/config/export','open-fume-extractor-backup-'+stamp()+'.json');};
+  button(()=>t('Backup auswählen','Select backup'),async()=>{const file=await selected();if(!/\.json$/i.test(file.name))throw Error('JSON required');await loadBackupFile(file);notice=t('Backup zur Prüfung ausgewählt','Backup selected for review');document.getElementById('backup_import_btn')?.scrollIntoView({block:'center'});},true,'backup').accept=f=>!!f&&/\.json$/i.test(f.name);
 }
 if(purpose==='update'){
   const targetArea=root.querySelector('.usb-target'),label=document.createElement('label');label.htmlFor='usb-target';label.textContent=t('Ziel','Target');targetArea.appendChild(label);
   const target=document.createElement('select');target.id='usb-target';target.dataset.noDirty='1';for(const [value,name] of [['master','MCU'],['module',t('Modul','Module')]])target.add(new Option(name,value));targetArea.appendChild(target);
   if(document.getElementById('c6_file'))target.add(new Option('ESP32-C6','c6'));
   const firmwareInput=()=>document.getElementById(target.value==='c6'?'c6_file':target.value==='master'?'master_fw_file':'module_fw_file');
-  const firmware=button(t('Firmware auswählen','Select firmware'),async()=>{const input=firmwareInput();if(!input||input.disabled||typeof DataTransfer==='undefined')throw Error(t('Updatefeld derzeit nicht verfügbar','Update field currently unavailable'));const file=await selected();if(!/\.bin$/i.test(file.name))throw Error('BIN required');const data=new DataTransfer();data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));notice=t('Firmware zur Prüfung ausgewählt','Firmware selected for review');input.scrollIntoView({block:'center'});},true,'firmware');firmware.accept=f=>!!f&&/\.bin$/i.test(f.name);firmware.transfer=true;firmware.unavailable=()=>!firmwareInput()||firmwareInput().disabled;target.onchange=controls;
+  const firmware=button(()=>t('Firmware auswählen','Select firmware'),async()=>{const input=firmwareInput();if(!input||input.disabled||typeof DataTransfer==='undefined')throw Error(t('Updatefeld derzeit nicht verfügbar','Update field currently unavailable'));const file=await selected();if(!/\.bin$/i.test(file.name))throw Error('BIN required');const data=new DataTransfer();data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));notice=t('Firmware zur Prüfung ausgewählt','Firmware selected for review');input.scrollIntoView({block:'center'});},true,'firmware');firmware.accept=f=>!!f&&/\.bin$/i.test(f.name);firmware.transfer=true;firmware.unavailable=()=>!firmwareInput()||firmwareInput().disabled;target.onchange=controls;
 }
 if(purpose==='trace'){
   button('CSV > USB / SD',()=>{},false,'save',globalActions).onclick=()=>diagDownload('csv',true);
   button('JSON > USB / SD',()=>{},false,'save',globalActions).onclick=()=>diagDownload('json',true);
-  button(t('Diagnose auf USB / SD','Diagnostics to USB / SD'),()=>{},false,'save',globalActions).onclick=()=>exportFrom('/diagnostics/state','open-fume-extractor-diagnostics-'+stamp()+'.json');
+  button(()=>t('Diagnose auf USB / SD','Diagnostics to USB / SD'),()=>{},false,'save',globalActions).onclick=()=>exportFrom('/diagnostics/state','open-fume-extractor-diagnostics-'+stamp()+'.json');
 }
 const accepts=(f,accept)=>!accept||accept.split(',').some(ext=>ext.trim().startsWith('.')&&f.name.toLowerCase().endsWith(ext.trim().toLowerCase()));
 function finishPicker(value){
@@ -495,9 +495,12 @@ if(picker){
     else if(pending===request&&result!==undefined)finishPicker(result);
   };
 }
+const contextualActions=new WeakMap();
 function contextualButton(source,label,action){
+  const text=()=>typeof label==='function'?label():label,existing=contextualActions.get(source);
+  if(existing){if(existing.lastChild.nodeValue!==text())existing.lastChild.nodeValue=text();return existing}
   if(source.dataset.usbAction)return;source.dataset.usbAction='1';
-  const b=document.createElement('button');b.type='button';b.className='secondary ofe-usb-action';b.innerHTML=icon('usb');b.append(document.createTextNode(label));
+  const b=document.createElement('button');b.type='button';b.className='secondary ofe-usb-action';b.innerHTML=icon('usb');b.append(document.createTextNode(text()));contextualActions.set(source,b);
   const sync=()=>{b.disabled=source.matches(':disabled')||b.dataset.busy==='1';};
   b.onclick=async()=>{if(source.matches(':disabled')||b.dataset.busy==='1')return;b.dataset.busy='1';sync();try{await action();}catch(e){alert(String(e));}finally{delete b.dataset.busy;sync();}};
   new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['disabled']});sync();
@@ -506,32 +509,36 @@ function contextualButton(source,label,action){
   return b;
 }
 function enhanceFileActions(){
-  for(const input of document.querySelectorAll('input[type=file]:not([data-usb-action])')){
+  for(const input of document.querySelectorAll('input[type=file]')){
     if(root.contains(input))continue;
     const firmware=['master_fw_file','module_fw_file','c6_file'].includes(input.id);
     if(!firmware&&input.id!=='backup_file'&&!/^uni_file_\d+$/.test(input.id))continue;
-    contextualButton(input,firmware?t('Von USB / SD installieren','Install from USB / SD'):t('Von USB / SD laden','Load from USB / SD'),async()=>{
+    contextualButton(input,()=>firmware?t('Von USB / SD installieren','Install from USB / SD'):t('Von USB / SD laden','Load from USB / SD'),async()=>{
       if(input.disabled)return;
-      const file=await window.ofeUsbPick({accept:input.accept,title:firmware?t('Firmware von USB / SD','Firmware from USB / SD'):t('Datei von USB / SD','File from USB / SD')});
+      const file=await window.ofeUsbPick({accept:input.accept,maxBytes:/^uni_file_/.test(input.id)?8192:undefined,title:firmware?t('Firmware von USB / SD','Firmware from USB / SD'):t('Datei von USB / SD','File from USB / SD')});
       if(!file||!input.isConnected||input.disabled)return;
       const data=new DataTransfer();data.items.add(file);input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));
     });
   }
   const backup=document.querySelector('a[href="/config/export"]');
-  if(backup)contextualButton(backup,t('Auf USB / SD speichern','Save to USB / SD'),async()=>{if(confirm(t('Das Backup enth\u00e4lt Zugangsdaten. Auf USB / SD speichern?','The backup contains credentials. Save to USB / SD?')))await exportFrom('/config/export','open-fume-extractor-backup-'+stamp()+'.json');});
+  if(backup)contextualButton(backup,()=>t('Auf USB / SD speichern','Save to USB / SD'),async()=>{if(confirm(t('Das Backup enth\u00e4lt Zugangsdaten. Auf USB / SD speichern?','The backup contains credentials. Save to USB / SD?')))await exportFrom('/config/export','open-fume-extractor-backup-'+stamp()+'.json');});
   const exporters={universalExport,universalProtocolBuilderExport,modbusBuilderExport};
   const fanioExport=document.getElementById('fanio_editor_export');
-  if(fanioExport)contextualButton(fanioExport,t('Auf USB / SD speichern','Save to USB / SD'),()=>window.fanIoEditorExport(true));
+  if(fanioExport)contextualButton(fanioExport,()=>t('Auf USB / SD speichern','Save to USB / SD'),()=>window.fanIoEditorExport(true));
   const fanioImport=document.getElementById('fanio_editor_import_btn');
-  if(fanioImport)contextualButton(fanioImport,t('Von USB / SD laden','Load from USB / SD'),()=>window.fanIoEditorImportUsb());
-  for(const b of document.querySelectorAll('button[onclick]:not([data-usb-action])')){
-    const call=b.getAttribute('onclick')||'',profile=call.match(/^(universalExport|universalProtocolBuilderExport|modbusBuilderExport)\((\d+)\)$/),trace=call.match(/^diagDownload\(['"](csv|json)['"]\)$/);
-    if(profile)contextualButton(b,t('Auf USB / SD speichern','Save to USB / SD'),()=>exporters[profile[1]](Number(profile[2]),true));
-    else if(trace){const save=contextualButton(b,t('Auf USB / SD','To USB / SD'),()=>diagDownload(trace[1],true));if(save)save.title=trace[1].toUpperCase()+' > USB / SD';}
+  if(fanioImport)contextualButton(fanioImport,()=>t('Von USB / SD laden','Load from USB / SD'),()=>window.fanIoEditorImportUsb());
+  for(const b of document.querySelectorAll('button[id^="upb_import_"],button[id^="mb_import_"]')){
+    const match=b.id.match(/^(upb|mb)_import_(\d+)$/);if(!match)continue;
+    contextualButton(b,()=>t('Von USB / SD laden','Load from USB / SD'),()=>window.profileBuilderImportUsb(Number(match[2]),match[1]==='mb'?'modbus':'universal'));
   }
-  const quality=document.getElementById('rq_export');if(quality)contextualButton(quality,t('Auf USB / SD','To USB / SD'),()=>window.ofeRs485QualityExport(true));
+  for(const b of document.querySelectorAll('button[onclick]')){
+    const call=b.getAttribute('onclick')||'',profile=call.match(/^(universalExport|universalProtocolBuilderExport|modbusBuilderExport)\((\d+)\)$/),trace=call.match(/^diagDownload\(['"](csv|json)['"]\)$/);
+    if(profile)contextualButton(b,()=>t('Auf USB / SD speichern','Save to USB / SD'),()=>exporters[profile[1]](Number(profile[2]),true));
+    else if(trace){const save=contextualButton(b,()=>t('Auf USB / SD','To USB / SD'),()=>diagDownload(trace[1],true));if(save)save.title=trace[1].toUpperCase()+' > USB / SD';}
+  }
+  const quality=document.getElementById('rq_export');if(quality)contextualButton(quality,()=>t('Auf USB / SD','To USB / SD'),()=>window.ofeRs485QualityExport(true));
   for(const snapshot of document.querySelectorAll('[data-diag-snapshot]:not([data-usb-action])')){
-    const save=contextualButton(snapshot,t('Auf USB / SD','To USB / SD'),()=>exportFrom('/diagnostics/state','open-fume-extractor-diagnostics-'+stamp()+'.json'));
+    const save=contextualButton(snapshot,()=>t('Auf USB / SD','To USB / SD'),()=>exportFrom('/diagnostics/state','open-fume-extractor-diagnostics-'+stamp()+'.json'));
     if(save)save.dataset.usbDiagnostics='1';
   }
 }
@@ -539,6 +546,22 @@ function enhanceFileActions(){
 function universalExport(...args){return window.universalExport?.(...args);}
 function universalProtocolBuilderExport(...args){return window.universalProtocolBuilderExport?.(...args);}
 function modbusBuilderExport(...args){return window.modbusBuilderExport?.(...args);}
+function localizeStorage(){
+  const labels=[['label[for="usb-drive"]','Laufwerk','Drive'],['label[for="usb-search"]','Suche','Search'],['label[for="usb-kind"]','Dateityp','File type'],['label[for="usb-sort"]','Sortierung','Sort'],['.usb-list-head span:nth-child(1)','Dateiname','File name'],['.usb-list-head span:nth-child(2)','Typ','Type'],['.usb-list-head span:nth-child(3)','Gr\u00f6\u00dfe','Size'],['.usb-diagnostics summary','USB-Diagnose','USB diagnostics'],['.usb-dialog-cancel','Abbrechen','Cancel']];
+  for(const [selector,de,en] of labels){const e=root.querySelector(selector);if(e&&e.textContent!==t(de,en))e.textContent=t(de,en)}
+  list.setAttribute('aria-label',t('Dateien','Files'));
+  cancelTransferButton.lastChild.nodeValue=t('\u00dcbertragung abbrechen','Cancel transfer');
+  groups={all:t('Alle Dateien','All files'),firmware:'Firmware',backup:t('Sicherungen','Backups'),logs:t('Protokolle','Logs'),profile:t('Profile','Profiles'),data:t('Daten','Data')};
+  for(const o of filter.options)o.textContent=groups[o.value];
+  for(const o of sort.options)if(o.value.startsWith('size'))o.textContent=t('Gr\u00f6\u00dfe','Size')+(o.value.endsWith('desc')?' \u2193':' \u2191');
+  for(const b of buttons)b.usbLocalize();
+  if(picker){
+    picker.querySelector('.usb-picker-cancel').textContent=t('Abbrechen','Cancel');
+    const close=picker.querySelector('.usb-picker-close');close.title=close.ariaLabel=t('Schlie\u00dfen','Close');
+  }
+  driveSignature='';listSignature='';files();controls();
+}
+document.addEventListener('ofe-language-change',()=>{enhanceFileActions();localizeStorage()});
 if(purpose==='picker'||purpose==='browser'){
   const nav=document.querySelector('header nav.nav,header .nav');
   if(nav&&!nav.querySelector('a[href="/usb"]')){const link=document.createElement('a');link.href='/usb';link.className='btn '+(purpose==='browser'?'active':'secondary')+' ofe-usb-nav';link.innerHTML=icon('usb')+'USB / SD';nav.insertBefore(link,nav.querySelector('button.danger'));}

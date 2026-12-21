@@ -2266,13 +2266,13 @@ function jbcFaeIdentityInfo(f,role){
     if(p.length){
       const value=p.map(hex2).join(' ');
       h=jbcField(u('Hardware-ID','Hardware ID'),value,p.length===8?'primary':'warn');
-      if(p.length!==8)h+=jbcField(u('Laenge','Length'),p.length+' / 8 B','warn');
+      if(p.length!==8)h+=jbcField(u('Länge','Length'),p.length+' / 8 B','warn');
       summary=value;
     }
   }else if(c===0x1F&&response){
     format='device ID write acknowledgement';
     const ack=p.length===1&&p[0]===0x06;
-    summary=ack?'ACK':u('Unerwartete Bestaetigung','Unexpected acknowledgement');
+    summary=ack?'ACK':u('Unerwartete Bestätigung','Unexpected acknowledgement');
     h=jbcField('ACK',ack?'0x06':(p.map(hex2).join(' ')||'-'),ack?'primary':'warn');
   }else if(c===0x21){
     format='ASCII firmware';

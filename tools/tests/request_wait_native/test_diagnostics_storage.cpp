@@ -63,5 +63,15 @@ int main() {
   failed.busDiagRecordTx(f); failed.busDiagRecordRx(f);
   assert(failed.ofe_tx_frames_==1 && failed.ofe_rx_frames_==1);
   internal_available=true; assert(failed.initBusDiagnostics()); free(failed.bus_module_diag_);
-  puts("PASS: actual diagnostics allocation, PSRAM/internal fallback, failure/retry, defaults, 96 addresses, counters and WLAN separation");
+  MasterScheduler traced;
+  Frame discovery;discovery.dst=ADDR_BROADCAST;discovery.src=ADDR_MASTER;discovery.cmd=CMD_DISCOVER_UID;
+  traced.busDiagRecordTx(discovery);assert(traced.traced==0);
+  traced.trace_stats_.active=true;
+  traced.busDiagRecordTx(discovery);assert(traced.traced==1 && traced.trace_stats_.requests==1);
+  discovery.src=0x20;discovery.dst=ADDR_MASTER;discovery.cmd=CMD_DISCOVER_UID|0x80;
+  traced.busDiagRecordRx(discovery);assert(traced.traced==2 && traced.trace_stats_.responses==1);
+  traced.link_.network=true;traced.busDiagRecordRx(discovery);assert(traced.traced==2);
+  traced.link_.network=false;traced.trace_stats_.target_addr=0x20;
+  traced.busDiagRecordRx(discovery);assert(traced.traced==2);
+  puts("PASS: actual diagnostics allocation, fallback, 96 addresses, discovery TX/RX captured only for active global physical trace, counters and WLAN separation");
 }

@@ -18,6 +18,13 @@ erscheint als Dialog, der eigenstaendige Dateimanager unter **USB**.
 Die Statusseite ist die zentrale Betriebsansicht. Sie zeigt Bereitschaft,
 angeforderte Leistung, Alarme, Hauptsignalweg und alle eingelernten Module.
 
+Bei MCU-P4 zeigt das LAN-Symbol den Link gruen und gemessene TX/RX-Aktivitaet
+gelb. Ab 2.1.93RC wird die zeitversetzte Aktivitaet als kurze Impulse mit
+mindestens 60 ms Dunkelpause dargestellt, damit hoher Datenverkehr nicht nur
+als Dauerlicht erscheint. Ohne Aktivitaet entsteht kein eigenstaendiges Blinken;
+bei getrenntem Link erlischt die Anzeige. Dies ist keine exakte Nachbildung des
+elektrischen LED-Signals am PHY und veraendert den Netzwerkverkehr nicht.
+
 ### Modul lokalisieren
 
 Der Zielscheiben-Button neben Neustart startet und beendet die Lokalisierung.
@@ -210,6 +217,13 @@ Raw-Daten bleiben fuer die Analyse erhalten. **Von USB laden/installieren**
 waehlt eine Datei, startet aber noch keinen Import oder Flashvorgang.
 Firmware, Zielhardware und Bestaetigung werden separat geprueft. Auf MCU-S3
 weiterhin den Browser-Download/-Upload verwenden.
+
+Ab MCU 2.1.92RC bieten die grafischen Universal-RS232- und Modbus-Editoren
+**Importieren** vom Rechner/Handy sowie auf MCU-P4 **Von USB / SD laden**.
+Passende `.ofeprofile`-, `.txt`- und `.json`-Profile duerfen maximal 8192 Byte
+gross sein. Der Import ist zunaechst ein ungespeicherter Entwurf; erst nach der
+Pruefung mit **Erzeugen & speichern** ins Modul uebernehmen. Abbrechen oder eine
+abgewiesene Datei veraendern den bisherigen Entwurf nicht.
 
 ## Entwicklermodus
 

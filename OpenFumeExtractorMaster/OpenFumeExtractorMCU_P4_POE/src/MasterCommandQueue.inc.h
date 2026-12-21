@@ -115,6 +115,7 @@ static void master_command_execute(MasterCommandRequest& r) {
   switch (r.type) {
     case MASTER_CMD_SCAN_REQUEST:
       scheduler.requestScanKnownModules(r.flag1, r.flag2);
+      r.dw1 = scheduler.scanJobId();
       r.result = true;
       break;
 
@@ -396,12 +397,14 @@ static bool master_read_is_main() {
   return !master_command_queue_normal || xTaskGetCurrentTaskHandle() == master_command_loop_task;
 }
 
-static bool master_cmd_request_scan(bool with_auto_address, bool prune_missing) {
+static bool master_cmd_request_scan(bool with_auto_address, bool prune_missing, uint32_t* scan_id = nullptr) {
   MasterCommandRequest r;
   r.type = MASTER_CMD_SCAN_REQUEST;
   r.flag1 = with_auto_address;
   r.flag2 = prune_missing;
-  return master_command_submit(r);
+  const bool ok = master_command_submit(r);
+  if (ok && scan_id) *scan_id = r.dw1;
+  return ok;
 }
 
 static bool master_cmd_trace_start(uint8_t addr, bool local_trace) {

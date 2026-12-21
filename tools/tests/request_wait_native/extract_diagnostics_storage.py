@@ -32,6 +32,10 @@ STRUCT
            bool lastRxWasNetwork() { return network; } bool network=false; } link_;
   uint32_t ofe_tx_frames_=0, ofe_rx_frames_=0;
   uint64_t ofe_tx_wire_bytes_=0, ofe_rx_wire_bytes_=0;
+  enum { TRACE_TX, TRACE_RX };
+  struct { bool active=false; uint8_t target_addr=0; unsigned requests=0,responses=0; } trace_stats_;
+  unsigned traced=0;
+  void traceLog(uint8_t,uint8_t,uint8_t,uint8_t,const uint8_t*,uint8_t,uint16_t,const char*,uint8_t) { ++traced; }
   bool initBusDiagnostics();
   int16_t busDiagIndex(uint8_t) const;
   bool busModuleDiag(uint8_t, BusModuleDiag&) const;

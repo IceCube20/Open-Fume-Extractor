@@ -12,6 +12,7 @@ struct Scheduler {
   uint8_t output = 0x20, preferred = 0;
   ofe_module_alarm::State moduleAlarmState(const ModuleRecord& rec) const { return ofe_module_alarm::evaluate(rec, output, preferred); }
 } scheduler;
+static const Scheduler& master_read_scheduler() { return scheduler; }
 #include "module_web_led.inc.h"
 #include "module_led_sync.inc.h"
 

@@ -5,6 +5,7 @@
 // Web control handlers for extractor settings, routing, module actions and restart.
 
 static void web_handle_scan() {
+  uint32_t scan_id = 0;
   heap_diag_set_context(HEAP_DIAG_CTX_WEB, "module_scan");
   heap_diag_sample("module_scan_begin");
   if (web.hasArg("addr")) {
@@ -21,14 +22,17 @@ static void web_handle_scan() {
     // JOIN/hotplug discovery is also non-pruning.
     const bool prune_missing = !address_bus;
 
-    if (!master_cmd_request_scan(address_bus, prune_missing)) {
+    if (!master_cmd_request_scan(address_bus, prune_missing, &scan_id)) {
       web.send(503, "text/plain; charset=utf-8", "scan command queue busy");
       return;
     }
   }
   heap_diag_sample("module_scan_end");
   heap_diag_clear_context(HEAP_DIAG_CTX_WEB);
-  web.send(200, "application/json", "{\"ok\":true}");
+  String result = F("{\"ok\":true,\"scan_id\":");
+  result += scan_id;
+  result += '}';
+  web.send(200, "application/json", result);
 }
 
 static void web_handle_module_label() {
@@ -213,12 +217,12 @@ static void web_handle_jbc_usb_config() {
     const uint8_t request[2] = {JBC_USB_CONFIG_SERVICE_READ, (uint8_t)command};
     if (!master_cmd_set_jbc_usb_config(addr, request, sizeof(request))) {
       web.send(409, "text/plain; charset=utf-8",
-               web_text("Abfrage nicht angenommen; Modul belegt oder Funktion nicht unterstuetzt",
+               web_text("Abfrage nicht angenommen; Modul belegt oder Funktion nicht unterstützt",
                         "Read not accepted; module busy or function unsupported"));
       return;
     }
     web.send(202, "text/plain; charset=utf-8",
-             web_text("Abfrage vorgemerkt; Antwort noch nicht bestaetigt",
+             web_text("Abfrage vorgemerkt; Antwort noch nicht bestätigt",
                       "Read queued; response not yet confirmed"));
     return;
   }
@@ -1145,12 +1149,19 @@ static void web_handle_routing_rule() {
 }
 
 static void web_handle_language_set() {
-  String lang = web.hasArg("lang") ? web.arg("lang") : String("de");
-  if (lang != "en") lang = "de";
-  lang.toCharArray(web_lang, sizeof(web_lang));
-  master_prefs.begin(MasterSettingsStore::NS_CFG, false);
-  master_prefs.putString(MasterSettingsStore::KEY_LANG, lang);
+  String lang = web.arg("lang");
+  if (lang != "en" && lang != "de") {
+    web.send(400, "text/plain; charset=utf-8", "invalid language"); return;
+  }
+  if (!master_prefs.begin(MasterSettingsStore::NS_CFG, false)) {
+    web.send(507, "text/plain; charset=utf-8", "failed to open language settings"); return;
+  }
+  const bool saved = master_prefs.putString(MasterSettingsStore::KEY_LANG, lang) == lang.length();
   master_prefs.end();
+  if (!saved) {
+    web.send(507, "text/plain; charset=utf-8", "failed to persist language"); return;
+  }
+  lang.toCharArray(web_lang, sizeof(web_lang));
   mqtt_discovery_published = false;
   mqtt_next_discovery_check_ms = 0;
   mqtt_last_publish_ms = 0;

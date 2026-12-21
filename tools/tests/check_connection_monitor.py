@@ -19,7 +19,7 @@ def native():
     receivers=[]
     for name in MODULES:
         source=(ROOT/'Module'/name/(name+'.ino')).read_text(encoding='utf-8-sig')
-        receivers.append('namespace '+name+' {\nstatic uint8_t module_addr=0x30;\nstatic uint32_t last_master_ms=0;\nstatic ofe_connection::Policy connection_monitor;\nstatic OfeStatusLed ofe_status_leds;\nstatic uint8_t status_led_sync_brightness(uint8_t n){return n;}\n'+function(source,'handle_led_sync')+'\n}\n')
+        receivers.append('namespace '+name+' {\nstatic uint8_t module_addr=0x30;\nstatic uint32_t last_master_ms=0;\nstatic constexpr uint32_t OFE_STATUS_LED_MASTER_TIMEOUT_MS=8000;\nstatic ofe_connection::Policy connection_monitor;\nstatic OfeStatusLed ofe_status_leds;\nstatic uint8_t status_led_sync_brightness(uint8_t n){return n;}\n'+function(source,'handle_led_sync')+'\n}\n')
         for header in ('OfeConnectionMonitor.h','OfeConnectionLed.h'):
             assert (ROOT/'Module'/name/'src'/header).read_bytes()==(SRC/header).read_bytes()
     (OUT/'module_led_sync.inc.h').write_text('\n'.join(receivers),encoding='utf-8')

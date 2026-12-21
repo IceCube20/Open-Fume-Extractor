@@ -374,7 +374,7 @@ static const uint16_t HW_VERSION = 0x0200;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 48
+#define OFE_MODULE_FW_PATCH 49
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -2646,7 +2646,7 @@ static String fault_name(uint16_t value, uint8_t module_type = MODULE_UNKNOWN) {
   if (value & 0x0400) add_tr("Low RPM", "Drehzahl zu gering");
   if (module_type == MODULE_UNIVERSAL_RS232 || module_type == MODULE_MODBUS_RTU) {
     if (value & 0x0800) add_tr("Repeated response timeouts", "Wiederholte Antwort-Timeouts");
-    if (value & 0x1000) add_tr("Repeated checksum errors", "Gehaeufte Pruefsummenfehler");
+    if (value & 0x1000) add_tr("Repeated checksum errors", "Gehäufte Prüfsummenfehler");
     if (value & 0x2000) add_tr("Repeated Modbus exceptions", "Wiederholte Modbus-Exceptions");
   }
   if (!out.length()) out = String("0x") + String(value, HEX);
@@ -10781,7 +10781,11 @@ static uint8_t status_led_sync_brightness(uint8_t pct) {
 }
 
 static void handle_led_sync(const Frame& req) {
-  if (req.src == ADDR_MASTER) last_master_ms = millis();
+  if (req.src != ADDR_MASTER || req.len < 6) return;
+  const uint32_t now = millis();
+  // Broadcasts keep an established link alive, but cannot discover this module.
+  if (last_master_ms && uint32_t(now - last_master_ms) <= OFE_STATUS_LED_MASTER_TIMEOUT_MS)
+    last_master_ms = now;
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
@@ -10795,16 +10799,11 @@ static void handle_frame(const Frame& req) {
     req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE, &mutex_wait_us);
   displayTransportDiagnostics().record(OfeDisplayTransportDiagnostics::DetailMutex, mutex_wait_us, millis());
   if (display_wifi.handleConfig(req)) return;
-  if (req.src == ADDR_MASTER) {
-    last_master_ms = millis();
-    if (ui_needs_defer()) ui_defer_flags(UI_DEFER_MASTER_LINK);
-    else if (lv_update_master_link_ui()) lv_update_app_values();
-  }
   bus_update_monitor_foreign_frame(req);
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
-    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
-      last_master_ms = millis();
+    if (req.src == ADDR_MASTER)
+      ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis());
     return;
   }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
@@ -10819,7 +10818,11 @@ static void handle_frame(const Frame& req) {
     }
     return;
   }
-  if (req.src == ADDR_MASTER) last_master_ms = millis();
+  if (req.src == ADDR_MASTER) {
+    last_master_ms = millis();
+    if (ui_needs_defer()) ui_defer_flags(UI_DEFER_MASTER_LINK);
+    else if (lv_update_master_link_ui()) lv_update_app_values();
+  }
 
   if (ofe_handle_power_save_command(req, bus, module_addr, ofe_status_leds, false,
                                     module_eco_mode, module_light_sleep_armed)) return;

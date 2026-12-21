@@ -314,6 +314,9 @@ public:
     OFE_COPY_READ_FIELD(display_update_active_);
     OFE_COPY_READ_FIELD(desired_jbc_settings_);
     OFE_COPY_READ_FIELD(have_jbc_settings_);
+    OFE_COPY_READ_FIELD(scan_job_active_);
+    OFE_COPY_READ_FIELD(scan_job_id_);
+    OFE_COPY_READ_FIELD(scan_job_completed_id_);
     memcpy(out.input_rules_, input_rules_, sizeof(input_rules_));
     out.system_alarm_sample_valid_ = false;
 #undef OFE_COPY_READ_FIELD
@@ -355,6 +358,8 @@ public:
   void requestScanKnownModules(bool with_auto_address = false, bool prune_missing = false);
   void requestStartupScan();
   bool scanJobActive() const { return scan_job_active_; }
+  uint32_t scanJobId() const { return scan_job_id_; }
+  uint32_t scanJobCompletedId() const { return scan_job_completed_id_; }
   bool consumeScanJobFinished() { const bool done = scan_job_finished_; scan_job_finished_ = false; return done; }
   void probeModule(uint8_t addr);
   uint8_t jbcAddr() const { return active_jbc_addr_; }
@@ -727,6 +732,8 @@ private:
   bool pending_hotplug_full_scan_ = false;
   uint8_t pending_hotplug_addr_ = jbc_rs485::ADDR_INVALID;
   bool scan_job_active_ = false;
+  uint32_t scan_job_id_ = 0;
+  uint32_t scan_job_completed_id_ = 0;
   StartupScanRecovery startup_scan_recovery_;
   bool scan_job_missing_only_ = false;
   bool scan_job_auto_address_ = false;

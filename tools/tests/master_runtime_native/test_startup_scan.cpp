@@ -6,6 +6,8 @@
 
 static uint32_t now_ms = 0;
 static uint32_t millis() { return now_ms; }
+static constexpr uint32_t HOTPLUG_DISCOVERY_INTERVAL_MS = 120000UL;
+struct SchedulerBusLock { bool locked; SchedulerBusLock(bool available, uint32_t) : locked(available) {} };
 struct ModuleRecord { uint8_t addr; bool online; };
 struct Registry {
   std::vector<ModuleRecord> records;
@@ -24,22 +26,31 @@ struct MasterScheduler {
   bool scan_job_active_ = false, scan_job_missing_only_ = false;
   bool scan_job_auto_address_ = false, scan_job_auto_done_ = true;
   bool scan_job_prune_missing_ = false, scan_job_finished_ = false;
+  uint32_t scan_job_id_ = 0, scan_job_completed_id_ = 0;
   bool pending_hotplug_scan_ = false, ota = false;
+  bool bus_mutex_ = true, uid_discovery_running_ = false;
+  struct Discovery { void cancel() {} } uid_discovery_;
   uint8_t scan_job_next_addr_ = 0x10;
   uint32_t last_scan_job_step_ms_ = 0, hotplug_discovery_window_until_ms_ = 0;
+  uint32_t last_hotplug_discovery_ms_ = 0;
+  uint32_t pending_hotplug_scan_ms_ = 0;
   std::vector<uint8_t> probes;
   unsigned readdressed = 0, roles = 0;
+  bool preserve_addresses = false, expect_discovery_before_info = false;
+  std::vector<uint8_t> phases;
   bool firmwareUpdateActive() const { return ota; }
-  void autoAddressModules(bool) { ++readdressed; }
-  void scanAddress(uint8_t addr) { probes.push_back(addr); }
+  void autoAddressModules(bool preserve) { ++readdressed; preserve_addresses = preserve; phases.push_back(1); }
+  void scanAddress(uint8_t addr) { if(expect_discovery_before_info)assert(readdressed); probes.push_back(addr); phases.push_back(2); }
   void selectRoles() { ++roles; }
   void updateJbcAggregate() {}
   void updateInputRouting() {}
+  void pruneScanModules() { registry_.removeScanUnseen(); }
   void requestScanKnownModules(bool with_auto_address = false, bool prune_missing = false);
   void requestStartupScan();
   void pollStartupScan();
   void startScanJob(bool, bool, bool);
   void pollScanJob();
+  bool hotplugDispatchDue(uint32_t now) const;
 };
 #include "generated_startup_scan.inc.h"
 
@@ -133,10 +144,62 @@ static void test_busy() {
   finish(s);
 }
 
+static void test_manual_scan_forces_discovery(uint32_t start) {
+  MasterScheduler s;
+  now_ms = start;
+  s.last_hotplug_discovery_ms_ = start;
+  s.expect_discovery_before_info = true;
+  s.requestScanKnownModules(false, true); // Same flags as the Web scan button.
+  const uint32_t first_scan=s.scan_job_id_;
+  assert(first_scan && s.scan_job_completed_id_!=first_scan);
+  assert(s.scan_job_auto_address_ && !s.scan_job_auto_done_);
+  s.pending_hotplug_scan_ = true;
+  s.pending_hotplug_scan_ms_ = start - 1000U;
+  assert(!s.hotplugDispatchDue(now_ms)); // Pending JOIN must not replace the manual job.
+  now_ms += 10;
+  s.bus_mutex_ = false;
+  s.pollScanJob();
+  assert(s.scan_job_active_ && s.probes.empty()); // No lost scan on a busy bus.
+  s.bus_mutex_ = true;
+  finish(s);
+  assert(s.scan_job_completed_id_==first_scan);
+  assert(s.probes.size() == 96 && s.registry_.pruned == 1 && s.readdressed == 1);
+  assert(s.preserve_addresses && s.phases.front() == 1);
+  assert(s.hotplugDispatchDue(now_ms)); // Deferred JOIN is retained, not discarded.
+  // Full discovery is performed directly, not scheduled behind the automatic interval.
+  assert(uint32_t(millis() - start) < 1000);
+  for(unsigned attempt=0;attempt<3;++attempt){
+    s.phases.clear();s.requestScanKnownModules(false,true);finish(s);
+    assert(s.phases.front()==1 && s.preserve_addresses);
+  }
+  const unsigned before=s.readdressed;
+  s.last_hotplug_discovery_ms_ = millis();
+  s.startScanJob(false, false, true); // Normal fallback must not start a search loop.
+  finish(s);
+  assert(s.readdressed==before); // Normal fallback must not start another full discovery.
+  assert(uint32_t(millis() - s.last_hotplug_discovery_ms_) < HOTPLUG_DISCOVERY_INTERVAL_MS);
+}
+
+static void test_completion_generation() {
+  MasterScheduler s;
+  s.scan_job_id_=UINT32_MAX-1;
+  s.requestScanKnownModules(false,true);
+  assert(s.scan_job_id_==UINT32_MAX && s.scan_job_completed_id_==0);
+  finish(s);assert(s.scan_job_completed_id_==UINT32_MAX);
+  s.scan_job_finished_=false; // The main loop may consume the transient completion flag.
+  assert(s.scan_job_completed_id_==UINT32_MAX);
+  s.requestScanKnownModules(false,true);assert(s.scan_job_id_==1);
+  assert(s.scan_job_completed_id_==UINT32_MAX);
+  finish(s);assert(s.scan_job_completed_id_==1);
+}
+
 int main() {
   test_deadlines(0);
   test_deadlines(UINT32_MAX - 1000);
   test_startup_and_manual();
   test_busy();
-  std::puts("PASS: bounded startup retries, missing-only scans, stable addresses, manual ownership, OTA/discovery guards, wraparound");
+  test_manual_scan_forces_discovery(1000);
+  test_manual_scan_forces_discovery(UINT32_MAX - 100);
+  test_completion_generation();
+  std::puts("PASS: startup retries, manual Web flags run full discovery BEFORE INFO with remembered addresses preserved, repeated requests, busy bus, no fallback loop, OTA/discovery guards, wraparound");
 }

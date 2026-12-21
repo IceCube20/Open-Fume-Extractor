@@ -28,8 +28,9 @@ The gallery also includes [full video demos and cropped display photos](docs/PRO
 
 ## Documentation
 
-- [2.1.91 RC release notes / Release-Hinweise](docs/RELEASE-2.1.91RC.md)
-- [RGB displays: S3 1.4.88RC / P4 1.0.48RC and LVGL 9.6.1](docs/Display-LVGL-9.6.1.md)
+- [2.1.97 RC release notes / Release-Hinweise](docs/RELEASE-2.1.97RC.md)
+- [Current firmware versions and downloads](docs/FIRMWARE.md)
+- [RGB displays and LVGL 9.6.1 compatibility](docs/Display-LVGL-9.6.1.md)
 - [Display orientation without reboot](docs/Display-Orientation.md)
 - [Fan/IO configurable minimum RPM](docs/FANIO_RPM_MONITORING.md)
 - [RGB render defaults](docs/Display-Render-Profiles.md)

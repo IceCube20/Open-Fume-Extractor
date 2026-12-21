@@ -67,9 +67,11 @@ if len(sys.argv) > 6:
               function(mqtt, "ha_route_metadata_key"), function(mqtt, "ha_append_route_options")]
     Path(sys.argv[6]).write_text("\n\n".join(pieces), encoding="utf-8")
 if len(sys.argv) > 7:
-    Path(sys.argv[7]).write_text("\n\n".join(function(scheduler, name) for name in
-        ("requestScanKnownModules", "requestStartupScan", "pollStartupScan", "startScanJob", "pollScanJob")),
-        encoding="utf-8")
+    scan_methods = [function(scheduler, name) for name in
+                    ("requestScanKnownModules", "requestStartupScan", "pollStartupScan", "startScanJob", "pollScanJob")]
+    scan_condition = re.search(r'if \((pending_hotplug_scan_ &&[^\n]+)\) \{', scheduler)[1]
+    scan_methods.append('bool MasterScheduler::hotplugDispatchDue(uint32_t now) const { return ' + scan_condition + '; }')
+    Path(sys.argv[7]).write_text("\n\n".join(scan_methods), encoding="utf-8")
 if len(sys.argv) > 8:
     power = (root / "ModulePowerSaveState.h").read_text(encoding="utf-8")
     pieces = [function(power, "module_update_uptime")]

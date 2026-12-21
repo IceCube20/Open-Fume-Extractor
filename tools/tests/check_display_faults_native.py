@@ -49,7 +49,7 @@ static const char* tr(const char* en,const char* de) {return german?de:en;}
         assert(fault_name(0x101,type)==std::string(local)+", "+rpm);
         assert(fault_name(5,type)==std::string(local)+", "+tr("Filter full","Filter voll"));
         assert(fault_name(0x800,type)==tr("Repeated response timeouts","Wiederholte Antwort-Timeouts"));
-        assert(fault_name(0x1000,type)==tr("Repeated checksum errors","Gehaeufte Pruefsummenfehler"));
+        assert(fault_name(0x1000,type)==tr("Repeated checksum errors","Geh\303\244ufte Pr\303\274fsummenfehler"));
         assert(fault_name(0x2000,type)==tr("Repeated Modbus exceptions","Wiederholte Modbus-Exceptions"));
       }
       assert(fault_name(1,MODULE_WELLER_ZERO_SMOG)==tr("Weller device bus error","Weller Ger\303\244tebus Fehler"));

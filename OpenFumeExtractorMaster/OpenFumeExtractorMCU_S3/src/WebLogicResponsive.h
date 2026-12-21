@@ -141,15 +141,15 @@ function logicRevealNode(){
  requestAnimationFrame(()=>{const n=graph.nodes.find(n=>n.id===sel),w=document.getElementById('logic_workspace');if(n){w.scrollLeft=(Number(n.x)+NODE_W/2)*logicZoom-w.clientWidth/2;w.scrollTop=(Number(n.y)+70)*logicZoom-w.clientHeight/2}});
 }
 function renderLogicConnections(n){
- const picker=document.getElementById('logic_node_picker');if(picker){picker.replaceChildren(new Option(t('Baustein waehlen','Select block'),''));graph.nodes.forEach(node=>picker.add(new Option(node.name||nodeTypeLabel(node),node.id)));picker.value=n?n.id:''}
+ const picker=document.getElementById('logic_node_picker');if(picker){picker.replaceChildren(new Option(t('Baustein w\u00e4hlen','Select block'),''));graph.nodes.forEach(node=>picker.add(new Option(node.name||nodeTypeLabel(node),node.id)));picker.value=n?n.id:''}
  const target=document.getElementById('logic_connections');if(!target)return;
  target.replaceChildren();target.hidden=!n||!inputPorts(n.type,n).length;if(target.hidden)return;
  const title=document.createElement('h3');title.textContent=t('Verbindungen','Connections');target.append(title);
  inputPorts(n.type,n).forEach((port,index)=>{
   const group=document.createElement('div');group.className='logic-connection-port';
   const label=document.createElement('label');label.textContent=port;
-  const select=document.createElement('select');select.dataset.logicInput=String(index);select.setAttribute('aria-label',t('Quelle fuer ','Source for ')+port);
-  select.add(new Option(t('Quelle hinzufuegen','Add source'),''));
+  const select=document.createElement('select');select.dataset.logicInput=String(index);select.setAttribute('aria-label',t('Quelle f\u00fcr ','Source for ')+port);
+  select.add(new Option(t('Quelle hinzuf\u00fcgen','Add source'),''));
   for(const source of graph.nodes){
    if(source.id===n.id||source.type==='output'||graph.links.some(l=>l.from===source.id&&l.to===n.id&&Number(l.port||0)===index))continue;
    select.add(new Option(source.name||nodeTypeLabel(source),source.id));
@@ -161,7 +161,7 @@ function renderLogicConnections(n){
    const text=document.createElement('span'),source=graph.nodes.find(s=>s.id===link.from);text.textContent=source?(source.name||nodeTypeLabel(source)):link.from;
    const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.dataset.logicEditLink='';edit.title=t('Leitungsweg bearbeiten','Edit wire route');edit.setAttribute('aria-label',edit.title);edit.innerHTML=logicToolSvg('layout');
    edit.onclick=()=>{sel=null;selLink=graph.links.indexOf(link);showLogicPane('plan');drawLinks();renderInspector();requestAnimationFrame(()=>{const route=getLogicRoutes().routes[selLink],item=route&&logicEditableSegments(route)[0];if(!item)return;const a=item.points[item.index-1],b=item.points[item.index],w=document.getElementById('logic_workspace');w.scrollLeft=Math.max(0,(a.x+b.x)/2*logicZoom-w.clientWidth/2);w.scrollTop=Math.max(0,(a.y+b.y)/2*logicZoom-w.clientHeight/2)})};
-   const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.title=t('Verbindung loeschen','Delete connection');remove.setAttribute('aria-label',remove.title);remove.innerHTML=logicToolSvg('close');
+   const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.title=t('Verbindung l\u00f6schen','Delete connection');remove.setAttribute('aria-label',remove.title);remove.innerHTML=logicToolSvg('close');
    remove.onclick=()=>{graph.links=graph.links.filter(l=>l!==link);render()};row.append(text,edit,remove);group.append(row);
   });
   target.append(group);
@@ -169,7 +169,7 @@ function renderLogicConnections(n){
 }
 function syncLogicToolLabels(){
  document.querySelectorAll('.logic-command').forEach(b=>{let label=b.querySelector('.logic-command-label');if(label){b.title=label.textContent;b.setAttribute('aria-label',label.textContent)}});
- document.querySelectorAll('[data-logic-tool]').forEach(b=>{const names={plus:t('Vergroessern','Zoom in'),minus:t('Verkleinern','Zoom out'),fit:t('Plan einpassen','Fit diagram'),reset:t('Originalgroesse','Actual size')};b.title=names[b.dataset.logicTool];b.setAttribute('aria-label',b.title)});
+ document.querySelectorAll('[data-logic-tool]').forEach(b=>{const names={plus:t('Vergr\u00f6\u00dfern','Zoom in'),minus:t('Verkleinern','Zoom out'),fit:t('Plan einpassen','Fit diagram'),reset:t('Originalgr\u00f6\u00dfe','Actual size')};b.title=names[b.dataset.logicTool];b.setAttribute('aria-label',b.title)});
 }
 function setupLogicResponsive(){
  const root=document.querySelector('.logic-top'),panes=[...root.children],names=['blocks','plan','properties'],labels=['blocks','plan','props'];

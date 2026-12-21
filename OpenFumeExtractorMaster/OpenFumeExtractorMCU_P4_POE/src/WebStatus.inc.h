@@ -684,6 +684,9 @@ static bool build_state_json(OfePsramTextBuffer& json, bool include_universal_de
   json += ",\"master_model\":\""; json += MASTER_MCU_MODEL; json += "\"";
   json += ",\"master_model_description\":\""; json += MASTER_MCU_DESCRIPTION; json += "\"";
   json += ",\"ui_lang\":\""; json += web_lang; json += "\"";
+  json += ",\"bus_scan_active\":"; json += master_read_scheduler().scanJobActive() ? "true" : "false";
+  json += ",\"bus_scan_id\":"; json += master_read_scheduler().scanJobId();
+  json += ",\"bus_scan_completed_id\":"; json += master_read_scheduler().scanJobCompletedId();
   json += ",\"heap_free\":"; json += ESP.getFreeHeap();
   json += ",\"psram_free\":"; json += ESP.getFreePsram();
   json += ",\"psram_total\":"; json += ESP.getPsramSize();
@@ -1807,13 +1810,13 @@ static void start_mdns_service() {
 }
 
 static void web_handle_root() {
-  // The status shell is >500 KiB but remains byte-identical for a whole boot.
+  // The status shell is >500 KiB; its token and initial language must revalidate.
   // Allow the browser to keep a private copy and cheaply revalidate it. The
   // boot-random CSRF token is part of the ETag, so a reboot/firmware update can
   // never revive a page carrying a stale token.
   web_csrf_init();
-  char status_etag[64];
-  snprintf(status_etag, sizeof(status_etag), "\"ofe-status-%s-%s\"", MASTER_FW_VERSION, web_csrf_token);
+  char status_etag[80];
+  snprintf(status_etag, sizeof(status_etag), "\"ofe-status-%s-%s-%s\"", MASTER_FW_VERSION, web_csrf_token, web_lang);
   web.sendHeader("Cache-Control", "private, no-cache, max-age=0, must-revalidate");
   web.sendHeader("ETag", status_etag);
   if (web.header("If-None-Match") == status_etag) {
@@ -1841,6 +1844,7 @@ label{display:block;color:var(--muted);font-size:12px;margin:12px 0 6px}input,se
 .ethernet-status{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:52px}.ethernet-status[hidden]{display:none}.lan-port{position:relative;flex:0 0 48px;width:48px;height:50px;color:#7f8995}.lan-port svg{position:absolute;top:0;display:block;width:48px;height:48px;fill:currentColor;stroke:none}.lan-led{position:absolute;width:8px;height:5px;border-radius:1px}.lan-link{left:7px;background:#213a2c}.lan-activity{left:33px;background:#3c3420}.lan-link.is-on{background:#59d483;box-shadow:0 0 4px #59d48355}.lan-activity.is-pulse{background:#f5c451;box-shadow:0 0 4px #f5c45155}.ethernet-label{min-width:0;font-size:13px;line-height:1.45}.ethernet-label strong{display:block;font-weight:700}.ethernet-label small{display:block;color:#98a1ad;font-size:11px;white-space:normal;overflow-wrap:anywhere}
 .lan-port .lan-led{box-sizing:border-box;display:block;min-width:0;min-height:0;max-width:none;max-height:none;padding:0;margin:0;border:1px solid #ffffff26;font-size:0;line-height:0;flex:none;transform:none}
 .lan-port svg{top:0;bottom:auto}.lan-port .lan-led{top:33.5px;bottom:auto}.lan-port .lan-link{left:7px}.lan-port .lan-activity{left:33px;right:auto}
+#scan_msg{display:block;margin-top:12px;font-size:12px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}#scan_msg:empty{display:none}
 .module-card{--accent:#4a90d9;min-height:250px;padding:0!important;border-color:#343b45!important;background:#15181d!important;box-shadow:0 10px 26px rgba(0,0,0,.18)!important}.module-card::before{display:none}.module-card>.module-head{height:136px;min-height:136px;max-height:136px;padding:12px 16px;border-bottom:1px solid #2b3139;background:#1c2026;box-shadow:inset 4px 0 0 var(--accent);display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:9px}.module-card .module-title{width:100%;font-size:15px;font-weight:800;color:#eef3f8;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.18;overflow-wrap:anywhere}.module-card .module-head-main{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;flex:1 1 auto}.module-card .module-type{margin-top:0;color:#aeb8c3;font-size:12px;font-weight:700;line-height:1.2;white-space:normal;overflow:visible}.module-card .module-address{margin-top:5px;color:#718090;font:600 11px/1.15 var(--ofe-font-ui);white-space:nowrap}.module-card .module-identity{display:flex;align-items:center;gap:11px;min-width:0;flex:1 1 auto}.module-card .module-head-copy{min-width:0;flex:1 1 auto}.module-card .module-icon{width:42px;min-width:42px;height:42px;flex:0 0 42px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;background:#252b33;color:var(--accent);font-size:17px;font-weight:800}.module-card .module-icon .module-head-glyph{width:24px;height:24px;display:block;color:currentColor}.module-card>.metric-line,.module-card>.io-grid,.module-card>.devid,.module-card>input[type=range],.module-card>select,.module-card>button{margin-left:14px;margin-right:14px}.module-card>.metric-line{margin-top:14px}.module-card .metric-line>div{background:#101318;border-color:#282f38;padding:10px}.module-card .metric-line .v{font-size:18px;font-weight:700}.module-card .devid{background:#101318;border-color:#282f38}.module-card.jbc-card{--accent:#39c779}.module-card.fan-card{--accent:#4a90d9}.module-card.weller-card{--accent:#55b9ca}.module-card.display-card{--accent:#b58cff}.module-card.universal-card{--accent:#f1b84b}.module-card.universal-card.modbus-card{--accent:#e28b52}.module-card .module-meta-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:14px}.module-card .module-meta-grid>div{background:#101318;border:1px solid #282f38;border-radius:7px;padding:10px}.module-card .module-meta-grid .v{font-size:16px;font-weight:700;margin-top:4px}.module-card .module-footer{margin:12px 0 0!important;padding:11px 14px;border-top:1px solid #282f38;color:#8e99a5;font-size:12px}.module-card .display-settings{padding:0 14px 14px}.module-card .display-settings label{margin-top:10px}.module-card .display-settings>.metric-line{margin-top:4px}.module-card .display-settings>.metric-line>div{padding:0;background:transparent;border:0}.module-card .display-settings button{width:100%;margin-top:10px}
 .module-card .module-statuses{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}.module-eco-badge,.master-eco-sprout{width:18px;height:18px;flex:0 0 18px;margin-left:-10px;margin-right:-8px;color:#62dc8e;display:inline-flex;align-items:center;justify-content:center}.master-eco-sprout[hidden]{display:none}.module-eco-badge svg,.master-eco-sprout svg{width:17px;height:17px;display:block;fill:currentColor}
 #details{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}
@@ -2546,7 +2550,7 @@ body.mb-modal-open{overflow:hidden}
 <div class="rule-head"><span data-i18n="rule">Rule</span><span data-i18n="when_input">When input is on</span><span></span><span data-i18n="then_output">Then control output</span></div>
 <div id="rule_box"></div><button class="secondary route-add" onclick="addRule()">+ <span data-i18n="add_rule">Add rule</span></button><div id="logic_summary" class="logic-summary"></div>
 </section><section class="row status-modules"><div id="details" class="grid"></div></section>
-<section class="row status-modules"><button class="secondary" onclick="scan()" data-i18n="scan_modules">Scan Modules</button><button class="secondary" onclick="addressBus()" data-i18n="address_bus">Address Bus</button></section>
+<section class="row status-modules"><button id="scan_btn" class="secondary" onclick="scan()" data-i18n="scan_modules">Scan Modules</button><button id="address_btn" class="secondary" onclick="addressBus()" data-i18n="address_bus">Address Bus</button><span id="scan_msg" role="status" aria-live="polite"></span></section>
 <section class="row table-wrap status-modules"><table><thead><tr><th>Addr</th><th data-i18n="role">Role</th><th data-i18n="type">Type</th><th data-i18n="name">Name</th><th>FW</th><th data-i18n="serial_number">Serial number</th><th data-i18n="state">State</th><th class="dev-only">Heap</th><th data-i18n="cpu_load">CPU</th><th data-i18n="uptime">Uptime</th><th data-i18n="offline_events">Offline Events</th><th class="dev-only" data-i18n="miss_counter">Miss total / live</th><th data-i18n="comm_quality">Bus quality</th><th style="text-align:center" data-i18n="connection_monitoring">Connection monitoring</th><th data-i18n="action">Action</th></tr></thead><tbody id="mt"></tbody></table></section>
 <p class="muted"><span data-i18n="state_refresh">State refreshes automatically from</span> <code>/state</code>.</p>
 <div class="footer"><span>Open Fume Extractor</span><span>MCU FW <span id="footer_fw">-</span></span></div>
@@ -2556,7 +2560,8 @@ en:{connection_monitoring:'Connection monitoring',diagnostics:'Bus Diagnostics',
 de:{connection_monitoring:'Verbindungsüberwachung',diagnostics:'Bus Diagnose',alarm_center:'Alarmzentrale',no_active_alarms:'Keine aktiven Alarme',all_systems_ok:'Alle verbundenen Systeme arbeiten normal',active_alarms:'aktive Alarme',module_offline:'Modul offline',station_disconnected:'JBC-Station getrennt',weller_disconnected:'Weller-Verbindung getrennt',main_input_missing:'Kein Haupteingang Absaugung gewählt',main_output_missing:'Kein Hauptausgang Absaugung gewählt',extractor_state:'Absaugung',extraction_active:'Absaugung aktiv',ready:'Bereit',not_ready:'Nicht bereit',system:'System',status_overview:'Statusübersicht',status_intro:'Live-Status, Module und Steuerung des Open Fume Extractor.',wifi:'Netzwerk/System',updates:'Updates',refresh:'Aktualisieren',restart:'Neustart',wifi_signal:'WLAN Signal',uptime:'Laufzeit',heap_free:'Freier Heap',cpu_load:'CPU',output:'Ausgang',requested_power:'Angeforderte Leistung',afterrun:'Nachlauf',modules:'Module',roles:'Signalwege',suction_level:'Absaugstufe',custom_power:'Benutzerleistung',delay_work:'Nachlauf Work',error:'Fehler',output_feedback:'Ausgang Rückmeldung',fan_rpm:'Lüfter RPM',output_fault:'Ausgang Fehler',master_system:'MCU-System',extraction_status:'Absaugstatus',connections_settings:'Verbindungen und Einstellungen',main_signal_path:'Hauptsignalweg',main_signal_hint:'Wählt, was die Absaugung startet und welches Modul den Hauptausgang bereitstellt.',main_input:'Haupteingang',main_signal:'Hauptsignalweg',additional_rules:'Zusatzregeln',all_jbc:'Alle JBC-Module',main_output:'Hauptausgang Absaugung',main_output_hint:'Wählt das Modul für den Hauptausgang der Absaugung.',save_output:'Ausgang speichern',extractor_settings:'Absaugung Einstellungen',extractor_settings_hint:'Betriebsart, Leistung und Nachlauf einstellen.',custom_power_pct:'Benutzerleistung (%)',delay_work_s:'Nachlauf Work (s)',delay_stand_s:'Nachlauf Stand (s)',stand_intakes:'Stand Intakes',save_settings:'Einstellungen speichern',input_routing:'Eingang Routing',routing_hint:'Verfügbaren Eingang wählen und dem gewünschten Ausgang zuordnen.',station_controls:'Stationssignale steuern Absaugung',then_output:'Dann Ausgang steuern',jbc_controls:'JBC Station steuert Absaugung',scan_modules:'Module scannen',address_bus:'Adressvergabe',role:'Rolle',type:'Typ',name:'Name',serial_number:'Seriennummer',state:'Status',offline_events:'Offline Events',state_refresh:'Status aktualisiert automatisch von',high:'Hoch',medium:'Mittel',low:'Niedrig',custom:'Benutzer',on:'an',off:'aus',auto:'Auto',jbc_inputs:'JBC Eingänge',output_label:'Ausgang',no_modules:'Keine Module',jbc_input:'JBC Eingang',online:'online',offline:'offline',saving:'Speichern...',saved:'Gespeichert',active_routes:'Aktive Signalwege',input_state:'Eingangsstatus',connection_failed:'Verbindung fehlgeschlagen',restart_confirm:'MCU wirklich neu starten',rule:'Regel',when_input:'Wenn Eingang an ist',controls:'steuert',target_output:'Ausgang',no_input:'Kein Eingang',jbc_work_signal:'JBC Work Signal',no_output:'Kein Ausgang',extractor_output:'Absaugung Hauptausgang',link:'Verbindung',station:'Station',flags:'Flags',raw_flags:'Raw Flags',device_id:'Device ID',fault:'Fehler',fan:'Lüfter',light:'Licht',reset_filter:'Filter reset',filter:'Filter',runtime:'Laufzeit',filter_runtime:'Filterlaufzeit',filter_lifetime:'Filterzeit',reset_filter_runtime:'Filterlaufzeit zurücksetzen',fan_filter_runtime:'Filterbetriebszeit',fan_filter_lifetime:'Filter-Wechselintervall',fan_filter_remaining:'Filter-Restlaufzeit',fan_reset_filter_runtime:'Filterbetriebszeit zurücksetzen',speed:'Drehzahl',very_good:'sehr gut',change_soon:'bald wechseln',change_filter:'Filter wechseln',connected:'Verbunden',continuous:'Continuous',event:'Event',changed:'Geändert',select_time:'Zeit wählen',brightness:'Helligkeit',language:'Sprache',theme:'Farbschema',screensaver:'Ruhemodus',disabled:'Aus',minute:'Minute',minutes:'Minuten',apply:'Übernehmen',hour:'Stunde',hours:'Stunden',day:'Tag',days:'Tage',datetime:'Datum/Zeit',action:'Aktion',reboot_module:'Neustart',miss_counter:'Miss Historie / live',comm_quality:'Busqualität',last_timeout:'Letzter Timeout',never:'nie',comm_ok:'RS485 OK',comm_miss:'RS485 Miss',comm_instable:'RS485 instabil',comm_offline:'RS485 offline',add_rule:'Regel hinzufügen',remove:'Entfernen',filter_calibration:'Filter kalibrieren',filter_calibration_hint:'Nur öffnen, wenn ein Drucksensor im Luftkanal verbaut ist.',pressure:'Druck',pressure_sensor:'Drucksensor',learn_zero:'Zero lernen',learn_clean:'Clean lernen',set_warn_full:'Warn / Full setzen',advanced_thresholds:'Erweiterte Schwellenwerte',sensor_off:'Sensor aus',sensor_ok:'Sensor OK',sensor_missing:'Sensor fehlt',calibrated:'kalibriert',incomplete:'unvollständig',not_calibrated:'nicht kalibriert',enable_sensor:'Sensor aktivieren',afterrun_power_enabled:'Nachlaufleistung',afterrun_power_pct:'Nachlaufleistung (%)',developer_mode:'Entwicklermodus',main_input_alarm:'Haupteingang Absaugung',logic_definition:'Boolesche Definition',logic_blocks:'Bausteine',logic_inputs:'Eingänge',logic_outputs:'Ausgänge',logic_edit:'Bearbeiten',logic_empty:'Keine boolesche Definition gespeichert',logic_status:'Status',logic_enabled:'aktiv',logic_disabled:'inaktiv',logic_links:'Verbindungen',logic_sim_inputs:'Simulationseingänge',logic_real_inputs:'echte Eingänge',logic_none:'keine',logic_types:'Logikbausteine',logic_slot:'Slot',logic_selected:'im Editor ausgewählt',and_label:'UND',or_label:'ODER',not_label:'NICHT'}
 };
 I18N.en.master_serial_number='Serial number';I18N.de.master_serial_number='Seriennummer';
-let uiLang='de';
+let uiLang=document.documentElement.lang==='en'?'en':'de';
+let languageSaving=false,languageRevision=0;
 let devMode=localStorage.getItem('ofe_dev_mode')==='1';
 // Fractional grid tracks and browser zoom must not change the painted line width.
 function statusPixelLine(parent,kind){
@@ -2622,7 +2627,21 @@ function t(k){return (I18N[uiLang]&&I18N[uiLang][k])||I18N.en[k]||k}
 function applyDevMode(){document.body.classList.toggle('dev-mode',devMode);let b=document.getElementById('dev_btn');if(b)b.textContent=(devMode?'✓ ':'')+t('developer_mode')}
 async function toggleDevMode(){let next=!devMode,body=new URLSearchParams();body.set('enabled',next?'1':'0');if(next){let pw=prompt(uiLang==='de'?'Entwicklerpasswort':'Developer password');if(pw===null)return;body.set('password',pw)}try{let r=await fetch('/developer/mode',{method:'POST',body,cache:'no-store'});if(!r.ok)throw await r.text();let j=await r.json().catch(()=>({enabled:next}));devMode=!!j.enabled;localStorage.setItem('ofe_dev_mode',devMode?'1':'0');applyDevMode();load(true)}catch(e){alert((uiLang==='de'?'Entwicklermodus: ':'Developer mode: ')+e)}}
 function applyLang(){document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=t(e.dataset.i18n));applyDevMode();let ls=document.getElementById('lang_sel');if(ls)ls.value=uiLang;let js=document.getElementById('jbc_suction');if(js&&!fieldBusy(js)){let v=js.value;js.innerHTML=`<option value="0">${t('high')} (100%)</option><option value="1">${t('medium')} (60%)</option><option value="2">${t('low')} (30%)</option><option value="3">${t('custom')}</option>`;js.value=v}let st=document.getElementById('jbc_stand');if(st&&!fieldBusy(st)){let v=st.value;st.innerHTML=`<option value="1">${t('on')}</option><option value="0">${t('off')}</option>`;st.value=v}let co=document.getElementById('jbc_cont');if(co&&!fieldBusy(co)){let v=co.value;co.innerHTML=`<option value="0">${t('off')}</option><option value="1">${t('on')}</option>`;co.value=v}let apen=document.getElementById('afterrun_power_enabled');if(apen&&!fieldBusy(apen)){let v=apen.value;apen.innerHTML=`<option value="0">${t('off')}</option><option value="1">${t('on')}</option>`;apen.value=v}}
-async function setLang(lang){let sel=document.getElementById('lang_sel');if(sel)clearFieldDirty(sel);uiLang=lang=='en'?'en':'de';applyLang();routingSig='';detailsSig='';await fetch('/language/set?lang='+uiLang,{method:'POST',cache:'no-store'});if(sel)clearFieldDirty(sel);setTimeout(()=>{load();if(sel)clearFieldDirty(sel)},120)}
+async function setLang(lang){
+  if(languageSaving)return;
+  const sel=document.getElementById('lang_sel'),previous=uiLang;
+  languageSaving=true;languageRevision++;if(sel){sel.disabled=true;clearFieldDirty(sel)}
+  try{
+    const r=await fetch('/language/set?lang='+(lang==='en'?'en':'de'),{method:'POST',cache:'no-store'});
+    if(!r.ok)throw new Error(await r.text());
+    uiLang=lang==='en'?'en':'de';routingSig='';detailsSig='';
+  }catch(e){uiLang=previous;alert((previous==='de'?'Sprache konnte nicht gespeichert werden: ':'Could not save language: ')+String(e))}
+  finally{
+    languageSaving=false;languageRevision++;applyLang();
+    document.documentElement.lang=uiLang;document.dispatchEvent(new Event('ofe-language-change'));
+    if(sel){sel.disabled=false;clearFieldDirty(sel)}setTimeout(load,120);
+  }
+}
 function hx(n){return '0x'+Number(n||0).toString(16).toUpperCase().padStart(2,'0')}
 function mn(m){return m.label||m.display_name||m.name||m.type_name||hx(m.addr)}
 function moduleListType(m){
@@ -2690,7 +2709,7 @@ function updateHttpPerf(p,dev){
 function up(ms){let s=Math.floor(Number(ms||0)/1000),d=Math.floor(s/86400);s%=86400;let h=Math.floor(s/3600);s%=3600;let m=Math.floor(s/60);let a=[];if(d)a.push(d+'d');if(h||a.length)a.push(h+'h');a.push(m+'m');return a.join(' ')}
 function resetReasonText(d,de){
   if(!d||!Number.isInteger(d.reset_reason))return '-';
-  const labels={UNKNOWN:['Unbekannt','Unknown'],POWERON:['Einschalten','Power on'],EXTERNAL:['Externer Reset','External reset'],SOFTWARE:['Software-Neustart','Software restart'],PANIC:['Ausnahme / Panic','Exception / panic'],INT_WATCHDOG:['Interrupt-Watchdog','Interrupt watchdog'],TASK_WATCHDOG:['Task-Watchdog','Task watchdog'],WATCHDOG:['Watchdog','Watchdog'],DEEPSLEEP:['Aufwachen aus Tiefschlaf','Deep sleep wakeup'],BROWNOUT:['Unterspannung','Brownout'],SDIO:['SDIO-Reset','SDIO reset'],USB:['USB-Reset','USB reset'],JTAG:['JTAG-Reset','JTAG reset'],EFUSE:['eFuse-Fehler','eFuse error'],POWER_GLITCH:['Spannungsstoerung','Power glitch'],CPU_LOCKUP:['CPU-Blockierung','CPU lockup']};
+  const labels={UNKNOWN:['Unbekannt','Unknown'],POWERON:['Einschalten','Power on'],EXTERNAL:['Externer Reset','External reset'],SOFTWARE:['Software-Neustart','Software restart'],PANIC:['Ausnahme / Panic','Exception / panic'],INT_WATCHDOG:['Interrupt-Watchdog','Interrupt watchdog'],TASK_WATCHDOG:['Task-Watchdog','Task watchdog'],WATCHDOG:['Watchdog','Watchdog'],DEEPSLEEP:['Aufwachen aus Tiefschlaf','Deep sleep wakeup'],BROWNOUT:['Unterspannung','Brownout'],SDIO:['SDIO-Reset','SDIO reset'],USB:['USB-Reset','USB reset'],JTAG:['JTAG-Reset','JTAG reset'],EFUSE:['eFuse-Fehler','eFuse error'],POWER_GLITCH:['Spannungsstörung','Power glitch'],CPU_LOCKUP:['CPU-Blockierung','CPU lockup']};
   const label=labels[d.reset_reason_name]||labels.UNKNOWN;
   return label[de?0:1]+' ('+d.reset_reason+')';
 }
@@ -2704,8 +2723,10 @@ function commTitle(m,d){return t('last_timeout')+': '+agoMs(m.last_timeout_ms,d&
 function wifiPct(r){r=Number(r||0);if(r>=-50)return 100;if(r<=-90)return 0;return Math.round((r+90)*2.5)}
 function lanActivityAt(history,age){if(!/^[0-9a-f]{16}$/i.test(history)||age<0||age>=1280)return false;return ((BigInt('0x'+history)>>BigInt(Math.floor(age/20)))&3n)!==0n;}
 function lanAlignLeds(){const box=document.getElementById('lan_port').getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.round(8*dpr)/dpr,h=Math.round(5*dpr)/dpr;for(const [id,centerX] of [['lan_link',11],['lan_activity',37]]){const e=document.getElementById(id);e.style.left=(Math.round((box.left+centerX-w/2)*dpr)/dpr-box.left)+'px';e.style.right='auto';e.style.top=(Math.round((box.top+36-h/2)*dpr)/dpr-box.top)+'px';e.style.bottom='auto';e.style.width=w+'px';e.style.height=h+'px';}}
-function lanAnimate(){lanReceive.frame=0;const now=performance.now(),samples=lanReceive.samples||[],sample=[...samples].reverse().find(s=>s.at>=now-700&&s.at<now+580),fresh=now-(lanReceive.at||0)<4000;document.getElementById('lan_activity').classList.toggle('is-pulse',fresh&&!!sample&&lanActivityAt(sample.history,sample.at-now+700));if(fresh&&samples.length)lanReceive.frame=requestAnimationFrame(lanAnimate);}
-function lanReceive(d,t0,t1){if(typeof d.ethernet_link!=='boolean')return;const now=Number(t1||performance.now()),available=d.ethernet_link&&d.ethernet_activity_available===true&&/^[0-9a-f]{16}$/i.test(d.ethernet_activity_history||'');document.getElementById('lan_link').classList.toggle('is-on',d.ethernet_link);const led=document.getElementById('lan_activity');led.title=available?(uiLang==='de'?'TX/RX Aktivität (zeitversetzt)':'TX/RX activity (delayed)'):(uiLang==='de'?'Aktivität nicht verfügbar':'Activity unavailable');lanReceive.at=now;lanReceive.samples=available?[...(lanReceive.samples||[]),{at:now-Math.max(0,now-Number(t0||now))*.5,history:d.ethernet_activity_history}].slice(-8):[];if(!available){led.classList.remove('is-pulse');if(lanReceive.frame)cancelAnimationFrame(lanReceive.frame);lanReceive.frame=0;}else if(!lanReceive.frame)lanAnimate();}
+// Shape measured traffic into visible pulses; status polls never reset the cooldown.
+function lanActivityPulse(active,now,reset=false){if(reset){lanReceive.pulseUntil=lanReceive.nextPulseAt=0;return false}if(active&&now>=(lanReceive.nextPulseAt||0)){lanReceive.pulseUntil=now+60;lanReceive.nextPulseAt=now+120}return now<(lanReceive.pulseUntil||0);}
+function lanAnimate(){lanReceive.frame=0;const now=performance.now(),samples=lanReceive.samples||[],sample=[...samples].reverse().find(s=>s.at>=now-700&&s.at<now+580),fresh=now-(lanReceive.at||0)<4000,ready=fresh&&!!sample;document.getElementById('lan_activity').classList.toggle('is-pulse',lanActivityPulse(ready&&lanActivityAt(sample.history,sample.at-now+700),now,!ready));if(fresh&&samples.length)lanReceive.frame=requestAnimationFrame(lanAnimate);}
+function lanReceive(d,t0,t1){if(typeof d.ethernet_link!=='boolean')return;const now=Number(t1||performance.now()),available=d.ethernet_link&&d.ethernet_activity_available===true&&/^[0-9a-f]{16}$/i.test(d.ethernet_activity_history||'');document.getElementById('lan_link').classList.toggle('is-on',d.ethernet_link);const led=document.getElementById('lan_activity');led.title=available?(uiLang==='de'?'TX/RX Aktivität (zeitversetzt, Impulsanzeige)':'TX/RX activity (delayed, pulse display)'):(uiLang==='de'?'Aktivität nicht verfügbar':'Activity unavailable');lanReceive.at=now;lanReceive.samples=available?[...(lanReceive.samples||[]),{at:now-Math.max(0,now-Number(t0||now))*.5,history:d.ethernet_activity_history}].slice(-8):[];if(!available){lanActivityPulse(false,now,true);led.classList.remove('is-pulse');if(lanReceive.frame)cancelAnimationFrame(lanReceive.frame);lanReceive.frame=0;}else if(!lanReceive.frame)lanAnimate();}
 function lanSet(d){const link=d.ethernet_link===true,port=document.getElementById('lan_port');document.getElementById('lan_link').classList.toggle('is-on',link);document.getElementById('lan_link').title=link?'Link':(uiLang==='de'?'Kein Link':'No link');port.classList.toggle('is-linked',link);port.setAttribute('aria-label',link?'Ethernet Link':(uiLang==='de'?'Ethernet getrennt':'Ethernet disconnected'));if(!link)lanReceive({ethernet_link:false});lanAlignLeds();let details=[];if(Number(d.ethernet_speed_mbps)>0)details.push(d.ethernet_speed_mbps+' Mbit/s');if(d.wifi_enabled===false)details.push(uiLang==='de'?'WLAN aus':'WiFi off');set('ethernet_details',details.join(' · '));}
 function wifiSet(d){let ok=!!d.wifi_connected,eth=d.network_transport==='ethernet',r=Number(d.wifi_rssi||0),p=ok?wifiPct(r):0;document.getElementById('wifi_fill').style.width=p+'%';document.getElementById('wifi_meter').style.display=eth?'none':'';document.getElementById('network_mode').hidden=!eth;document.getElementById('wifi_ssid').hidden=eth;set('network_title',eth?(uiLang==='de'?'Netzwerk':'Network'):t('wifi_signal'));set('wifi_db',ok?(r+' dBm'):'-');let text=eth?'':ok?(d.wifi_ssid||'WiFi'):d.network_transport==='ap'?'Setup-AP':'Offline';set('wifi_ssid',text);document.getElementById('wifi_ssid').title=text;lanSet(eth?d:{});if(window.ofeSetNetworkHeader)window.ofeSetNetworkHeader(d)}
 function bit(n,b){return (Number(n||0)&(1<<b))!=0}
@@ -3604,6 +3625,7 @@ async function universalProtocolBuilderOpen(addr){
           <button type="button" class="secondary" onclick="universalProtocolBuilderLoadModule(${addr},false)">${uiLang=='de'?'Aus Modul laden':'Load from module'}</button>
           <button type="button" class="secondary" onclick="universalProtocolBuilderGenerate(${addr},true)">${uiLang=='de'?'Profil erzeugen':'Generate profile'}</button>
           <button type="button" class="secondary" onclick="universalProtocolBuilderExport(${addr})">Export</button>
+          <button type="button" class="secondary" id="upb_import_${addr}" onclick="document.getElementById('upb_file_${addr}').click()">${uiLang=='de'?'Importieren':'Import'}</button><input hidden type="file" id="upb_file_${addr}" accept=".ofeprofile,.txt,.json" onchange="profileBuilderImport(${addr},this.files[0],'universal');this.value=''">
           <button type="button" class="uni-primary-action" onclick="universalProtocolBuilderSave(${addr})">${uiLang=='de'?'Erzeugen & speichern':'Generate & save'}</button>
         </div>
         <div id="upb_msg_${addr}" class="upb-msg"></div>
@@ -3735,6 +3757,7 @@ function modbusBuilderEditorHtml(m){
         <button type="button" class="secondary" onclick="modbusBuilderLoadModule(${a})">${uiLang=='de'?'Aus Modul laden':'Load from module'}</button>
         <button type="button" class="secondary" onclick="modbusBuilderGenerate(${a})">${uiLang=='de'?'Profil erzeugen':'Generate profile'}</button>
         <button type="button" class="secondary" onclick="modbusBuilderExport(${a})">Export</button>
+        <button type="button" class="secondary" id="mb_import_${a}" onclick="document.getElementById('mb_file_${a}').click()">${uiLang=='de'?'Importieren':'Import'}</button><input hidden type="file" id="mb_file_${a}" accept=".ofeprofile,.txt,.json" onchange="profileBuilderImport(${a},this.files[0],'modbus');this.value=''">
         <button type="button" class="uni-primary-action" onclick="modbusBuilderSave(${a})">${uiLang=='de'?'Erzeugen & speichern':'Generate & save'}</button>
       </div>
       <div id="mb_msg_${a}" class="mb-builder-msg"></div>
@@ -4256,7 +4279,7 @@ function fanIoEditorValidate(){
     if(!integer(l.count,1,128)||!integer(l.model,0,3)||!integer(l.brightness,0,100))throw new Error('LED: '+(uiLang=='de'?'Ung\u00fcltige Streifenkonfiguration':'Invalid strip settings'));
     for(const c of l.channels){if(!c.enabled)continue;c.name=c.name.trim();
       if(!c.name||/[|\r\n]/.test(c.name)||new TextEncoder().encode(c.name).length>18||!integer(c.first,0,l.count-1)||!integer(c.count,1,l.count-c.first)||!integer(c.period_ms,100,10000)||!integer(c.effect,0,l.maxEffect??2)||!['r','g','b','w'].every(k=>integer(c[k],0,255)))throw new Error('LED: '+(uiLang=='de'?'Alias, Bereich oder Effekt ung\u00fcltig':'Invalid alias, range or effect'));
-      if(!integer(c.brightness,0,100)||(!l.channelBrightness&&c.brightness!==100))throw new Error(uiLang==='de'?'Kanalhelligkeit ist ungueltig oder wird von der Modulfirmware nicht unterstuetzt.':'Channel brightness is invalid or unsupported by the module firmware.');
+      if(!integer(c.brightness,0,100)||(!l.channelBrightness&&c.brightness!==100))throw new Error(uiLang==='de'?'Kanalhelligkeit ist ungültig oder wird von der Modulfirmware nicht unterstützt.':'Channel brightness is invalid or unsupported by the module firmware.');
     }
   }
   d.inputs.forEach((c,i)=>{if(c.enabled){c.name=c.name.trim();if(!c.name)throw new Error((uiLang=='de'?'Eingang ':'Input ')+(i+1)+': Alias fehlt');take(c.pin,false,c.name)}});
@@ -4266,7 +4289,7 @@ function fanIoEditorValidate(){
   if(d.fan.enabled){if(usesRelay)take(d.fan.enablePin,true,uiLang=='de'?'Relaisausgang':'Relay output');if(usesPwm)take(d.fan.pwmPin,true,'PWM');take(d.fan.tachoPin,false,'Tacho',false)}
   if(d.fan.ppr<1||d.fan.ppr>16)throw new Error(uiLang=='de'?'Impulse/Umdrehung müssen zwischen 1 und 16 liegen.':'Pulses/revolution must be between 1 and 16.');
   if(!Number.isInteger(d.fan.minRpm)||d.fan.minRpm<0||d.fan.minRpm>65535)throw new Error(uiLang==='de'?'Mindestdrehzahl muss eine ganze Zahl zwischen 0 und 65535 RPM sein.':'Minimum speed must be an integer from 0 to 65535 RPM.');
-  if(!d.fan.minRpmSupported&&d.fan.minRpm!==0)throw new Error(uiLang==='de'?'Die Modulfirmware unterstuetzt keine einstellbare Mindestdrehzahl.':'Module firmware does not support configurable minimum speed.');
+  if(!d.fan.minRpmSupported&&d.fan.minRpm!==0)throw new Error(uiLang==='de'?'Die Modulfirmware unterstützt keine einstellbare Mindestdrehzahl.':'Module firmware does not support configurable minimum speed.');
   let pwmHz=Math.round(Number(d.fan.pwmFrequencyHz));if(!Number.isFinite(pwmHz)||pwmHz<10||pwmHz>30000)throw new Error(uiLang=='de'?'Die PWM-Frequenz muss zwischen 10 Hz und 30 kHz liegen.':'PWM frequency must be between 10 Hz and 30 kHz.');d.fan.pwmFrequencyHz=pwmHz;
   d.fan.minPower=Math.round(Number(d.fan.minPower));d.fan.maxPower=Math.round(Number(d.fan.maxPower));if(d.fan.minPower<1||d.fan.minPower>100||d.fan.maxPower<1||d.fan.maxPower>100||d.fan.minPower>d.fan.maxPower)throw new Error(uiLang=='de'?'Mindest-/Maximalleistung müssen zwischen 1 und 100 % liegen; Minimum darf nicht größer als Maximum sein.':'Minimum/maximum power must be 1..100%; minimum cannot exceed maximum.');
   if(d.pro&&(d.filter.mode==2||d.filter.mode==3)){if(!d.filter.sensor)throw new Error(uiLang=='de'?'Für die Druckauswertung muss ein Sensortyp gewählt werden.':'Select a sensor type for pressure evaluation.');take(d.filter.pinA,d.filter.sensor==2,'Drucksensor GPIO/SDA');if(d.filter.sensor==2)take(d.filter.pinB,true,'Drucksensor SCL')}
@@ -4287,7 +4310,7 @@ function fanIoEditorProfile(d){
   return {product:'Open Fume Extractor',kind:'fanio-hardware',schema:3,module_type:d.pro?'FAN_IO_PRO':'FAN_IO',configuration:config};
 }
 function fanIoEditorDecodeProfile(profile,target){
-  const invalid=()=>{throw new Error(uiLang==='de'?'Ungueltige Fan/IO-Hardwaredatei.':'Invalid Fan/IO hardware file.')};
+  const invalid=()=>{throw new Error(uiLang==='de'?'Ungültige Fan/IO-Hardwaredatei.':'Invalid Fan/IO hardware file.')};
   const object=o=>{if(!o||typeof o!=='object'||Array.isArray(o))invalid();return o};
   const integer=(o,k,min,max)=>{const v=o[k];if(!Number.isInteger(v)||v<min||v>max)invalid();return v};
   const boolean=(o,k)=>{if(typeof o[k]!=='boolean')invalid();return o[k]};
@@ -4298,7 +4321,7 @@ function fanIoEditorDecodeProfile(profile,target){
   if(profile.module_type!==(target.pro?'FAN_IO_PRO':'FAN_IO'))throw new Error(uiLang==='de'?'Datei und Modultyp passen nicht zusammen.':'File and module type do not match.');
   const c=object(profile.configuration),f=object(c.fan);
   const minRpm=profile.schema<3&&f.minRpm===undefined?0:integer(f,'minRpm',0,65535);
-  if(!target.fan.minRpmSupported&&minRpm!==0)throw new Error(uiLang==='de'?'Die Modulfirmware unterstuetzt keine einstellbare Mindestdrehzahl.':'Module firmware does not support configurable minimum speed.');
+  if(!target.fan.minRpmSupported&&minRpm!==0)throw new Error(uiLang==='de'?'Die Modulfirmware unterstützt keine einstellbare Mindestdrehzahl.':'Module firmware does not support configurable minimum speed.');
   const channels=(list,existing)=>{
     if(!Array.isArray(list)||list.length!==8)invalid();
     return list.map((v,i)=>{object(v);return {enabled:boolean(v,'enabled'),name:text(v,'name'),pin:integer(v,'pin',-1,39),activeLow:boolean(v,'activeLow'),pull:option(v,'pull',['none','up','down']),wasEnabled:!!(existing[i].wasEnabled||existing[i].enabled)}});
@@ -4310,11 +4333,11 @@ function fanIoEditorDecodeProfile(profile,target){
   if(target.pro){const f=object(c.filter);candidate.filter={mode:integer(f,'mode',0,3),sensor:integer(f,'sensor',0,2),pinA:integer(f,'pinA',-1,39),pinB:integer(f,'pinB',-1,39),i2c:integer(f,'i2c',8,119),lifetime:integer(f,'lifetime',1,1000000)}}
   else if(c.filter!==null)invalid();
   if(c.leds!==null){
-    if(!target.leds)throw new Error(uiLang==='de'?'Die Modulfirmware unterstuetzt keine LED-Konfiguration.':'Module firmware does not support LED configuration.');
+    if(!target.leds)throw new Error(uiLang==='de'?'Die Modulfirmware unterstützt keine LED-Konfiguration.':'Module firmware does not support LED configuration.');
     const l=object(c.leds);if(!Array.isArray(l.channels)||l.channels.length!==32)invalid();
     candidate.leds={pin:integer(l,'pin',-1,33),model:integer(l,'model',0,3),count:integer(l,'count',1,128),brightness:integer(l,'brightness',0,100),maxEffect:target.leds.maxEffect??2,channelBrightness:!!target.leds.channelBrightness,
-      channels:l.channels.map(v=>{object(v);const brightness=profile.schema===1&&v.brightness===undefined?100:integer(v,'brightness',0,100);if(!target.leds.channelBrightness&&brightness!==100)throw new Error(uiLang==='de'?'Modulfirmware unterstuetzt keine Kanalhelligkeit.':'Module firmware does not support channel brightness.');return {enabled:boolean(v,'enabled'),first:integer(v,'first',0,127),count:integer(v,'count',0,128),r:integer(v,'r',0,255),g:integer(v,'g',0,255),b:integer(v,'b',0,255),w:integer(v,'w',0,255),effect:integer(v,'effect',0,target.leds.maxEffect??2),period_ms:integer(v,'period_ms',100,10000),name:text(v,'name'),brightness}})};
-  }else if(target.leds)throw new Error(uiLang==='de'?'Die Datei enthaelt keine LED-Konfiguration fuer dieses Modul.':'The file has no LED configuration for this module.');
+      channels:l.channels.map(v=>{object(v);const brightness=profile.schema===1&&v.brightness===undefined?100:integer(v,'brightness',0,100);if(!target.leds.channelBrightness&&brightness!==100)throw new Error(uiLang==='de'?'Modulfirmware unterstützt keine Kanalhelligkeit.':'Module firmware does not support channel brightness.');return {enabled:boolean(v,'enabled'),first:integer(v,'first',0,127),count:integer(v,'count',0,128),r:integer(v,'r',0,255),g:integer(v,'g',0,255),b:integer(v,'b',0,255),w:integer(v,'w',0,255),effect:integer(v,'effect',0,target.leds.maxEffect??2),period_ms:integer(v,'period_ms',100,10000),name:text(v,'name'),brightness}})};
+  }else if(target.leds)throw new Error(uiLang==='de'?'Die Datei enthält keine LED-Konfiguration für dieses Modul.':'The file has no LED configuration for this module.');
   return candidate;
 }
 async function fanIoEditorExport(usb=false){
@@ -4333,14 +4356,14 @@ async function fanIoEditorExport(usb=false){
 async function fanIoEditorImportFile(file){
   const before=fanIoEditorDraft;if(!file||!before||fanIoEditorFileBusy())return;
   try{
-    if(file.size>65536)throw new Error(uiLang==='de'?'Hardwaredatei ist zu gross (max. 64 KiB).':'Hardware file is too large (max. 64 KiB).');
+    if(file.size>65536)throw new Error(uiLang==='de'?'Hardwaredatei ist zu groß (max. 64 KiB).':'Hardware file is too large (max. 64 KiB).');
     const profile=JSON.parse(await file.text());
     if(fanIoEditorDraft!==before||fanIoEditorFileBusy())return;
     const candidate=fanIoEditorDecodeProfile(profile,before);
     fanIoEditorDraft=candidate;
     try{fanIoEditorValidate()}catch(e){fanIoEditorDraft=before;throw e}
     fanIoEditorRender();
-    fanIoEditorMessage(uiLang==='de'?'Importiert. Pruefen und mit "Ins Modul speichern" uebernehmen.':'Imported. Review and use "Save to module" to apply.',false,true);
+    fanIoEditorMessage(uiLang==='de'?'Importiert. Prüfen und mit "Ins Modul speichern" übernehmen.':'Imported. Review and use "Save to module" to apply.',false,true);
   }catch(e){fanIoEditorMessage(e.message||String(e),true)}
 }
 async function fanIoEditorImportUsb(){
@@ -5114,6 +5137,35 @@ function modbusBuilderExport(addr,usb=false){
 }
 
 function universalAddrFromField(e){let id=e&&e.id||'',m=id.match(/^uni_(prof|stat|baud|frame|proto|csum|line)_in_(\d+)$/);if(m)return m[2];m=id.match(/^uni_profile_text_(\d+)$/);if(m)return m[1];m=id.match(/^mb_(profile|station|baud|frame|slave|poll)_(\d+)$/);return m?m[2]:null}
+async function profileBuilderImportUsb(addr,kind){
+  const root=document.getElementById((kind==='modbus'?'mb_builder_':'upb_editor_')+addr);
+  try{
+    if(!root||!window.ofeUsbPick)return;
+    const file=await window.ofeUsbPick({accept:'.ofeprofile,.txt,.json',maxBytes:8192});
+    if(file&&root.isConnected&&document.getElementById(root.id)===root)await profileBuilderImport(addr,file,kind);
+  }catch(e){(kind==='modbus'?modbusBuilderMsg:universalProtocolBuilderMsg)(addr,String(e.message||e),'err')}
+}
+async function profileBuilderImport(addr,file,kind){
+  if(!file)return;
+  const modbus=kind==='modbus',root=document.getElementById((modbus?'mb_builder_':'upb_editor_')+addr);
+  const notify=modbus?modbusBuilderMsg:universalProtocolBuilderMsg;
+  try{
+    if(!root)return;
+    if(file.size>8192)throw new Error(uiLang==='de'?'Profil ist zu groß (maximal 8192 B).':'Profile is too large (maximum 8192 B).');
+    const text=fixText(await file.text());
+    if(!root.isConnected||document.getElementById(root.id)!==root)return;
+    if(!text.trim()||new TextEncoder().encode(text).length>8192)throw new Error(uiLang==='de'?'Leeres oder zu großes Profil.':'Empty or oversized profile.');
+    if(text.trim().startsWith('{'))JSON.parse(text);
+    const map=universalProfileMap(text),protocol=String(map.protocol||map.mode||'').toUpperCase();
+    if(!Object.keys(map).length||(modbus?protocol!=='MODBUS_RTU':!['ASCII','BINARY'].includes(protocol)))throw new Error(uiLang==='de'?'Profil passt nicht zu diesem Editor.':'Profile does not match this editor.');
+    if(modbus)modbusBuilderFromProfile(addr,text);else universalProtocolBuilderFromProfile(addr,text);
+    const raw=document.getElementById('uni_profile_text_'+addr);if(raw){raw.value=text;markFieldDirty(raw)}
+    universalApplyMap(addr,map);root.dataset.builderDirty='1';
+    root.querySelectorAll('input:not([type=file]),select,textarea:not([readonly])').forEach(e=>markFieldDirty(e));
+    universalDirtyBadge(addr);
+    notify(addr,(uiLang==='de'?'Importiert, noch nicht im Modul gespeichert: ':'Imported, not saved to module yet: ')+file.name,'warn');
+  }catch(e){notify(addr,String(e.message||e),'err')}
+}
 function universalConfigFields(addr){return ['uni_prof_in_','uni_stat_in_','uni_baud_in_','uni_frame_in_','uni_proto_in_','uni_csum_in_','uni_line_in_','uni_profile_text_'].map(p=>document.getElementById(p+addr)).filter(Boolean)}
 function universalHasDirty(addr){let roots=[document.getElementById('mb_builder_'+addr),document.getElementById('upb_editor_'+addr)].filter(Boolean),builderDirty=roots.some(root=>root.dataset.builderDirty==='1'||[...root.querySelectorAll('input,select,textarea')].some(e=>e.dataset.dirty==='1'));return universalConfigFields(addr).some(e=>e.dataset.dirty==='1')||builderDirty}
 function universalDirtyBadge(addr){let e=document.getElementById('uni_dirty_'+addr);if(!e)return;let dirty=universalHasDirty(addr);e.textContent=dirty?(uiLang=='de'?'ungespeichert':'unsaved'):'';e.className='uni-save-state '+(dirty?'is-dirty':'')}
@@ -5215,8 +5267,13 @@ function moduleLocateButton(m){if(!m.locate_supported)return '';const active=!!m
 async function toggleModuleLocate(el){if(!moduleControlBegin('locate',el))return;const enabled=el.getAttribute('aria-pressed')!=='true';try{const body=new URLSearchParams({uid:el.dataset.uid,enabled:enabled?'1':'0'}),r=await fetch('/module/locate',{method:'POST',body,cache:'no-store'});if(!r.ok)throw new Error(await r.text());el.setAttribute('aria-pressed',String(enabled));const title=uiLang==='de'?(enabled?'Lokalisierung beenden':'Modul lokalisieren'):(enabled?'Stop locating':'Locate module');el.title=title;el.setAttribute('aria-label',title)}catch(e){alert(e.message)}finally{moduleControlEnd('locate',el)}}
 async function saveConnectionWarnings(el){if(!moduleControlBegin('warning',el))return;const enabled=el.checked;try{const body=new URLSearchParams({uid:el.dataset.uid,enabled:enabled?'1':'0'}),r=await fetch('/module/connection_warnings',{method:'POST',body,cache:'no-store'});if(!r.ok)throw new Error(await r.text())}catch(e){el.checked=!enabled;alert(e.message)}finally{moduleControlEnd('warning',el)}}
 // End module list controls.
-async function scan(){await fetch('/scan',{method:'POST',cache:'no-store'});setTimeout(load,300)}
-async function addressBus(){await fetch('/scan?address=1',{method:'POST',cache:'no-store'});setTimeout(load,900)}
+let busScanRequestBusy=false,busScanPendingId=0,busScanFeedbackTimer=0;
+function scanRequestState(busy,message=''){clearTimeout(busScanFeedbackTimer);busScanRequestBusy=busy;for(const id of ['scan_btn','address_btn']){const b=document.getElementById(id);if(b)b.disabled=busy||!!busScanPendingId}set('scan_msg',message)}
+function scanFeedbackExpires(delay){clearTimeout(busScanFeedbackTimer);busScanFeedbackTimer=setTimeout(()=>{if(!busScanRequestBusy&&!busScanPendingId)set('scan_msg','')},delay)}
+function scanUpdateStatus(d){if(!busScanPendingId)return;const completed=d.bus_scan_completed_id;if(!Number.isInteger(completed)||completed<0||completed>0xffffffff)return;if(((completed-busScanPendingId)>>>0)<0x80000000){busScanPendingId=0;scanRequestState(false)}}
+function scanAcceptResponse(d,message){const id=d.scan_id;busScanPendingId=Number.isInteger(id)&&id>0&&id<=0xffffffff?id:0;scanRequestState(false,message);if(busScanPendingId)scanUpdateStatus(window.lastState||{});else scanFeedbackExpires(4000)}
+async function scan(){if(busScanRequestBusy||busScanPendingId)return;scanRequestState(true,uiLang==='de'?'Scan wird angefordert...':'Requesting scan...');try{const r=await fetch('/scan',{method:'POST',cache:'no-store'});if(!r.ok)throw new Error((await r.text())||('HTTP '+r.status));scanAcceptResponse(await r.json(),uiLang==='de'?'Module werden gesucht...':'Scanning modules...');setTimeout(load,300)}catch(e){busScanPendingId=0;const message=(uiLang==='de'?'Scan fehlgeschlagen: ':'Scan failed: ')+String(e.message||e);scanRequestState(false,message);scanFeedbackExpires(10000);alert(message)}}
+async function addressBus(){if(busScanRequestBusy||busScanPendingId)return;scanRequestState(true,uiLang==='de'?'Adressvergabe wird angefordert...':'Requesting address assignment...');try{const r=await fetch('/scan?address=1',{method:'POST',cache:'no-store'});if(!r.ok)throw new Error((await r.text())||('HTTP '+r.status));scanAcceptResponse(await r.json(),uiLang==='de'?'Adressvergabe läuft...':'Assigning addresses...');setTimeout(load,900)}catch(e){busScanPendingId=0;const message=(uiLang==='de'?'Adressvergabe fehlgeschlagen: ':'Address assignment failed: ')+String(e.message||e);scanRequestState(false,message);scanFeedbackExpires(10000);alert(message)}}
 async function saveLabel(el){if(!el||el.dataset.saving==='1')return;let v=el.value.trim();if(v===el.dataset.saved)return;el.dataset.saving='1';try{let body=new URLSearchParams();body.set('uid',el.dataset.uid||'');body.set('addr',el.dataset.addr||'0');body.set('label',v);let r=await fetch('/module/label',{method:'POST',body});if(!r.ok)throw await r.text();el.dataset.saved=v;clearFieldDirty(el);setTimeout(load,300)}catch(e){alert('Label failed: '+e)}finally{el.dataset.saving='0'}}
 async function saveIoAlias(el){if(!el||el.dataset.saving==='1')return;let v=el.value.trim();if(v===el.dataset.saved)return;el.dataset.saving='1';try{let body=new URLSearchParams();body.set('uid',el.dataset.uid||'');body.set('addr',el.dataset.addr||'0');body.set('key',el.dataset.key||'');body.set('alias',v);let r=await fetch('/module/io_alias',{method:'POST',body});if(!r.ok)throw await r.text();el.dataset.saved=v;clearFieldDirty(el);detailsSig='';routingSig='';setTimeout(load,250)}catch(e){alert('Alias failed: '+e)}finally{el.dataset.saving='0'}}
 async function routingSaveOk(r){if(r.ok)return true;alert((uiLang=='de'?'Speichern fehlgeschlagen: ':'Save failed: ')+await r.text());return false}
@@ -5281,8 +5338,9 @@ async function fanIoSaveFilter(addr){let body=new URLSearchParams(),v=id=>docume
 async function fanIoResetConfig(addr){if(!confirm(uiLang=='de'?'GPIO-Konfiguration wirklich zurücksetzen?':'Reset GPIO configuration?'))return;let body=new URLSearchParams();body.set('kind','reset');await fanIoPost(addr,body)}
 async function wellerReset(addr){if(document.activeElement)document.activeElement.blur();await fetch('/weller/set?addr='+addr+'&reset_filter=1',{method:'POST',cache:'no-store'});setTimeout(load,250)}
 async function wellerFilter(addr){let total=wellerFilterTouch(addr),sel=document.getElementById('wf_sel_'+addr);if(total===null)return;if(document.activeElement)document.activeElement.blur();wellerFilterHoldUntil[addr]=Date.now()+8000;let r=await fetch('/weller/set?addr='+addr+'&filter_minutes='+total,{method:'POST',cache:'no-store'});if(r.ok)clearFieldDirty(sel);setTimeout(load,350)}
-let stateLoadBusy=false,descriptorLoadBusy=false;function refreshDescriptors(){if(descriptorLoadBusy)return;descriptorLoadBusy=true;fetch('/descriptors',{cache:'no-store'}).then(r=>r.json()).then(dd=>{(dd.modules||[]).forEach(dm=>{if((dm.caps&65536)&&dm.universal_descriptor){universalDescriptorCache[dm.addr]={crc:Number(dm.universal_descriptor_crc),text:dm.universal_descriptor}}});persistUniversalDescriptorCache();routingSig='';detailsSig='';if(window.lastState){renderDetails(window.lastState);updateDetails(window.lastState)}}).catch(e=>console.log('descriptor refresh failed',e)).finally(()=>descriptorLoadBusy=false)}async function load(force=false){if(stateLoadBusy)return;stateLoadBusy=true;const moduleListRevision=moduleControlRevision;try{if(force){routingSig='';detailsSig=''}let r=await fetch('/state?lan_activity=1',{cache:'no-store'});let d=await r.json();if(typeof d.developer_mode==='boolean'&&devMode!==d.developer_mode){devMode=!!d.developer_mode;localStorage.setItem('ofe_dev_mode',devMode?'1':'0');applyDevMode()}let needDesc=force;(d.modules||[]).forEach(m=>{if((m.caps&65536)&&m.universal_descriptor_valid){let c=universalDescriptorCache[m.addr];if(!c||Number(c.crc)!==Number(m.universal_descriptor_crc))needDesc=true}});if(needDesc)refreshDescriptors();window.lastState=d;
-if(d.ui_lang&&d.ui_lang!==uiLang){uiLang=d.ui_lang=='en'?'en':'de';applyLang();routingSig='';detailsSig=''}
+let stateLoadBusy=false,descriptorLoadBusy=false;function refreshDescriptors(){if(descriptorLoadBusy)return;descriptorLoadBusy=true;fetch('/descriptors',{cache:'no-store'}).then(r=>r.json()).then(dd=>{(dd.modules||[]).forEach(dm=>{if((dm.caps&65536)&&dm.universal_descriptor){universalDescriptorCache[dm.addr]={crc:Number(dm.universal_descriptor_crc),text:dm.universal_descriptor}}});persistUniversalDescriptorCache();routingSig='';detailsSig='';if(window.lastState){renderDetails(window.lastState);updateDetails(window.lastState)}}).catch(e=>console.log('descriptor refresh failed',e)).finally(()=>descriptorLoadBusy=false)}async function load(force=false){if(stateLoadBusy)return;stateLoadBusy=true;const moduleListRevision=moduleControlRevision,stateLanguageRevision=languageRevision;try{if(force){routingSig='';detailsSig=''}let r=await fetch('/state?lan_activity=1',{cache:'no-store'});let d=await r.json();if(typeof d.developer_mode==='boolean'&&devMode!==d.developer_mode){devMode=!!d.developer_mode;localStorage.setItem('ofe_dev_mode',devMode?'1':'0');applyDevMode()}let needDesc=force;(d.modules||[]).forEach(m=>{if((m.caps&65536)&&m.universal_descriptor_valid){let c=universalDescriptorCache[m.addr];if(!c||Number(c.crc)!==Number(m.universal_descriptor_crc))needDesc=true}});if(needDesc)refreshDescriptors();window.lastState=d;
+scanUpdateStatus(d);
+if(!languageSaving&&stateLanguageRevision===languageRevision&&d.ui_lang&&d.ui_lang!==uiLang){uiLang=d.ui_lang=='en'?'en':'de';document.documentElement.lang=uiLang;applyLang();document.dispatchEvent(new Event('ofe-language-change'));routingSig='';detailsSig=''}
 set('master_fw',d.master_fw||'-');set('footer_fw',d.master_fw||'-');set('master_serial_number',d.master_uid||'-');set('master_ip',d.master_ip||'-');
 wifiSet(d);
 set('uptime',up(d.uptime_ms));set('datetime',d.datetime||'-');

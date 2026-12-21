@@ -13,7 +13,7 @@ const header=status.slice(status.indexOf('<header>'),status.indexOf('<main>')).r
 const cell=status.match(/^<div class="stat-cell wifi-cell">.*$/m)[0];
 const masterStart=status.indexOf('<div class="overview-group"><div class="section-title master-section-title">');
 const master=status.slice(masterStart,status.indexOf('\n</div></div>',masterStart)+14).replaceAll(')HTML" MASTER_MCU_MODEL R"HTML(','MCU-P4');
-const wifiFunctions=['wifiPct','lanActivityAt','lanAlignLeds','lanAnimate','lanReceive','lanSet','wifiSet'].map(name=>status.match(new RegExp('^function '+name+'\\(.*$','m'))[0]).join('\n');
+const wifiFunctions=['wifiPct','lanActivityAt','lanAlignLeds','lanActivityPulse','lanAnimate','lanReceive','lanSet','wifiSet'].map(name=>status.match(new RegExp('^function '+name+'\\(.*$','m'))[0]).join('\n');
 const out=path.join(__dirname,'build-checks/master-network-ui');fs.mkdirSync(out,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.OFE_BROWSER_EXECUTABLE});
@@ -76,7 +76,11 @@ const out=path.join(__dirname,'build-checks/master-network-ui');fs.mkdirSync(out
    assert(Math.abs(ledBox.x+ledBox.width/2-(portBox.x+11))<=0.6,`Link LED must center between left wall and latch ${width}`);
    assert(Math.abs(activityBox.x+activityBox.width/2-(portBox.x+37))<=0.6,`Activity LED must center between latch and right wall ${width}`);
    assert.equal(await page.locator('#lan_activity').evaluate(e=>getComputedStyle(e).animationName),'none');
-   assert.equal(await page.locator('#lan_activity').evaluate(e=>e.getAnimations().length),0); // Actual traffic history only, no synthetic blink clock.
+   assert.equal(await page.locator('#lan_activity').evaluate(e=>e.getAnimations().length),0); // JS shapes real traffic; no free-running CSS animation.
+   const activitySamples=await page.evaluate(async()=>{
+    const values=[];for(let i=0;i<36;i++){values.push(document.getElementById('lan_activity').classList.contains('is-pulse'));await new Promise(r=>setTimeout(r,10))}return values;
+   });
+   assert(activitySamples.includes(true)&&activitySamples.includes(false),'Busy link visibly pulses instead of staying on');
    await page.screenshot({path:path.join(out,`ethernet-${width}-dpr${dpr}.png`),fullPage:true});
    if(width===1440&&dpr===1){
     const zoom=await page.addStyleTag({content:'#network_mode{zoom:4}'});

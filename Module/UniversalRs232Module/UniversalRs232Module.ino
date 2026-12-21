@@ -68,7 +68,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 86
+#define OFE_MODULE_FW_PATCH 87
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -3089,16 +3089,20 @@ static uint8_t status_led_sync_brightness(uint8_t pct) {
 }
 
 static void handle_led_sync(const Frame& req) {
-  if (req.src == ADDR_MASTER) connection_monitor.sync(req.payload, req.len, module_addr, millis());
-  if (req.src == ADDR_MASTER) last_master_ms = millis();
+  if (req.src != ADDR_MASTER || req.len < 6) return;
+  const uint32_t now = millis();
+  // Broadcasts keep an established link alive, but cannot discover this module.
+  if (last_master_ms && uint32_t(now - last_master_ms) <= OFE_STATUS_LED_MASTER_TIMEOUT_MS)
+    last_master_ms = now;
+  connection_monitor.sync(req.payload, req.len, module_addr, now);
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 static void handle_frame(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST && req.dst != ADDR_FACTORY) return;
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
-    if (req.src == ADDR_MASTER && ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis()))
-      last_master_ms = millis();
+    if (req.src == ADDR_MASTER)
+      ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis());
     return;
   }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LED_SYNC) {
@@ -3107,7 +3111,7 @@ static void handle_frame(const Frame& req) {
   }
   if (req.dst == ADDR_BROADCAST && req.cmd != CMD_DISCOVER_MODULES && req.cmd != CMD_SET_ADDRESS_UID) return;
   if (req.dst == ADDR_FACTORY && req.cmd != CMD_SET_ADDRESS_UID) return;
-  last_master_ms = millis();
+  if (req.dst == module_addr && req.src == ADDR_MASTER) last_master_ms = millis();
 
   if (local_tx.busy() && (req.cmd == CMD_SAVE_CONFIG || req.cmd == CMD_PROFILE_BEGIN ||
       req.cmd == CMD_PROFILE_CHUNK || req.cmd == CMD_PROFILE_END)) {

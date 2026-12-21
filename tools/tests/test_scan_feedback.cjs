@@ -1,0 +1,27 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(path.resolve(__dirname,'../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebStatus.inc.h'),'utf8');
+const script=source.split('\n').filter(line=>/^(let busScanRequestBusy|function (scanRequestState|scanFeedbackExpires|scanUpdateStatus|scanAcceptResponse)\()/.test(line)).join('\n');
+let now=0,nextId=0;const timers=new Map(),nodes={scan_msg:{textContent:''},scan_btn:{disabled:false},address_btn:{disabled:false}};
+const context={window:{lastState:{}},document:{getElementById:id=>nodes[id]},set:(id,s)=>{nodes[id].textContent=s},
+ setTimeout:(fn,delay)=>{const id=++nextId;timers.set(id,{fn,at:now+delay});return id},clearTimeout:id=>timers.delete(id)};
+vm.createContext(context);vm.runInContext(script,context);
+const tick=ms=>{now+=ms;for(const [id,t] of [...timers])if(t.at<=now){timers.delete(id);t.fn()}};
+const text=()=>nodes.scan_msg.textContent;
+context.scanAcceptResponse({scan_id:7},'Scanning');
+assert(nodes.scan_btn.disabled&&nodes.address_btn.disabled);tick(30000);assert.equal(text(),'Scanning','No blind timeout for a long real job');
+for(const id of [undefined,6,-1,1.5,'7',0x100000000])context.scanUpdateStatus({bus_scan_completed_id:id});
+assert.equal(text(),'Scanning','Missing/stale/malformed state cannot clear an active job');
+context.scanUpdateStatus({bus_scan_completed_id:7});assert.equal(text(),'');assert(!nodes.scan_btn.disabled&&!nodes.address_btn.disabled);
+context.window.lastState={bus_scan_completed_id:9};context.scanAcceptResponse({scan_id:9},'Fast');assert.equal(text(),'','Job may finish before POST response arrives');
+context.scanAcceptResponse({scan_id:11},'Assigning');context.scanUpdateStatus({bus_scan_completed_id:12});assert.equal(text(),'','A later completed job also ends a superseded request');
+context.scanRequestState(false,'Error');context.scanFeedbackExpires(10000);tick(9999);assert.equal(text(),'Error');tick(1);assert.equal(text(),'','Errors expire after ten seconds');
+context.scanRequestState(false,'Old error');context.scanFeedbackExpires(10000);tick(1000);
+context.scanAcceptResponse({scan_id:15},'New scan');tick(10000);assert.equal(text(),'New scan','Old timer cannot erase a newer running job');
+context.scanUpdateStatus({bus_scan_completed_id:15});
+context.scanAcceptResponse({},'Legacy response');tick(3999);assert.equal(text(),'Legacy response');tick(1);assert.equal(text(),'','Older API acknowledgements also expire');
+context.window.lastState={bus_scan_completed_id:0xfffffffe};context.scanAcceptResponse({scan_id:0xffffffff},'Last');
+context.scanUpdateStatus({bus_scan_completed_id:0xffffffff});assert.equal(text(),'');
+context.window.lastState={bus_scan_completed_id:0xffffffff};context.scanAcceptResponse({scan_id:1},'Wrapped');assert.equal(text(),'Wrapped');
+context.scanUpdateStatus({bus_scan_completed_id:1});assert.equal(text(),'');
+console.log('PASS: real feedback helpers, completion IDs/stale state, 30s active job, fast/superseded jobs, error/legacy expiry, timer cancellation and generation wrap');
