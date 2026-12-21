@@ -27,6 +27,7 @@ for(const m of modules.filter(m=>m.type===2||m.type===3)){
 }
 const state={modules,master_fw:'2.1.49RC-Developer',master_model:'MCU-P4',master_serial_number:'0000ACFFE1A0ED30',uptime_s:3800,datetime:'2026-11-24 17:45:00',heap_free:320000,cpu_load_pct:16,wifi_rssi:-48,wifi_ssid:'Werkstatt',ip:'192.168.20.147',level:1,power:40,afterrun_s:15,afterrun_power:30,output_addr:32,output_power:400,jbc:{suction_level:1,select_flow:400,delay_work_sec:15,delay_stand_sec:15,stand_intakes:true,continuous:false},output_module:{valid:true,power:400,rpm:2100},usb_detected:true,usb_mounted:true,modules_count:8,active_output_addr:32,master_dev:true,network_transport:'ethernet',ethernet_connected:true};
 const out=path.resolve(__dirname,'build-checks/theme-views');fs.mkdirSync(out,{recursive:true});
+state.cpu_core_load_pct=[12,59];
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:'msedge'});
  try{
@@ -41,6 +42,14 @@ const out=path.resolve(__dirname,'build-checks/theme-views');fs.mkdirSync(out,{r
     return route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
    });
    await page.goto('http://ofe.test/');await page.waitForFunction(()=>document.querySelectorAll('#details .module-card').length===8).catch(e=>{throw Error(e.message+' / '+errors.join(';'))});
+   const cpuSpacing=await page.locator('#cpu_cores').evaluate(e=>{
+    const bar=document.getElementById('loop_fill').parentElement.getBoundingClientRect();
+    return {gap:e.getBoundingClientRect().top-bar.bottom,text:e.textContent,overflow:e.scrollWidth>e.clientWidth};
+   });
+   assert(cpuSpacing.gap>=8&&cpuSpacing.gap<=9,JSON.stringify(cpuSpacing));
+   assert.match(cpuSpacing.text,/Core 0: 12%.*Core 1: 59%/);
+   assert.equal(cpuSpacing.overflow,false);
+   await page.locator('#cpu_cores').locator('..').screenshot({path:path.join(out,'cpu-'+mode+'-'+width+'.png')});
    await page.screenshot({path:path.join(out,mode+'-'+width+'.png'),fullPage:false});
    await page.evaluate(()=>scrollTo(0,document.getElementById('details').getBoundingClientRect().top+scrollY-document.querySelector('header').getBoundingClientRect().height-10));
    await page.screenshot({path:path.join(out,mode+'-modules-'+width+'.png'),fullPage:false});
@@ -97,6 +106,6 @@ const out=path.resolve(__dirname,'build-checks/theme-views');fs.mkdirSync(out,{r
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
    await page.close();
   }
-  console.log('PASS: complete streamed status page, all eight module types, light/dark, desktop/mobile');
+  console.log('PASS: complete streamed status page, CPU core/bar spacing, all eight module types, light/dark, desktop/mobile');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

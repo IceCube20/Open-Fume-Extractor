@@ -2,6 +2,7 @@
 
 // Forward declarations for web, MQTT, update and logic handlers.
 static bool web_require_auth(bool cacheable_private = false);
+static void web_handle_setup_login_page(bool invalid);
 static void sample_cpu_load();
 static const char * module_type_name(uint8_t type);
 static String json_escape(const char* s);

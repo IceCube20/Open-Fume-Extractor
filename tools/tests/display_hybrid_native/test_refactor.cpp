@@ -63,6 +63,9 @@ static bool web_post_origin_ok() {return origin_ok;}
 static bool web_csrf_ok() {return csrf_ok;}
 static bool web_password_change_blocked() {return false;}
 static bool hosted_c6_busy() {return false;}
+static bool web_setup_session_ok() {return false;}
+static int setup_login_pages=0;
+static void web_handle_setup_login_page(bool) {++setup_login_pages;}
 struct Web {
   bool credentials=false;
   int challenges=0;
@@ -153,9 +156,9 @@ int main() {
   csrf_ok=false;assert(!web_require_config_auth());csrf_ok=true;
   origin_ok=false;assert(!web_require_config_auth());origin_ok=true;
   web_password_change_required=false;
-  assert(!web_require_config_auth() && web.challenges==1);
+  assert(!web_require_config_auth() && web.challenges==0 && setup_login_pages==1);
   web.credentials=true;assert(web_require_config_auth());
-  captive_active=false;web.credentials=false;assert(!web_require_config_auth());
+  captive_active=false;web.credentials=false;assert(!web_require_config_auth() && web.challenges==1);
   int values[] = {11,22};
   uint32_t baud = 9600;
   const ofe_profile::StateRegion regions[] = {ofe_profile::region(values),ofe_profile::region(baud)};

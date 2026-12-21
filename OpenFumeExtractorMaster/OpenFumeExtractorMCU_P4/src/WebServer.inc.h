@@ -24,6 +24,7 @@ static void master_time_service_tick(uint32_t now) {
 }
 
 static void wifi_start_setup_ap() {
+  web_setup_session.clear();
   // A fallback portal must not permanently disable reconnection to saved WiFi.
   wifi_change_mode(wifi_ssid[0] ? WIFI_AP_STA : WIFI_AP);
   WiFi.setSleep(false);
@@ -74,6 +75,7 @@ static void wifi_pause_connection_for_scan() {
 }
 
 static void wifi_on_sta_connected() {
+  web_setup_session.clear();
   if (captive_active) {
     dns.stop();
     stop_mdns_service();
@@ -277,6 +279,7 @@ static void web_begin() {
   web.on("/config/web-login", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_web_login(); });
   web.on("/config/save", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_save(); });
   web.on("/config/password", HTTP_POST, [](){ if (web_require_config_auth()) web_handle_config_password(); });
+  web.on("/config/setup-login", HTTP_POST, web_handle_setup_login);
   web.on("/generate_204", HTTP_GET, web_redirect_config);
   web.on("/gen_204", HTTP_GET, web_redirect_config);
   web.on("/hotspot-detect.html", HTTP_GET, web_redirect_config);

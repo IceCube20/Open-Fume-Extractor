@@ -26,9 +26,16 @@ The gallery also includes [full video demos and cropped display photos](docs/PRO
 5. Use `*-merged.bin` for an initial USB flash at address `0x0`.
 6. Use the matching normal `.bin` for signed web or bus updates.
 
+**MCU-S3 upgrade warning:** the new two-5-MiB-slot layout needs a one-time
+full-erase USB installation when migrating from the old layout. Back up settings
+and local files first; app OTA does not update the partition table. Read the
+[migration guide](docs/MCU-S3-5MiB-OTA-2.1.98RC.md).
+
 ## Documentation
 
-- [2.1.97 RC release notes / Release-Hinweise](docs/RELEASE-2.1.97RC.md)
+- [2.2.0 RC release notes / Release-Hinweise](docs/RELEASE-2.2.0RC.md)
+- [MCU-S3: 5 MiB OTA slots and USB migration](docs/MCU-S3-5MiB-OTA-2.1.98RC.md)
+- [iPhone captive setup and protected login](docs/MCU-Captive-Setup-2.1.99RC.md)
 - [Current firmware versions and downloads](docs/FIRMWARE.md)
 - [RGB displays and LVGL 9.6.1 compatibility](docs/Display-LVGL-9.6.1.md)
 - [Display orientation without reboot](docs/Display-Orientation.md)

@@ -12,7 +12,7 @@ foreach ($name in @('OpenFumeExtractorMCU_S3', 'OpenFumeExtractorMCU_P4', 'OpenF
   $properties = @()
   if ($name -eq 'OpenFumeExtractorMCU_S3') {
     $fqbn = 'esp32:esp32:esp32s3:USBMode=hwcdc,CDCOnBoot=default,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=custom,PSRAM=opi,LoopCore=1,EventsCore=1'
-    $properties += @('--build-property', 'upload.maximum_size=3342336')
+    $properties += @('--build-property', 'upload.maximum_size=5242880')
   } else {
     $poe = $name -eq 'OpenFumeExtractorMCU_P4_POE'
     $variant = if ($poe) { 'postv3' } else { 'prev3' }

@@ -35,9 +35,17 @@ Bibliotheksversionen zusammen mit der verwendeten Core-Version notieren.
 - Sketch: `OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/OpenFumeExtractorMCU_S3.ino`
 - Partitionsdatei: `OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/partitions.csv`
 
-Das Custom-Layout enthält zwei OTA-Slots mit je `0x330000`, 256 KB NVS, etwa
-9,25 MB LittleFS und 64 KB Coredump. In Arduino IDE muss **Custom** gewählt sein,
-damit die lokale `partitions.csv` verwendet wird.
+Ab MCU-Quellstand **2.1.98RC** enthält das S3-Custom-Layout zwei OTA-Slots mit je
+**5 MiB** (`0x500000`), 256 KiB NVS, 5,625 MiB LittleFS und 64 KiB Coredump.
+In Arduino IDE muss **Custom** gewählt sein, damit die lokale `partitions.csv`
+verwendet wird. Die Build-Skripte begrenzen das App-Image auf 5.242.880 Bytes.
+
+**Einmalige USB-Migration erforderlich:** Gegenüber 2.1.97RC und älter verschieben
+sich App 1, NVS und LittleFS. Vorher JSON-Backup und lokale Dateien sichern,
+beim ersten USB-Upload **Erase All Flash Before Sketch Upload = Enabled** wählen
+und danach die Sicherungen wiederherstellen. Anschließend wieder auf Disabled
+stellen. Ein normales App-OTA übernimmt die neue Tabelle nicht.
+Details und genaue Adressen: [S3 mit 5-MiB-OTA-Slots](MCU-S3-5MiB-OTA-2.1.98RC.md).
 
 ### MCU-P4: zwei getrennte Builds
 

@@ -7,9 +7,9 @@ Stand: **2026-12-21**
 
 | Firmware | Version | Signaturziel | Werksadresse | Hardware |
 |---|---:|---|---:|---|
-| [MCU-S3](../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterBuildConfig.h) | `2.1.97RC` | `MASTER` | `0x01` | ESP32-S3, 16 MB Flash, 8 MB OPI-PSRAM, 16 modules |
-| [MCU-P4](../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4/src/MasterBuildConfig.h) | `2.1.97RC` | `MASTER` | `0x01` | Waveshare ESP32-P4 PRE-V3, 16 MB Flash, 32 MB PSRAM, 32 modules |
-| [MCU-P4 PoE](../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4_POE/src/MasterBuildConfig.h) | `2.1.97RC` | `MASTER` | `0x01` | Waveshare ESP32-P4-WIFI6-POE-ETH V3.1+, 32 MB Flash, 32 MB PSRAM, 32 modules |
+| [MCU-S3](../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterBuildConfig.h) | `2.2.0RC` | `MASTER` | `0x01` | ESP32-S3, 16 MB Flash, 8 MB OPI-PSRAM, 16 modules |
+| [MCU-P4](../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4/src/MasterBuildConfig.h) | `2.2.0RC` | `MASTER` | `0x01` | Waveshare ESP32-P4 PRE-V3, 16 MB Flash, 32 MB PSRAM, 32 modules |
+| [MCU-P4 PoE](../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4_POE/src/MasterBuildConfig.h) | `2.2.0RC` | `MASTER` | `0x01` | Waveshare ESP32-P4-WIFI6-POE-ETH V3.1+, 32 MB Flash, 32 MB PSRAM, 32 modules |
 | [JBC FAE Bus](../Module/JbcBusModule/JbcBusModule.ino) | `1.1.77RC` | `JBC_BUS` | `0x10` | ESP32 DevKit V1 |
 | [JBC USB](../Module/JbcUsbModule/JbcUsbModule.ino) | `1.1.93RC` | `JBC_USB` | `0x10` | ESP32-S3, USB Host |
 | [Fan/IO](../Module/FanIoModule/FanIoModule.ino) | `1.1.87RC` | `FAN_IO` | `0x20` | ESP32 DevKit V1 |

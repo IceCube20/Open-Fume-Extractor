@@ -162,6 +162,18 @@ foreach ($target in $targets) {
   if ($info.Version -ne $expectedVersion) {
     throw "Stale firmware for $($target.Name): compiled $($info.Version), source $expectedVersion"
   }
+  if ($target.Target -eq 'MASTER') {
+    $sketch = switch ($target.Name) {
+      'OpenFumeExtractor-Master' { 'OpenFumeExtractorMCU_S3' }
+      'OpenFumeExtractor-MCU-P4' { 'OpenFumeExtractorMCU_P4' }
+      'OpenFumeExtractor-MCU-P4-POE' { 'OpenFumeExtractorMCU_P4_POE' }
+      default { throw 'Unknown MCU partition source' }
+    }
+    $partitions = Join-Path $root "OpenFumeExtractorMaster/$sketch/partitions.csv"
+    $flashMiB = if ($target.Flash -eq '32 MB') { 32 } else { 16 }
+    & $Python (Join-Path $root 'tools/boards/verify_release_partitions.py') --partitions $partitions --app $app --merged $merged --flash-mib $flashMiB
+    if ($LASTEXITCODE -ne 0) { throw "MCU partition validation failed: $($target.Name)" }
+  }
   Assert-MergedContainsApp $app $merged
 }
 
@@ -282,6 +294,15 @@ $lines.Add('The `*-merged.bin` files are complete images for an initial USB flas
 $lines.Add('')
 $lines.Add('MCU-S3 and MCU-P4 retain the internal signature target `MASTER` and existing')
 $lines.Add('download filenames for update compatibility. These are not device display names.')
+$lines.Add('')
+$lines.Add('## MCU-S3 partition migration')
+$lines.Add('')
+$lines.Add('The current MCU-S3 complete image uses two **5 MiB OTA slots**. When migrating')
+$lines.Add('from the older layout, back up configuration and local files, perform a')
+$lines.Add('**full-flash erase and USB installation**, then restore the backups. Ordinary')
+$lines.Add('app OTA does not update the partition table. Firmware version alone is not')
+$lines.Add('proof of the installed layout. P4 partition layouts are unchanged.')
+$lines.Add('See the [migration guide](MCU-S3-5MiB-OTA-2.1.98RC.md).')
 $lines.Add('')
 $lines.Add('| Target | Version | Signature target | OTA file | Merged file |')
 $lines.Add('|---|---:|---|---|---|')

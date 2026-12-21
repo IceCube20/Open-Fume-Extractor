@@ -25,6 +25,12 @@ class MasterP4PreparationTests(unittest.TestCase):
         self.assertEqual(self.files["OpenFumeExtractorMCU_P4.ino"],
                          (prepare.SOURCE / "OpenFumeExtractorMCU_S3.ino").read_bytes())
 
+    def test_s3_alternative_layout_is_not_copied_to_p4(self):
+        for poe, mib in ((False, 16), (True, 32)):
+            files = prepare.generated_files(poe=poe)
+            self.assertNotIn('partitions_16mb_large_nvs.csv', files)
+            self.assertEqual(files['partitions.csv'], (ROOT/f'tools/boards/master_p4_{mib}mb.csv').read_bytes())
+
     def test_p4_release_candidate_identity_and_manifest(self):
         config = self.files["src/MasterBuildConfig.h"].decode("utf-8-sig")
         self.assertIn('#define MASTER_MCU_MODEL "MCU-P4"', config)

@@ -213,6 +213,11 @@ static bool netcfg_save(const String& ssid, const String& pass, const String& ho
   ssid.toCharArray(wifi_ssid, sizeof(wifi_ssid));
   pass.toCharArray(wifi_password, sizeof(wifi_password));
   hostname.toCharArray(master_hostname, sizeof(master_hostname));
+  if (web_user_arg != String(web_auth_user) || web_pass_arg != String(web_auth_password)) {
+#if WEB_ENABLE
+    web_setup_session_invalidate();
+#endif
+  }
   web_user_arg.toCharArray(web_auth_user, sizeof(web_auth_user));
   web_pass_arg.toCharArray(web_auth_password, sizeof(web_auth_password));
   web_password_change_required = web_pass_arg == MASTER_DEFAULT_PASSWORD;
@@ -275,6 +280,9 @@ static bool netcfg_save_wifi(const String& ssid, const String& pass, const Strin
 }
 
 static void netcfg_reset() {
+#if WEB_ENABLE
+  web_setup_session_invalidate();
+#endif
   // A network reset must still work when MQTT is blocked in a socket call.
   // Use a local NVS handle and do not wait for the MQTT configuration mutex.
   Preferences reset_prefs;
@@ -319,6 +327,9 @@ static void netcfg_reset() {
   build_master_hostname();
 }
 static void webauth_reset() {
+#if WEB_ENABLE
+  web_setup_session_invalidate();
+#endif
   // Apply the fallback immediately so a busy MQTT task can never lock the CLI
   // out of the device or leave the running web server with an empty password.
   snprintf(master_bootstrap_password, sizeof(master_bootstrap_password), "%s", MASTER_DEFAULT_PASSWORD);

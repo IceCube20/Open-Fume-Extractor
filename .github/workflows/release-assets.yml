@@ -57,6 +57,8 @@ jobs:
           body: |
             Signed OTA packages and complete merged images for initial USB flashing.
 
+            MCU-S3 upgrade notice: the enlarged 5 MiB OTA layout requires a one-time full-erase USB installation when migrating from the old layout. Back up configuration and local files first. App OTA alone does not install a new partition table.
+
             Release notes: https://github.com/IceCube20/Open-Fume-Extractor/blob/${{ github.sha }}/docs/RELEASE-${{ steps.release.outputs.version }}.md
 
             Use the normal `.bin` files for OTA updates. Use `*-merged.bin` only for an initial USB flash at address `0x0`.

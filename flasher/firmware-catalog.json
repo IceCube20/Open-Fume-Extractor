@@ -2,38 +2,38 @@
   {
     "id": "OpenFumeExtractor-Master",
     "label": "Open Fume Extractor MCU-S3",
-    "version": "2.1.97RC",
+    "version": "2.2.0RC",
     "signatureTarget": "MASTER",
     "chipFamily": "ESP32-S3",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/OpenFumeExtractor-Master.json",
-    "merged": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.97RC-merged.bin",
-    "ota": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.1.97RC.bin",
-    "mergedSha256": "9975557557b9ea25ad7174410123ccf5f80228d3b545f437e8ffb8c936b5031f"
+    "merged": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.2.0RC-merged.bin",
+    "ota": "firmware/OpenFumeExtractor-Master/OpenFumeExtractor-Master-2.2.0RC.bin",
+    "mergedSha256": "069d9d837effcd46f18576d19261a6f1eb1aabc9b76f03319538a93e46c69030"
   },
   {
     "id": "OpenFumeExtractor-MCU-P4",
     "label": "Open Fume Extractor MCU-P4 (Waveshare PRE-V3)",
-    "version": "2.1.97RC",
+    "version": "2.2.0RC",
     "signatureTarget": "MASTER",
     "chipFamily": "ESP32-P4",
     "flashSize": "16 MB",
     "manifest": "flasher/manifests/OpenFumeExtractor-MCU-P4.json",
-    "merged": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.97RC-merged.bin",
-    "ota": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.1.97RC.bin",
-    "mergedSha256": "429f3ace4747ef2fd2de5524d27fb2ab4acf14618ad78f2054fa329eac9d0470"
+    "merged": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.2.0RC-merged.bin",
+    "ota": "firmware/OpenFumeExtractor-MCU-P4/OpenFumeExtractor-MCU-P4-2.2.0RC.bin",
+    "mergedSha256": "ad0df21bb40fba89fa8f85228201f9e281273b5ed2c078b9192bfc6ed5e3434c"
   },
   {
     "id": "OpenFumeExtractor-MCU-P4-POE",
     "label": "Open Fume Extractor MCU-P4 (Waveshare WIFI6-PoE-ETH V3.1+)",
-    "version": "2.1.97RC",
+    "version": "2.2.0RC",
     "signatureTarget": "MASTER",
     "chipFamily": "ESP32-P4",
     "flashSize": "32 MB",
     "manifest": "flasher/manifests/OpenFumeExtractor-MCU-P4-POE.json",
-    "merged": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.97RC-merged.bin",
-    "ota": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.1.97RC.bin",
-    "mergedSha256": "9b321b1d95ad338fb49845046c3a3717365186eac70a5b6390d930fd4125fd22"
+    "merged": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.2.0RC-merged.bin",
+    "ota": "firmware/OpenFumeExtractor-MCU-P4-POE/OpenFumeExtractor-MCU-P4-POE-2.2.0RC.bin",
+    "mergedSha256": "f90058b98c0881fb8d28b061465c89c499d954df7a9e2e0544d62c86da7a2081"
   },
   {
     "id": "JBC-FAE-Bus",

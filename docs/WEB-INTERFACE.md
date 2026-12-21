@@ -1,10 +1,14 @@
 # MCU Web Interface: Everyday Use
 
-Applies to MCU-S3 and both MCU-P4 profiles in 2.1.97RC. See the
+Applies to MCU-S3 and both MCU-P4 profiles in 2.2.0RC. See the
 [MCU guide](MASTER.md) for first setup and the [firmware index](FIRMWARE.md)
 for the exact installation image.
 
 ## Appearance and Layout
+
+The per-core CPU-load line has 8 px clearance below the CPU bar on phone and
+desktop, in both light and dark themes. Captive setup after the first password
+change uses the [protected setup continuation](MCU-Captive-Setup-2.1.99RC.md).
 
 With MCU 2.1.97RC and the refreshed module firmware, a module's OFE LED first
 needs a directly addressed MCU request before indicating an established link.

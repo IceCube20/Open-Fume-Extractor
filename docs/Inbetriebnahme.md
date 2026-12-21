@@ -1,6 +1,6 @@
 # Inbetriebnahme
 
-Diese Anleitung beschreibt den ersten Start eines vollständigen OFE-Systems mit MCU 2.1.97RC.
+Diese Anleitung beschreibt den ersten Start eines vollständigen OFE-Systems mit MCU 2.2.0RC.
 Die Bedienoberflaeche nennt den Controller **MCU-S3** oder **MCU-P4**.
 Aktuelle Bedienhinweise stehen in [Bedienung und Diagnose](Bedienung-Diagnose.md).
 
@@ -86,6 +86,12 @@ als `[AUTH] initial web ...` an. Das AP-Kennwort ist im Community-Standard ebenf
 NVS gespeicherte Zugangsdaten bleiben erhalten. Das Web-Kennwort bei der Einrichtung
 unbedingt aendern. `webauth reset` stellt den kompilierten Web-Einrichtungszugang
 wieder her und zeigt ihn seriell an; es erzeugt kein neues Zufallskennwort.
+
+Ab 2.1.99RC setzt das iPhone-WLAN-Anmeldefenster die Einrichtung nach dem
+Passwortwechsel mit einer kurzlebigen Setup-Sitzung fort. Bei fehlender oder
+abgelaufener Sitzung erscheint ein normales Anmeldeformular statt des nativen
+HTTP-Basic-Dialogs. Details und Safari-Ausweichweg:
+[Anmeldung im Setup-Fenster](MCU-Captive-Setup-2.1.99RC.md).
 
 Danach unter **Netzwerk/System** folgende Bereiche konfigurieren:
 

@@ -14,10 +14,10 @@ if (Test-Path -LiteralPath $profile) {
   $fqbn = $options.fqbn
 }
 $build = Join-Path $root 'tools/tests/build-checks/master-s3-current'
-& $cli compile @configArgs --fqbn $fqbn --jobs $Jobs --build-property upload.maximum_size=3342336 --build-path $build --export-binaries $sketch
+& $cli compile @configArgs --fqbn $fqbn --jobs $Jobs --build-property upload.maximum_size=5242880 --build-path $build --export-binaries $sketch
 if ($LASTEXITCODE -ne 0) { throw 'S3 MCU build failed.' }
 $binary = Join-Path $build 'OpenFumeExtractorMCU_S3.ino.bin'
-if (!(Test-Path -LiteralPath $binary) -or (Get-Item -LiteralPath $binary).Length -gt 3342336) {
+if (!(Test-Path -LiteralPath $binary) -or (Get-Item -LiteralPath $binary).Length -gt 5242880) {
   throw 'Firmware missing or larger than the S3 OTA app slot.'
 }
 Write-Output "Built, NOT flashed: $binary"

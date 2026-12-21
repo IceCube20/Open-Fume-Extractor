@@ -1075,6 +1075,12 @@ static void web_handle_config_password() {
 
   password.toCharArray(web_auth_password, sizeof(web_auth_password));
   web_password_change_required = false;
+  web_setup_session_begin();
+  if (captive_active) {
+    web.sendHeader("Location", "/config", true);
+    web.send(303, "text/plain; charset=utf-8", "");
+    return;
+  }
   String html;
   html.reserve(2200);
   web_shell_begin(html, web_text("Passwort gespeichert", "Password saved"), web_text("Netzwerk", "Network"), "config");
@@ -1087,6 +1093,57 @@ static void web_handle_config_password() {
   html += F("</a></div></section><script>setTimeout(function(){location.href='/config';},1800);</script>");
   web_shell_end(html);
   web.send(200, "text/html; charset=utf-8", html);
+}
+
+static void web_handle_setup_login_page(bool invalid) {
+  web_security_headers();
+  web_csrf_init();
+  String html;
+  html.reserve(2200);
+  web_shell_begin(html, web_text("Anmelden", "Sign in"), web_text("Netzwerk", "Network"), "config");
+  html += F("<section class='panel'><h2>");
+  html += web_text("Mit Webpasswort anmelden", "Sign in with web password");
+  html += F("</h2><p>");
+  html += web_text("Melde dich mit deinem Web-Login an, um die Netzwerkeinrichtung fortzusetzen.", "Sign in with your web login to continue network setup.");
+  html += F("</p>");
+  if (invalid) {
+    html += F("<p class='msg' role='alert'>");
+    html += web_text("Benutzer oder Passwort ist falsch.", "Incorrect username or password.");
+    html += F("</p>");
+  }
+  html += F("<form method='post' action='/config/setup-login'><input type='hidden' name='csrf' value='");
+  html += web_csrf_token;
+  html += F("'><label for='setup_user'>");
+  html += web_text("Benutzer", "Username");
+  html += F("</label><input id='setup_user' name='web_user' maxlength='32' autocomplete='username' required><label for='setup_pass'>");
+  html += web_text("Webpasswort", "Web password");
+  html += F("</label><input id='setup_pass' name='web_pass' type='password' maxlength='64' autocomplete='current-password' required><div class='actions' style='margin-top:16px'><button type='submit'>");
+  html += web_text("Anmelden", "Sign in");
+  html += F("</button></div></form></section>");
+  web_shell_end(html);
+  web.send(200, "text/html; charset=utf-8", html);
+}
+
+static void web_handle_setup_login() {
+  web_security_headers();
+  if (!captive_active || web_password_change_required) {
+    web.sendHeader("Location", "/config", true);
+    web.send(303, "text/plain; charset=utf-8", "");
+    return;
+  }
+  if (hosted_c6_busy()) { web.send(409, "text/plain; charset=utf-8", "C6 update active"); return; }
+  if (!web_post_origin_ok() || !web_csrf_ok()) {
+    web.send(403, "text/plain; charset=utf-8", "forbidden setup login");
+    return;
+  }
+  const String user = web.arg("web_user"), password = web.arg("web_pass");
+  if (user != String(web_auth_user) || password != String(web_auth_password)) {
+    web_handle_setup_login_page(true);
+    return;
+  }
+  web_setup_session_begin();
+  web.sendHeader("Location", "/config", true);
+  web.send(303, "text/plain; charset=utf-8", "");
 }
 
 static void web_handle_config_web_login() {
@@ -1126,6 +1183,7 @@ static void web_handle_config_web_login() {
     return;
   }
 
+  if (credentials_changed) web_setup_session_invalidate();
   web_user_arg.toCharArray(web_auth_user, sizeof(web_auth_user));
   web_pass_arg.toCharArray(web_auth_password, sizeof(web_auth_password));
   web_password_change_required = strcmp(web_auth_password, MASTER_DEFAULT_PASSWORD) == 0;

@@ -35,6 +35,8 @@ def generated_files(poe=False):
         if path.suffix.lower() not in (".ino", ".h", ".hpp", ".cpp", ".c", ".csv"):
             continue
         name = relative.as_posix()
+        if name == "partitions_16mb_large_nvs.csv":
+            continue  # S3-only alternative; never stage an S3 layout into a P4 sketch.
         if name == "OpenFumeExtractorMCU_S3.ino":
             name = (POE_NAME if poe else "OpenFumeExtractorMCU_P4") + ".ino"
         outputs[name] = path.read_bytes()

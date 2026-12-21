@@ -1,9 +1,41 @@
 #pragma once
 #include "WebRequestSecurity.h"
+#include "WebSetupSession.h"
+#include <atomic>
 
 // Web security headers, CSRF, captive portal guard and HTTP auth.
-static const char* WEB_COLLECT_HEADERS[] = {"Host", "Origin", "Referer", "X-CSRF-Token", "If-None-Match"};
+static const char* WEB_COLLECT_HEADERS[] = {"Host", "Origin", "Referer", "X-CSRF-Token", "If-None-Match", "Cookie"};
 static char web_csrf_token[17] = {0};
+static ofe_web_security::SetupSession web_setup_session;
+static std::atomic<uint32_t> web_setup_auth_epoch{1};
+static uint32_t web_setup_grant_epoch = 0;
+
+static void web_setup_session_invalidate() {
+  web_setup_auth_epoch.fetch_add(1, std::memory_order_relaxed);
+}
+
+static bool web_setup_session_ok() {
+  if (!captive_active || web_password_change_required ||
+      web_setup_grant_epoch != web_setup_auth_epoch.load(std::memory_order_relaxed)) return false;
+  const String cookie = web.header("Cookie");
+  return web_setup_session.accepts(cookie.c_str(), cookie.length(), uint32_t(web.client().remoteIP()), millis());
+}
+
+static void web_setup_session_begin() {
+  web_setup_session.clear();
+  if (!captive_active) return;
+  char token[33];
+  snprintf(token, sizeof(token), "%08lx%08lx%08lx%08lx", (unsigned long)esp_random(),
+           (unsigned long)esp_random(), (unsigned long)esp_random(), (unsigned long)esp_random());
+  web_setup_session.begin(token, uint32_t(web.client().remoteIP()), millis());
+  web_setup_grant_epoch = web_setup_auth_epoch.load(std::memory_order_relaxed);
+  String cookie = String(ofe_web_security::SETUP_COOKIE_NAME) + "=" + token;
+  cookie += F("; Path=/config; Max-Age=600; HttpOnly; SameSite=Strict");
+#if OFE_WEB_HTTPS_ENABLE
+  cookie += F("; Secure");
+#endif
+  web.sendHeader("Set-Cookie", cookie);
+}
 
 static void web_security_headers(bool cacheable_private = false) {
   web.sendHeader("Cache-Control", cacheable_private
@@ -116,5 +148,13 @@ static bool web_require_config_auth() {
   if (web_password_change_blocked()) return false;
   // Only first setup (or an explicit webauth reset) may bypass credentials.
   if (captive_active && web_password_change_required) return true;
+#if WEB_AUTH_ENABLE
+  if (captive_active) {
+    if (web_setup_session_ok() || web.authenticate(web_auth_user, web_auth_password)) return true;
+    // Captive mini-browsers must not depend on a native Basic-auth dialog.
+    web_handle_setup_login_page(false);
+    return false;
+  }
+#endif
   return web_check_credentials();
 }
