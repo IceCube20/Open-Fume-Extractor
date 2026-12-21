@@ -2,6 +2,7 @@
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const {chromium}=require("playwright");
 const root=path.resolve(__dirname,"../.."),out=path.join(__dirname,"build-checks/demo-browser");
+const demoUrl=process.env.OFE_DEMO_URL||"http://127.0.0.1:8767/demo/",demoBase=new URL("./",demoUrl);
 fs.mkdirSync(out,{recursive:true});
 (async()=>{
  const browser=await chromium.launch({headless:true,channel:process.env.OFE_TEST_BROWSER_CHANNEL||(process.platform==="win32"?"msedge":undefined)});
@@ -13,7 +14,7 @@ fs.mkdirSync(out,{recursive:true});
    page.on("console",m=>{if(m.type()==="error"||m.type()==="warning")logs.push(m.text());});
    page.on("request",r=>requests.push(r.url()));
    page.on("dialog",d=>d.accept());
-   await page.goto(process.env.OFE_DEMO_URL||"http://127.0.0.1:8767/demo/");
+   await page.goto(demoUrl);
    await page.waitForFunction(()=>window.OFEDemo&&document.getElementById("mcu-frame").contentDocument?.querySelectorAll("#details .module-card").length===8,{timeout:15000}).catch(async e=>{
      console.log("INITIAL",width,errors,logs,await page.locator("#mcu-frame").evaluate(f=>f.contentDocument?.body.innerText.slice(0,2000)));
      throw e;
@@ -72,7 +73,7 @@ fs.mkdirSync(out,{recursive:true});
    assert.equal(await page.evaluate(()=>OFEDemo.model.update.phase),"aborted");
    const denied=await page.locator("#mcu-frame").evaluate(async f=>({external:(await f.contentWindow.fetch("http://192.168.255.254/state")).status,unknown:(await f.contentWindow.fetch("/not-implemented")).status}));
    assert.deepEqual(denied,{external:403,unknown:501});
-   const leaked=requests.filter(u=>!new URL(u).pathname.startsWith("/demo/"));
+   const leaked=requests.filter(u=>{const url=new URL(u);return url.origin!==demoBase.origin||!url.pathname.startsWith(demoBase.pathname);});
    assert.deepEqual(leaked,[],"No request escapes static demo directory");
    assert.deepEqual(errors,[],"No unhandled JavaScript errors");
    const unexpectedLogs=logs.filter(x=>!x.includes("An iframe which has both allow-scripts and allow-same-origin"));
