@@ -4,14 +4,15 @@
 
 Gilt für die [aktuelle Firmwarematrix](versions.md).
 ## Zustände unterscheiden
-| Anzeige | Einordnung |
+| Zustand | Tatsächliche Alarmierung |
 | --- | --- |
-| OFE-Modul offline | MCU erreicht den Busknoten nicht; Fehler |
-| lokales Gerät getrennt | JBC/Weller/RS232/Modbus hinter dem Knoten fehlt |
-| optionale lokale Warnung stumm | Rohstatus bleibt, optionale Warnanzeige unterdrückt |
-| gewählter benötigter Ausgang getrennt | bleibt Fehler, auch bei stummer optionaler Warnung |
-| fehlende Hauptauswahl | Warnung; Signalweg bewusst konfigurieren |
-| Daten ungültig/veraltet | keine zuverlässige gesunde Rückmeldung |
+| OFE-Modul offline | Eigener Fehler „Modul offline“, wenn ein bekannter Busknoten nicht mehr erreichbar ist |
+| lokales Gerät getrennt | Modulspezifische Meldung, z. B. „JBC-Station getrennt“ oder „Weller-Verbindung getrennt“; bei optionalen Geräten nur bei eingeschalteter Verbindungsüberwachung |
+| optionale lokale Warnung stumm | Einstellung, kein eigener Alarm: Rohstatus bleibt, optionale Verbindungswarnung entfällt |
+| gewählter benötigter Ausgang getrennt | Geräteverbindungsfehler bleibt auch bei stummer optionaler Warnung erhalten; nicht erst bei laufendem Lüfter |
+| fehlende/nicht verfügbare Hauptauswahl | Warnung für fehlenden beziehungsweise nicht verfügbaren Haupteingang/-ausgang |
+| Daten ungültig/veraltet | Kein allgemeiner MCU-Alarm dieses Namens. Gültigkeit/Aktualität wird je Datentyp ausgewertet; unbekannte Daten sind nicht automatisch eine gesunde Rückmeldung |
+Dies ist eine Zustandsübersicht, keine Liste wörtlicher Fehlermeldungen. Maßgeblich sind [Alarmbildung](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebStatus.inc.h) und [Alarmpolitik](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/ModuleAlarmPolicy.h).
 Die MCU ist Alarmquelle für Web, Displays und Integrationen. Gelb bedeutet Warnung, Rot Fehler; Audio hat zusätzlich die Priorität kritischer Pflichtausgangsfehler.
 ## LEDs und Lokalisieren
 OFE grün/weiß zeigt etablierten Kontakt, rot einen verlorenen Kontakt. Update ist blau/weiß, Energiesparen lila/weiß, Lokalisieren abwechselnd blau/weiß. EVT-Warn-/Fehlerzustände folgen der gemeinsamen Alarmpolitik. Genaue physische Möglichkeiten hängen vom Board ab; eine virtuelle Anzeige bedeutet keinen freien LED-GPIO.

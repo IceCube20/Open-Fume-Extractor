@@ -2,6 +2,11 @@
 
 [Deutsches Handbuch](de/README.md) | [English handbook](en/README.md)
 
+**[OFE selbst ausprobieren: interaktive Web- und Display-Demo / Try OFE: interactive web and display demo](https://icecube20.github.io/Open-Fume-Extractor/demo/)**
+
+Die folgenden Aufnahmen ergänzen die Demo mit echten Hardwareansichten.
+The recordings below supplement the demo with actual hardware views.
+
 Aufnahmen der OFE-Installation vom 18.12.2026 mit verdeckten privaten Kennungen.
 Die Developer-Firmware kann zusätzliche Diagnoseelemente zeigen. Videos sind
 stumm; Displayfotos zeigen ausschließlich den Bildschirm, keine fremden

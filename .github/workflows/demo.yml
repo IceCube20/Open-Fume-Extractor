@@ -1,0 +1,37 @@
+name: Check interactive demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "demo/**"
+      - "tools/build_demo.py"
+      - "tools/tests/test_demo*"
+      - "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/Web*.h"
+      - "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterBuildConfig.h"
+      - "assets/vendor/libavoid/**"
+      - ".github/workflows/demo.yml"
+  pull_request:
+    paths:
+      - "demo/**"
+      - "tools/build_demo.py"
+      - "tools/tests/test_demo*"
+      - ".github/workflows/demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python tools/build_demo.py --check
+      - run: node --test tools/tests/test_demo_model.mjs

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'self' about:; object-src 'none'; form-action 'none'; base-uri 'self'">
+  <title>Open Fume Extractor · Interaktive Demo</title>
+  <link rel="icon" href="assets/logo.png">
+  <link rel="stylesheet" href="demo.css">
+  <script type="module" src="demo.js"></script>
+</head>
+<body>
+  <header class="demo-toolbar">
+    <a class="demo-brand" href="./"><img src="assets/logo.png" width="32" height="32" alt=""><span>Open Fume Extractor<small id="demo-caption">Browser-Demo · keine Hardwareverbindung</small></span></a>
+    <div class="demo-tools">
+      <select id="demo-scenario" aria-label="Szenario"></select>
+      <button id="demo-work" aria-pressed="false">JBC Work</button>
+      <div class="view-switch" role="group" aria-label="Ansicht">
+        <button data-layout="web" aria-pressed="true">Web</button>
+        <button data-layout="display" aria-pressed="false">Display</button>
+        <button data-layout="split" aria-pressed="false">Web + Display</button>
+      </div>
+      <button id="demo-reset" class="icon-button" title="Demo zurücksetzen" aria-label="Demo zurücksetzen">↺</button>
+      <a id="demo-docs" class="icon-button" href="https://github.com/IceCube20/Open-Fume-Extractor/blob/main/docs/de/README.md" target="_blank" rel="noopener" title="Handbuch" aria-label="Handbuch">?</a>
+    </div>
+  </header>
+  <main id="demo-main" data-layout="web">
+    <section id="web-pane" class="demo-pane" aria-label="MCU Weboberfläche">
+      <iframe id="mcu-frame" title="Simulierte MCU-Weboberfläche" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads" allow="serial 'none'; bluetooth 'none'; usb 'none'; camera 'none'; microphone 'none'"></iframe>
+    </section>
+    <section id="display-pane" class="demo-pane" aria-label="Display-Demo" hidden>
+      <div class="display-tools">
+        <select id="demo-display" aria-label="Display-Modell"><option value="p4">P4 · 800 × 480</option><option value="s3">S3 · 800 × 480</option></select>
+        <button id="display-fullscreen" class="icon-button" title="Vollbild" aria-label="Display Vollbild">⛶</button>
+      </div>
+      <div id="lcd-viewport"><div id="lcd-scale"><div id="lcd" data-theme="dark">
+        <div id="lcd-content"></div>
+        <div id="lcd-locate" class="lcd-locate" hidden><strong>Modul lokalisieren</strong><button id="lcd-locate-close">Beenden</button></div>
+      </div></div></div>
+    </section>
+  </main>
+  <div id="demo-toast" role="status" aria-live="polite" hidden></div>
+  <noscript>Diese interaktive Browser-Demo benötigt JavaScript. / This interactive browser demo requires JavaScript.</noscript>
+</body>
+</html>

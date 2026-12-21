@@ -2,6 +2,8 @@
 
 [English](../en/README.md) | [Dokumentationsauswahl](../README.md) | [Projektgalerie](../PROJECT-GALLERY.md)
 
+[Interaktive Browser-Demo: MCU-Weboberfläche und Display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Umfang und Grenzen](../../demo/README.md)
+
 Dieses Handbuch beschreibt MCU **2.2.1RC** und die zugehörigen Modul-/Displayversionen in der [Firmwarematrix](versions.md). Die native Home-Assistant-Integration hat einen eigenen Versionszyklus. Funktionen hängen vom konkreten Board, Modul und Profil ab.
 
 ## Einstieg

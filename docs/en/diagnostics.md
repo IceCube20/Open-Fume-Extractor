@@ -4,14 +4,15 @@
 
 Applies to the [current firmware matrix](versions.md).
 ## Distinguish States
-| Indication | Interpretation |
+| State | Actual alarm behavior |
 | --- | --- |
-| OFE module offline | MCU cannot reach the node; error |
-| local device disconnected | JBC/Weller/RS232/Modbus behind that node is absent |
-| optional local warning muted | raw state remains, optional warning indication is suppressed |
-| required selected output disconnected | remains an error even with optional warnings muted |
-| missing main selection | warning; configure the intended path |
-| invalid/stale data | not reliable healthy feedback |
+| OFE module offline | Explicit Module offline error for a known node that is no longer reachable |
+| local device disconnected | Module-specific message, e.g. JBC station disconnected or Weller link disconnected; optional links warn only when monitoring is enabled |
+| optional local warning muted | A setting, not a separate alarm: raw state remains while the optional connection warning is suppressed |
+| required selected output disconnected | Device connection error remains even when optional warnings are muted, not only while the fan is running |
+| missing/unavailable main selection | Warning for a missing or unavailable main input/output |
+| invalid/stale data | No generic MCU alarm with this name. Validity/freshness is evaluated per data type; unknown data is not automatically healthy feedback |
+This is a state overview, not a list of literal alarm messages. See [alarm generation](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/WebStatus.inc.h) and [alarm policy](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/ModuleAlarmPolicy.h).
 The MCU supplies alarms to web, displays and integrations. Yellow is warning, red error; audio additionally prioritizes critical required-output faults.
 ## LEDs and Location
 OFE green/white indicates established contact, red lost contact. Update uses blue/white, power saving purple/white and location alternating blue/white. EVT warning/error behavior follows the common alarm policy. Physical capabilities depend on the board; a virtual LED is not a free hardware GPIO.

@@ -10,7 +10,14 @@ MCU **2.2.1RC** · [Firmwarematrix / Firmware matrix](docs/en/versions.md) · [D
 
 ## Projekt / Project
 
-[![MCU-P4 Webstatus / MCU-P4 web status](docs/images/mcu-web-status.png)](docs/PROJECT-GALLERY.md)
+**[Interaktive OFE-Demo öffnen / Open the interactive OFE demo](https://icecube20.github.io/Open-Fume-Extractor/demo/)**
+
+MCU-Weboberfläche und bedienbares 800×480-Display mit gemeinsam simulierten Modulen,
+Absaugsteuerung, Alarmen und Logikeditor. Keine echte Hardware erforderlich.
+MCU web UI and interactive 800×480 display with shared simulated modules,
+extraction controls, alarms and Logic Designer. No physical hardware required.
+
+[Demo-Umfang und Grenzen / Demo scope and limitations](demo/README.md)
 
 [Galerie mit Videos und Displayfotos / Gallery with videos and display photos](docs/PROJECT-GALLERY.md).
 Private Kennungen sind verdeckt; fremde Gehäusedateien werden nicht mitgeliefert.

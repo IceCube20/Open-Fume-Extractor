@@ -103,7 +103,7 @@ def main():
                    "OpenFumeExtractorMaster/build_opt.h", "OpenFumeExtractorMaster/OfeBleBuildConfig.h",
                    "OpenFumeExtractorMaster/partitions.csv", "OpenFumeExtractorMaster/partitions_16mb_large_nvs.csv"):
         archive(PUBLIC / legacy)
-    for name in ("Module", "OpenFumeExtractorMaster", "HomeAssistant", "tools", "docs", "profiles", "examples", "assets", "updates", ".github"):
+    for name in ("Module", "OpenFumeExtractorMaster", "HomeAssistant", "tools", "docs", "demo", "profiles", "examples", "assets", "updates", ".github"):
         source = ha_source if name == "HomeAssistant" else ROOT / name
         desired = set()
         for path in files(source):

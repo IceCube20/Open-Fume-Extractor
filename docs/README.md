@@ -28,6 +28,7 @@ Die zugehörigen Modul-, Display-, HA- und C6-Versionen stehen in der erzeugten 
 
 ## Medien und Downloads / Media and Downloads
 
+- [Interaktive OFE-Demo mit Web und Display / Interactive OFE demo with web and display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Umfang / Scope](../demo/README.md)
 - [Projektgalerie mit Fotos und Videos / Project gallery with photos and videos](PROJECT-GALLERY.md)
 - [Firmwaredateien und Prüfsummen / Firmware files and checksums](FIRMWARE.md)
 - [Release 2.2.1RC](RELEASE-2.2.1RC.md)
