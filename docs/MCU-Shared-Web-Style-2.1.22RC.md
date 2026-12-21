@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # MCU 2.1.22: Shared S3/P4 Form Appearance
 
 The recent file-field and action-row styles were embedded in the P4 USB UI

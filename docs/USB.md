@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/storage.md) | [English](en/storage.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # USB / SD Storage on MCU-P4
 
 From 2.1.66RC, the onboard microSD socket is an additional drive in the same
@@ -115,3 +126,5 @@ another port and a known-good backed-up FAT32 stick before reformatting. A
 device counter alone is not proof that a filesystem is mounted. If Windows
 cannot read a stick, test another PC port and inspect the drive before writing
 more data; do not immediately format it.
+
+</details>

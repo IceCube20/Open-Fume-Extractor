@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # Write-Only Switch Command Targets
 
 MCU 2.1.54 separates write-only (WO) switch command targets from device readback

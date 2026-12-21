@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # Small Display Buffer Comparison
 
 The AXS15231B QSPI and ST7796 SPI sketches now default to a 32-line RGB565

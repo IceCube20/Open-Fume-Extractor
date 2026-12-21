@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/diagnostics.md) | [English](en/diagnostics.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Bedienung und Diagnose
 
 Stand: MCU 2.1.82RC. Ergaenzende Schrittfolgen:
@@ -243,3 +254,5 @@ vollständige kryptografische Gerätezugangskontrolle.
 6. Erst nach der Zustandsaufnahme neu starten; sonst gehen seit Boot geführte
    Diagnosezähler verloren.
 
+
+</details>

@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # MCU 2.1.26: Deferred C6 Firmware Version Read
 
 A working WLAN scan proves that the C6 transport can communicate. A missing

@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # USB Census Correction, MCU-P4 2.1.2RC-P4-Preview
 
 Follow-up: [2.1.3 fixes the missing SDK enumeration-filter callback](Master-USB-Enumeration-2.1.3RC.md).

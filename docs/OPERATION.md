@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/diagnostics.md) | [English](en/diagnostics.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Operation and Diagnostics
 
 For current theme, desktop/phone layouts and editing workflows, see the
@@ -161,3 +172,5 @@ The JSON backup contains network credentials, web login, MQTT credentials and CA
 certificate, routing, extraction settings and logic definitions. Treat it as a
 sensitive file. A backup is only applied during an explicit restore; it is not
 automatically reloaded on every normal boot.
+
+</details>

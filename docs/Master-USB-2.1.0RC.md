@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # MCU-P4 2.1.0: USB Storage and Partition Migration
 
 Prepared for the Waveshare ESP32-P4-Module-DEV-KIT PRE-V3 with 16 MB flash

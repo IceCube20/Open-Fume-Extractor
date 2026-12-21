@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/mcu.md) | [English](en/mcu.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # MCU Guide
 
 The Open Fume Extractor MCU (Main Control Unit) is the central controller for the OFE RS485 bus.
@@ -258,3 +269,5 @@ reboots into setup mode after clearing network configuration.
 - all settings survive a restart
 - a current backup has been downloaded
 
+
+</details>

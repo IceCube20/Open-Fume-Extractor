@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/fan-io.md) | [English](en/fan-io.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Fan/IO LED Outputs
 
 MCU 2.1.47 adds virtual LED outputs for Fan/IO 1.1.78 and Fan/IO Pro
@@ -222,3 +233,5 @@ their manual routes unlocked together.
 - `node tools/tests/test_led_theme_browser.cjs`
 - `node tools/tests/test_logic_selection_browser.cjs`
 - Arduino CLI compile for both Fan/IO modules.
+
+</details>

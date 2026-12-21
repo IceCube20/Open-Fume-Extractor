@@ -1,5 +1,7 @@
 # Firmwarestände
 
+[Aktuelles deutsches Handbuch](de/README.md) | [Current English handbook](en/README.md)
+
 Diese Datei wird aus den Versionsmakros der Sketches erzeugt. Manuelle Änderungen
 an der Tabelle werden beim nächsten Lauf von `tools/update_firmware_docs.ps1` überschrieben.
 

@@ -1,5 +1,12 @@
 # Project Gallery / Projektgalerie
 
+[Deutsches Handbuch](de/README.md) | [English handbook](en/README.md)
+
+Aufnahmen der OFE-Installation vom 18.12.2026 mit verdeckten privaten Kennungen.
+Die Developer-Firmware kann zusätzliche Diagnoseelemente zeigen. Videos sind
+stumm; Displayfotos zeigen ausschließlich den Bildschirm, keine fremden
+Gehäusedateien oder unbeschnittenen Gehäusefotos.
+
 Screenshots, videos and display photos from the project owner's OFE installation, captured on
 2026-12-18. Private IP addresses and device identifiers have been hidden.
 The recordings use developer firmware; the community release can show fewer
@@ -8,6 +15,9 @@ masks burned into the video. Display photos show only the screen area; no
 enclosure designs or uncropped enclosure photos are included.
 
 ## MCU Web Interface
+
+MCU-P4-Weboberfläche mit Systemstatus, Ethernet, Alarmen und aktivem Signalweg.
+Anleitung: [Deutsch](de/mcu.md) / [English](en/mcu.md).
 
 MCU-P4 system status, Ethernet connection, alarms and the active extraction path.
 
@@ -19,6 +29,9 @@ or [download the video](videos/mcu-web-demo.mp4).
 See the [web interface guide](WEB-INTERFACE.md) and [MCU setup](MASTER.md).
 
 ## Logic Designer
+
+Logikdesigner mit Toggle, TON, Live-Signalen und Fan/IO-Pro-LED-Ausgängen.
+Anleitung: [Deutsch](de/automation.md) / [English](en/automation.md).
 
 A live LED-control example using Toggle and TON blocks. Highlighted connections
 show the currently active signals.
@@ -32,6 +45,10 @@ See [system signals and automation](System-Automation.md).
 
 ## Home Assistant
 
+Das native Dashboard gruppiert MCU und zugehörige Module. Das dargestellte
+Hintergrundbild und Theme gehören zu dieser Installation, nicht zur Integration.
+Anleitung: [Deutsch](de/home-assistant.md) / [English](en/home-assistant.md).
+
 The native integration groups MCU-P4 and its connected JBC modules in an OFE
 dashboard. The theme and background shown here are specific to this installation.
 
@@ -43,6 +60,10 @@ or [download the video](videos/home-assistant-demo.mp4).
 See the [native Home Assistant integration](https://github.com/IceCube20/Open-Fume-Extractor-Home-Assistant).
 
 ## Display Photos
+
+Echte Displayfotos: Home, Modulliste und Systemeinstellungen. Ausschnitt und
+Perspektive wurden angepasst, die Anzeige ist keine simulierte UI.
+Anleitung: [Deutsch](de/displays.md) / [English](en/displays.md).
 
 Photographs of the running display, cropped and perspective-corrected to show
 only the active screen. These are photos, not simulated UI renders.

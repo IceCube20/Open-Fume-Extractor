@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # MQTT Performance Diagnostics
 
 MCU firmware 2.0.42 adds an MQTT block to **Status > MCU-System** in developer mode. MQTT remains optional; publish intervals, topics, payloads and Home Assistant entity updates are unchanged.

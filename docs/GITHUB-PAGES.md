@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/reference.md) | [English](en/reference.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # GitHub Pages Web Flasher
 
 The repository contains a static ESP Web Tools installer at `index.html`. It
@@ -54,3 +65,5 @@ refreshed `GitHub-Release` tree after the generator completes successfully.
 The manifests set `new_install_prompt_erase` so the user can choose whether to
 erase existing flash data. Erasing is required for a first installation, a
 firmware-family change or a partition-layout change.
+
+</details>

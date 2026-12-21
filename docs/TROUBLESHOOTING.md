@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/diagnostics.md) | [English](en/diagnostics.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Troubleshooting
 
 ## MCU does not boot after flashing
@@ -124,3 +135,5 @@ the board unmodified.
 Retry the abort action from the update page. If communication was lost during the
 abort, power-cycle the module. If it no longer boots, restore it locally with the
 matching merged image.
+
+</details>

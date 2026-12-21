@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/profiles.md) | [English](en/profiles.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Universal RS232 and Modbus RTU Profile Builder
 
 Profiles describe devices whose protocol is not compiled into a dedicated OFE
@@ -129,3 +140,5 @@ muted. Do not use stale feedback as evidence of safe operation.
 After changing a profile, the MCU removes entities that no longer exist from
 its caches and MQTT Discovery. Reload the descriptor before rebooting devices.
 
+
+</details>

@@ -1,3 +1,9 @@
+> **Versionsbezogene Referenz / Versioned reference**
+>
+> Aktuelle Anleitung: [Deutsch](de/README.md) | [English](en/README.md).
+> Dieser Bericht bewahrt seinen ursprünglichen Stand. Alte Versuche sind keine aktuelle Freigabe.
+> This report preserves its original context. Older trials are not current approvals.
+
 # RGB Displays: LVGL 9.6.1
 
 S3 RGB 1.4.88RC and P4 RGB 1.0.48RC accept LVGL 9.6.0 and 9.6.1.

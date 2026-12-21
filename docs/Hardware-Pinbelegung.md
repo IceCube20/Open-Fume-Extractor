@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/hardware.md) | [English](en/hardware.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Hardware und Pinbelegung
 
 Die Tabellen bilden den aktuellen Firmwarestand ab. Sie ersetzen keinen
@@ -250,3 +261,5 @@ bleiben bei den Modulen hinten zugänglich; bei der MCU liegen beide USB-C-Ansch
 vorne. Diese Gehaeuseanordnung betrifft die MCU-S3; Anschlusspositionen der
 P4-Traegerboards unterscheiden sich.
 
+
+</details>

@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/building.md) | [English](en/building.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Firmware, Build und Updates
 
 ## Unterstützte Arduino-Umgebung
@@ -217,3 +228,5 @@ Für einen vollständig reproduzierbaren Stand sichern:
 
 Die Junction unter `Documents\Arduino\hardware\ofe\esp32` ist nur ein Verweis
 auf die SDK und muss nicht als zweite vollständige Kopie archiviert werden.
+
+</details>

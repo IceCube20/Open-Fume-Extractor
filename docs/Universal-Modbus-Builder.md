@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/profiles.md) | [English](en/profiles.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Universal-/Modbus-Builder
 
 Mit dem Builder beschreibt die MCU Geräte, deren Protokoll nicht fest in der
@@ -230,3 +241,5 @@ Im Ordner `profiles/` liegen unter anderem:
 Zum Start eine passende Vorlage kopieren und in kleinen Schritten erweitern. Nach
 jeder neuen Entity Descriptor, Anzeige und Schreibpfad testen.
 
+
+</details>

@@ -51,6 +51,8 @@ $rows = foreach ($target in $targets) {
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add('# Firmwarestände')
 $lines.Add('')
+$lines.Add('[Aktuelles deutsches Handbuch](de/README.md) | [Current English handbook](en/README.md)')
+$lines.Add('')
 $lines.Add('Diese Datei wird aus den Versionsmakros der Sketches erzeugt. Manuelle Änderungen')
 $lines.Add('an der Tabelle werden beim nächsten Lauf von `tools/update_firmware_docs.ps1` überschrieben.')
 $lines.Add('')

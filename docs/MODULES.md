@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/modules.md) | [English](en/modules.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Module Guide
 
 OFE modules connect application-specific equipment to the 250 kbaud MCU bus.
@@ -260,3 +271,5 @@ locally over USB.
 - filter and device alarms reach MCU, displays and MQTT
 - settings and profile survive a restart
 - OTA update and abort behavior have been tested
+
+</details>

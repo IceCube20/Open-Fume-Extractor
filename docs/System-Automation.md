@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/automation.md) | [English](en/automation.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # System Signals and Actions
 
 Feature versions: MCU 2.0.91RC; QSPI 1.4.35RC; S3 RGB 1.4.51RC;
@@ -196,3 +207,5 @@ MCU evaluation algorithm is unchanged by this browser fix.
 - `python -m unittest discover -s tools/tests -p 'test_*.py' -q`
 
 Compiler and native/browser tests do not replace a physical display test.
+
+</details>

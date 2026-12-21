@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/installation.md) | [English](en/installation.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Installation
 
 ## Required hardware
@@ -124,3 +135,5 @@ scan
 - Home Assistant entities become available when MQTT is enabled
 - settings survive an MCU restart
 - backup export and restore have been tested
+
+</details>

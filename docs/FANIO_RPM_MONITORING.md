@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/fan-io.md) | [English](en/fan-io.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Fan/IO Mindestdrehzahl / Minimum Fan Speed
 
 Vorbereitet: MCU 2.1.91RC, Fan/IO 1.1.86RC und Fan/IO Pro 1.1.82RC.
@@ -66,3 +77,5 @@ Host checks cover the actual module RPM evaluator and fan-command branch,
 startup, zero feedback, equality, recovery, counter wrap, NVS migration and
 persistence, file validation, old/new module saves and mobile/desktop layout.
 Full firmware compilation and physical fan tests remain with the owner.
+
+</details>

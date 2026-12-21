@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/mcu.md) | [English](en/mcu.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # MCU Web Interface: Everyday Use
 
 Applies to MCU-S3 and both MCU-P4 profiles in 2.2.1RC. See the
@@ -145,3 +156,5 @@ to assume every upstream version is compatible. See the
 - Narrow HA columns: inspect the containing HA layout as well as the card setting.
 - Rejected save: read the validation message, check GPIO conflicts or graph/profile
   limits and keep the original saved configuration until the correction succeeds.
+
+</details>

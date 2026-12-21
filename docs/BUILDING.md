@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/building.md) | [English](en/building.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Building from Source
 
 The repository contains Arduino sketches for the MCU, modules and all four
@@ -114,3 +125,5 @@ changing protocol parsing, display transport, persistence or firmware signing.
 The native Home Assistant integration and its tests are in `HomeAssistant/`.
 Its Python tests use `aiohttp`, `voluptuous` and `jinja2`; the native test runner
 also verifies the MCU's HA dispatch and MQTT availability/performance helpers.
+
+</details>

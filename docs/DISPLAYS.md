@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/displays.md) | [English](en/displays.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Display Connection: RS485 and WiFi
 
 All four display variants can communicate with the MCU through the OFE RS485 bus
@@ -138,3 +149,5 @@ full-screen refresh guarantees. A stationary screen can correctly report 0 FPS.
 PERF serial logging is off by default. Enable it explicitly with
 `perf auto on`, disable it with `perf auto off`, or query `perf auto status`.
 See [Display CLI](Display-CLI.md) for controlled benchmarks and bus diagnostics.
+
+</details>

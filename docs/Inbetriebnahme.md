@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/installation.md) | [English](en/installation.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Inbetriebnahme
 
 Diese Anleitung beschreibt den ersten Start eines vollständigen OFE-Systems mit MCU 2.2.0RC.
@@ -183,3 +194,5 @@ Zusätzlich separat sichern:
 - beim P4 LAN/WLAN-Wechsel und getrennte IP-Konfiguration pruefen
 - optionale lokale Verbindungswarnung und Fehler eines benoetigten Hauptausgangs getrennt testen
 - virtuelle LED-Ausgaenge nur als Anzeige verwenden, nicht als Sicherheitsfunktion
+
+</details>

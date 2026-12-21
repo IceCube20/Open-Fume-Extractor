@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/hardware.md) | [English](en/hardware.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Hardware and Pinout
 
 All GPIO signals are 3.3 V logic. The listed assignments match the released
@@ -218,3 +229,5 @@ The current cartridge concept uses the same **30 x 100 x 100 mm** enclosure size
 for MCU and modules. Module USB and RS485 screw terminals remain accessible
 from the rear. The MCU-S3's two USB-C ports are accessible from the front. P4 carrier connector
 positions differ; this mechanical concept does not specify their enclosure layout.
+
+</details>

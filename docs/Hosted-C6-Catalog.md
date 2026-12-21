@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/updates.md) | [English](en/updates.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # OFE C6 compatibility catalog
 
 Starting with MCU-P4 2.0.101RC-P4-Preview, the C6 update panel checks the OFE
@@ -227,3 +238,5 @@ versions, no automatic installation, and the existing staged C6 workflow.
 S3 compiler checks passed with the MQTT worker enabled and disabled. Browser
 tests used mocked servers; the new catalog has not yet been published or
 tested on a physical MCU-P4. No device was flashed or GitHub push performed.
+
+</details>

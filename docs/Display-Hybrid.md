@@ -1,3 +1,14 @@
+> **Diese Anleitung wurde abgelöst / This guide has moved.**
+>
+> Aktuell: [Deutsch](de/displays.md) | [English](en/displays.md).
+> Der folgende Text bleibt als historische Referenz erhalten und kann ältere Vorgaben enthalten.
+> The text below is retained as a historical reference and may contain superseded instructions.
+
+---
+
+<details>
+<summary>Historischer Anleitungstext / Historical guide text</summary>
+
 # Displays über RS485 und WLAN
 
 Beide Displayfirmwares können die MCU über den OFE-RS485-Bus oder gekoppelt
@@ -237,3 +248,5 @@ Firmwareupdates testen.
 | Artefakte am 800x480-Panel | richtige High-Performance-Boardplattform und 16 MHz PCLK prüfen |
 | Update wird nicht angezeigt | Displaykopplung und aktiven Transport in der MCU prüfen |
 
+
+</details>

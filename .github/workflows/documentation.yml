@@ -1,0 +1,44 @@
+name: Check bilingual documentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "docs/**"
+      - "tools/check_documentation.py"
+      - "tools/requirements-docs.txt"
+      - "tools/tests/test_documentation.py"
+      - "flasher/firmware-catalog.json"
+      - "updates/hosted-c6-v2.json"
+      - "OpenFumeExtractorMaster/**/MasterBuildConfig.h"
+      - "OpenFumeExtractorMaster/**/MasterScheduler.h"
+      - "OpenFumeExtractorMaster/**/WebLogic.inc.h"
+      - "OpenFumeExtractorMaster/**/partitions.csv"
+      - "Module/**/*.ino"
+      - "HomeAssistant/custom_components/open_fume_extractor/manifest.json"
+      - ".github/workflows/documentation.yml"
+  pull_request:
+    paths:
+      - "README.md"
+      - "docs/**"
+      - "tools/check_documentation.py"
+      - "tools/requirements-docs.txt"
+      - "tools/tests/test_documentation.py"
+      - ".github/workflows/documentation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r tools/requirements-docs.txt
+      - run: python tools/check_documentation.py
+      - run: python -m unittest discover -s tools/tests -p test_documentation.py

@@ -1,5 +1,11 @@
 # Firmware Files
 
+[Deutsches Handbuch und Firmwarematrix](de/versions.md) | [English handbook and firmware matrix](en/versions.md)
+
+Normale signierte `.bin` für OTA, `-merged.bin` für vollständige USB-Installation
+ab `0x0`. Beim MCU-S3 ist für den Wechsel vom alten Partitionslayout eine
+einmalige USB-Neuinstallation mit vollständigem Löschen und vorheriger Sicherung nötig.
+
 Install a complete merged image with the [GitHub Pages web flasher](https://icecube20.github.io/Open-Fume-Extractor/).
 
 Release tree generated: **2026-12-21**
