@@ -6,15 +6,25 @@ on:
     paths:
       - "demo/**"
       - "tools/build_demo.py"
+      - "tools/export_demo_native.py"
+      - "tools/demo_native/**"
+      - "tools/tests/mcu_capacity_native/stubs/**"
+      - "Module/DisplayModule_P4_800x480/src/OfeDisplay*"
+      - "Module/DisplayModule_P4_800x480/DisplayModule_P4_800x480.ino"
+      - "Module/DisplayModule_P4_800x480/src/OfeFanIcon.h"
       - "tools/tests/test_demo*"
       - "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/Web*.h"
       - "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterBuildConfig.h"
       - "assets/vendor/libavoid/**"
+      - "assets/vendor/montserrat/**"
       - ".github/workflows/demo.yml"
   pull_request:
     paths:
       - "demo/**"
       - "tools/build_demo.py"
+      - "tools/export_demo_native.py"
+      - "tools/demo_native/**"
+      - "assets/vendor/montserrat/**"
       - "tools/tests/test_demo*"
       - ".github/workflows/demo.yml"
   workflow_dispatch:

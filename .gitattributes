@@ -31,4 +31,7 @@ tools/boards/master_p4_16mb.csv -text -eol whitespace=blank-at-eol,blank-at-eof,
 **/WebLogicRouterAssets.h -text -eol whitespace=-blank-at-eof
 assets/vendor/libavoid/LICENSE -text -eol whitespace=-blank-at-eof
 demo/assets/LICENSE -text -eol whitespace=-blank-at-eof
+assets/vendor/montserrat/LICENSE -text -eol whitespace=-blank-at-eof
+demo/assets/montserrat/LICENSE -text -eol whitespace=-blank-at-eof
+*.woff2 binary
 

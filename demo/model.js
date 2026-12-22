@@ -1,4 +1,5 @@
 // Browser-only model. No network, serial, Bluetooth or firmware-writing APIs.
+import {nativeRequest, nativeDefaults} from "./native-api.js";
 const copy = value => structuredClone(value);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
 const address = value => Number(value) || 0;
@@ -57,6 +58,7 @@ export class DemoModel {
       {path:"Profiles/example.ofeprofile",text:"schema=1\nbaud=9600\nframe=8N1\nentities:\n"}];
     this.folders=["OFE","OFE/Backups","Profiles","Firmware"];
     this.volumes={};
+    this.native=nativeDefaults();
   }
   scenarioSet(name) {
     if(!SCENARIOS.includes(name))throw Error("Unknown demo scenario");
@@ -146,7 +148,7 @@ export class DemoModel {
   setOutput(bit,value,addr=32) {const m=this.modules.find(m=>m.addr===Number(addr));if(!m?.online)throw Error("Module offline");m.io_output_mask=value?(m.io_output_mask|(1<<bit)):(m.io_output_mask&~(1<<bit));const e=m.universal_entities.find(e=>e.id===40+bit);if(e){e.value_bool=!!value;e.value=value?"1":"0";}}
   graphList() {return {active:this.activeSlot,max_definitions:32,max_nodes:64,max_links:128,max_outputs:32,max_json_bytes:24000,
     items:Object.entries(this.graphs).map(([slot,g])=>({slot:Number(slot),used:true,name:g.name,enabled:g.enabled,nodes:g.nodes.length,links:g.links.length}))};}
-  exportSettings() {return {schema:1,demo:true,settings:copy(this.settings),main:copy(this.main)};}
+  exportSettings() {return {schema:1,product:"Open Fume Extractor",demo:true,settings:copy(this.settings),main:copy(this.main),master:{led_enabled:this.settings.leds},network:copy(this.native.network)};}
   selectDrive(drive){
     if(!["usb","sd"].includes(drive))throw Error("Unknown virtual drive");
     this.volumes[this.drive]={files:this.files,folders:this.folders};
@@ -167,9 +169,10 @@ export class DemoModel {
     const ok=(body="OK")=>({status:200,body}),json=body=>({status:200,json:body});
     const m=this.modules.find(x=>args.uid?x.uid===args.uid:x.addr===address(args.addr));
     try {
+      const native=nativeRequest(this,p,args,method,raw);if(native)return native;
       if(p==="/state")return json(this.snapshot());
       if(p==="/led_state")return json(this.leds());
-      if(p==="/display-link/ble")return json({active:false,connected:false,available:false,busy:false,demo:true});
+      if(p==="/display-link/ble")return json({active:false,connected:false,available:false,busy:false,demo:true,network_transport:this.network,network_ip:"192.0.2.1",wifi_enabled:this.network==="wifi",usb_detected:true,usb_mounted:this.native.mounted});
       if(p==="/descriptors")return json({modules:copy(this.modules)});
       if(p==="/language/set"){this.lang=args.lang==="en"?"en":"de";return ok();}
       if(p==="/developer/mode")return {status:403,body:"Developer mode is unavailable in the public demo"};

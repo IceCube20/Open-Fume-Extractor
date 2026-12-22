@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+from export_demo_native import export as export_native_pages
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src"
@@ -57,18 +58,34 @@ def build(destination):
         "logic": prefix + shared + automation + logic + "</main></body></html>",
         "usb": prefix + shared + '<section class="panel" id="usb-storage" data-usb-purpose="browser"></section><script src="/usb/ui.js"></script></main></body></html>',
     }
+    pages["native"] = export_native_pages()
     source_files = [
         "WebStatus.inc.h", "WebFormStyles.h", "WebHeaderStyles.h", "WebTheme.h",
         "WebTypography.h", "WebTransportIcons.h", "WebShell.inc.h", "WebAutomationSignals.h",
         "WebLogic.inc.h", "WebLogicResponsive.h", "WebLogicConnections.h", "WebUsbStorageUi.h",
         "MasterBuildConfig.h",
+        "WebConfig.inc.h", "WebUpdate.inc.h", "WebDiagnostics.inc.h",
+        "WebHardwareInfo.h", "WebAudio.inc.h", "WebAudioClipUi.h",
+        "WebHostedC6.inc.h", "HostedC6WebUi.h", "HostedC6CatalogUi.h",
+        "HostedC6UpstreamUi.h", "WebDiagnosticExports.h", "WebRs485Quality.h",
     ]
     config = read("MasterBuildConfig.h")
     firmware = ".".join(re.search(r"#define MASTER_FW_" + part + r"\s+(\d+)", config)[1] for part in ("MAJOR", "MINOR", "PATCH")) + "RC"
     info = {"schema": 1, "firmware": firmware, "sources": {
         name: hashlib.sha256((SRC / name).read_bytes()).hexdigest() for name in source_files
     }}
-    payload = json.dumps({"meta": info, "pages": pages}, ensure_ascii=False, separators=(",", ":")) + "\n"
+    info["display_sources"] = {name: hashlib.sha256((ROOT / "Module/DisplayModule_P4_800x480" / name).read_text(encoding="utf-8-sig").encode("utf-8")).hexdigest()
+        for name in ("DisplayModule_P4_800x480.ino", "src/OfeDisplayUi.h", "src/OfeDisplaySettingsUi.inc.h",
+                     "src/OfeDisplayBridgeHomeUi.inc.h", "src/OfeDisplayModuleCardsUi.inc.h", "src/OfeDisplayHeaderUi.h", "src/OfeFanIcon.h")}
+    info["host_fixture"] = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+        for name in ("tools/export_demo_native.py", "tools/demo_native/fixture.h")}
+    fan_source = (ROOT / "Module/DisplayModule_P4_800x480/src/OfeFanIcon.h").read_text(encoding="utf-8-sig")
+    fan_array = re.search(r"fan_icon_map\[\] = \{([\s\S]*?)\};", fan_source)[1]
+    fan = [int(value, 16) for value in re.findall(r"0x([0-9a-fA-F]{2})", fan_array)]
+    if len(fan) != 21 * 21:
+        raise ValueError("Display fan raster changed; review demo rendering")
+    eco = re.search(r'id="master_eco_icon"[^>]*>(<svg[\s\S]*?</svg>)', read("WebStatus.inc.h"))[1]
+    payload = json.dumps({"meta": info, "pages": pages, "icons": {"fan": fan, "eco": eco}}, ensure_ascii=False, separators=(",", ":")) + "\n"
     (destination / "pages.json").write_text(payload, encoding="utf-8", newline="\n")
     for filename, tag, output in (
         ("WebLogicResponsive.h", "LOGICCSS", "responsive.css"),
@@ -84,6 +101,12 @@ def build(destination):
         shutil.copyfile(vendor / filename, assets / ("router.js" if filename == "index.js" else filename))
     (assets / "router.mjs").unlink(missing_ok=True)
     shutil.copyfile(ROOT / "assets/IceCube20_96.png", assets / "logo.png")
+    for filename in ("soldering-iron.svg", "car-brake-parking.svg"):
+        shutil.copyfile(ROOT / "assets" / filename, assets / filename)
+    font = assets / "montserrat"
+    font.mkdir(exist_ok=True)
+    for filename in ("montserrat-latin-500-normal.woff2", "LICENSE", "README.md"):
+        shutil.copyfile(ROOT / "assets/vendor/montserrat" / filename, font / filename)
     print(f"Built demo UI: {len(source_files)} public source hashes, {len(pages)} templates")
 
 
