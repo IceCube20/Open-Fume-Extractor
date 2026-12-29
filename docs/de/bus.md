@@ -9,6 +9,9 @@ GPIO-TTL, RS485 A/B, echte RS232 und USB sind unterschiedliche elektrische Schni
 ## Identität und Suche
 UID/Seriennummer, Modulart, Adresse und Fähigkeiten unterscheiden. Adressen können sich bei Vergabe ändern; die Seriennummer dient der Wiedererkennung. Doppelte Werksadressen durch die vorgesehene Adressvergabe auflösen, nicht mehrere unabhängige MCUs gleichzeitig suchen lassen.
 Eine modulweise Direktanfrage etabliert den Verbindungsstatus. Broadcasts wie LED-Sync ersetzen keinen gelungenen initialen Kontakt. Geplante Wartung und Wiederverbindung werden getrennt von gewöhnlichen Poll-Ausfällen behandelt.
+### Vorbereitete Anmeldefenster ab 2.2.9RC
+Alle aktualisierten Module und Displays warten auch beim Einschalten auf eine Suchfreigabe der MCU. Die MCU öffnet etwa alle fünf Sekunden ein kurzes 64-ms-Anmeldefenster; mehrere neue Teilnehmer können zusätzliche Fenster und UID-Aufteilungen benötigen. Zwischen den Fenstern läuft die normale Steuerung weiter. Ein Modul sendet höchstens eine passende Antwort pro Freigabe; abgelaufene Freigaben und der nächste MCU-Auftrag sperren verspätete Discovery-Antworten.
+Die automatische Erkennung und manuelle Suche bleiben erhalten. Die WLAN-Sitzungsanmeldung der Displays ist davon unabhängig. Zuerst MCU, danach alle Module und Displays aktualisieren: Alte Modulfirmware kann weiterhin spontan senden. Enthalten in Release 2.2.9RC und den zugehörigen Node-Versionen. [Versionen, Protokoll und Testablauf](../Coordinated-Join-2.2.9RC.md).
 ## Lokale Gerätebusse
 | Modultyp | Lokale Standardverbindung |
 | --- | --- |

@@ -18,7 +18,8 @@ def balanced(text, start):
 
 
 def function(name):
-    match = re.search(r"^[^\n]+\b" + name + r"\(", source, re.M)
+    plain = name.removeprefix("MasterScheduler::")
+    match = re.search(r"^(?:static\s+)?[\w:]+[&*]?\s+(?:MasterScheduler::)?" + re.escape(plain) + r"\(", source, re.M)
     if not match:
         raise RuntimeError(name)
     return balanced(source, match.start())
@@ -41,6 +42,7 @@ ENUM
   uint16_t trace_budget = 0;
   const char* trace_text = nullptr;
   RequestDiagnosticsKind requestDiagnosticsKind(uint8_t, uint8_t);
+  void confirmFirmwareRecoveryStatus(uint8_t);
   bool recordMaintenanceTimeout(uint8_t, uint8_t, uint8_t, uint32_t, RequestDiagnosticsKind);
   void recordRequestTimeout(uint8_t, uint8_t, uint8_t, uint32_t, bool);
   static int16_t busDiagIndex(uint8_t addr) { return addr; }
@@ -56,16 +58,18 @@ ENUM
 
 parts = [fixture, function("bus_diag_record_timeout_class")]
 parts.extend(function(name) for name in (
-    "requestDiagnosticsKind", "recordMaintenanceTimeout", "recordRequestTimeout"))
+    "requestDiagnosticsKind", "confirmFirmwareRecoveryStatus", "recordMaintenanceTimeout", "recordRequestTimeout"))
 
 # Check that both receive paths actually use the tested production policy,
-# and only validated INFO (not an arbitrary response) clears recovery early.
+# and recovery requires validated identity followed by an accepted status.
 assert "recordMaintenanceTimeout(dst, cmd, req.seq, timeout_ms, diagnostics_kind)" in function("MasterScheduler::request")
 begin = function("moduleFwBegin")
 assert "rec->display_async_pending = false;" in begin
 assert "rec->display_async_timeout_ms = 0;" in begin
 assert "firmware_recovery_pending = true" in function("invalidateModuleAfterFirmwareUpdate")
-assert "firmware_recovery_pending = false" in function("readInfo")
+assert "firmware_recovery_info_received = true" in function("readInfo")
+assert "firmware_recovery_pending = false" not in function("readInfo")
+assert "firmware_recovery_pending = false" in function("confirmFirmwareRecoveryStatus")
 assert "firmware_recovery_pending = false" not in function("MasterScheduler::request")
 assert "invalidateModuleAfterFirmwareUpdate" not in function("moduleFwAbort")
 Path(sys.argv[1]).write_text("\n\n".join(parts), encoding="utf-8")

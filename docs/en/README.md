@@ -4,7 +4,7 @@
 
 [Interactive browser demo: MCU web UI and display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Scope and limitations](../../demo/README.md)
 
-This handbook covers MCU **2.2.6RC** and the associated module/display versions in the [firmware matrix](versions.md). The native Home Assistant integration follows its own version cycle. Features depend on the exact board, module and profile.
+This handbook covers MCU **2.2.9RC** and the associated module/display versions in the [firmware matrix](versions.md). The native Home Assistant integration follows its own version cycle. Features depend on the exact board, module and profile.
 
 ## Start Here
 

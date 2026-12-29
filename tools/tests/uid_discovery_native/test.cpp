@@ -2,7 +2,10 @@
 #include <cstdio>
 #include <vector>
 #include <random>
+#include <algorithm>
+#include <memory>
 #include "UidDiscoverySearch.h"
+#include "node-policy.inc.h"
 using namespace jbc_rs485;
 
 class MemoryStream : public Stream {
@@ -35,6 +38,53 @@ static Frame query(uint32_t session, uint8_t seq=77, uint8_t bits=0, uint64_t pr
 static Frame ack(uint64_t uid,uint32_t session) { Frame r;UidDiscoverySearch<32>::makeAck(r,session,uid,1);return r; }
 static bool networkSend(void* context,const Frame&) { ++*static_cast<unsigned*>(context);return true; }
 static bool rejectSerial(void*,const Frame&) {return false;}
+
+static Frame joinQuery(uint32_t session, uint8_t seq=77, uint8_t bits=0, uint64_t prefix=0) {
+  Frame q=query(session,seq,bits,prefix);
+  q.len=17;q.payload[0]=2;q.payload[16]=UID_DISCOVERY_JOIN_WINDOW_MS;
+  return q;
+}
+
+static void grants() {
+  constexpr uint64_t uid=0x500088EE45DF948CULL;
+  MemoryStream stream;Link node(stream);node.enableUidDiscovery(uid);Frame out;
+  node.send(response(uid,0));node.sendPhysical(response(uid,0));
+  auto direct=response(uid,0);direct.cmd=CMD_DISCOVER_UID|0x80;node.send(direct);
+  assert(stream.tx.empty()&&node.stats().tx_frames==0); // cold boot cannot transmit a JOIN
+  auto q=joinQuery(101);
+  stream.inject(q);assert(node.poll(out)&&out.cmd==CMD_DISCOVER_MODULES&&out.len==2);
+  assert(out.payload[1]==UID_DISCOVERY_JOIN_WINDOW_MS);
+  test_clock_us+=56000;node.send(response(uid,q.seq));
+  assert(decode(stream.tx).cmd==(CMD_DISCOVER_UID|0x80));stream.tx.clear();
+  node.send(response(uid,q.seq));assert(stream.tx.empty()); // one reply per grant
+  stream.inject(q);assert(node.poll(out));test_clock_us+=57000;
+  node.send(response(uid,q.seq));assert(stream.tx.empty());
+  // A new MCU transaction closes the grant even before the deadline.
+  stream.inject(q);assert(node.poll(out));
+  Frame next;next.src=ADDR_MASTER;next.dst=0x12;next.seq=91;next.cmd=CMD_GET_TELEMETRY;
+  stream.inject(next);assert(node.poll(out));node.send(response(uid,q.seq));assert(stream.tx.empty());
+  // Only discovery is gated. Ordinary replies still use their normal send path.
+  auto telemetry=response(uid,91);telemetry.cmd=CMD_GET_TELEMETRY|0x80;
+  node.send(telemetry);assert(decode(stream.tx).cmd==telemetry.cmd);stream.tx.clear();
+  // Legacy grants also expire and cannot survive another MCU request.
+  q.cmd=CMD_DISCOVER_MODULES;q.len=1;stream.inject(q);assert(node.poll(out));
+  test_clock_us+=421000;node.send(response(uid,q.seq));assert(stream.tx.empty());
+  stream.inject(q);assert(node.poll(out));stream.inject(next);assert(node.poll(out));
+  node.send(response(uid,q.seq));assert(stream.tx.empty());
+  // A serial discovery response must not be rerouted over an active WiFi session.
+  unsigned routed=0;node.setTransportHooks(&routed,networkSend,nullptr,nullptr);
+  stream.inject(q);assert(node.poll(out));node.send(response(uid,q.seq));
+  assert(!routed&&decode(stream.tx).cmd==(CMD_DISCOVER_MODULES|0x80));stream.tx.clear();
+  node.setTransportHooks(nullptr,nullptr,nullptr,nullptr);
+  for(unsigned budget=0;budget<256;++budget) {
+    q=joinQuery(102);q.payload[16]=uint8_t(budget);stream.inject(q);
+    assert(node.poll(out)==(budget==UID_DISCOVERY_JOIN_WINDOW_MS));
+  }
+  test_clock_us=uint64_t(0xfffffff0u)*1000;
+  q=joinQuery(103);stream.inject(q);assert(node.poll(out));test_clock_us+=57000;
+  node.send(response(uid,q.seq));assert(stream.tx.empty());
+  std::puts("PASS: no unsolicited/duplicate/expired discovery TX; V2 56ms deadline, legacy grant expiry, next-MCU-frame revocation, wired ownership and wrap");
+}
 
 static void transport() {
   constexpr uint64_t uid=0x500088EE45DF948CULL;
@@ -125,6 +175,8 @@ static void searchTests() {
   UidDiscoverySearch<32> quiet;quiet.begin(8);
   assert(quiet.nextQuery(req,1));quiet.completeWindow(false);
   assert(quiet.nextQuery(req,2));quiet.completeWindow(false);assert(!quiet.active());
+  quiet.begin(8,true);assert(quiet.nextQuery(req,1)&&req.payload[0]==2&&req.len==17);
+  quiet.completeWindow(false);assert(!quiet.active()); // idle join costs one short window
   // Two UIDs identical in their lowest 63 bits must still be separable.
   UidDiscoverySearch<32> similar;similar.begin(10);
   const uint64_t ids[]={1,0x8000000000000001ULL};bool done[]={false,false};uint8_t seq=1;
@@ -181,6 +233,51 @@ static void collisionReplay() {
   assert(collisions>=1&&search.count()==2&&!search.limited());
   std::puts("PASS: production FAE/Universal slot-229 collision at 107 ms; actual Link/reply/prefix/ACK path discovers both UIDs");
 }
+
+static void shortWindowPopulation() {
+  struct Peer {
+    MemoryStream stream;Link bus{stream};uint64_t uid;
+    explicit Peer(uint64_t identity):uid(identity){bus.enableUidDiscovery(uid);}
+  };
+  std::vector<std::unique_ptr<Peer>> peers;
+  std::mt19937_64 random(0x500064);
+  for(unsigned i=0;i<32;++i)peers.push_back(std::make_unique<Peer>(random()|1ULL<<63));
+  UidDiscoverySearch<32> search;search.begin(901,true);
+  Frame request;uint8_t seq=1;unsigned steps=0,collisions=0;
+  while(search.active()) {
+    assert(++steps<600);
+    if(search.nextAck(request,seq++)) {
+      for(auto& peer:peers){peer->stream.inject(request);Frame out;assert(!peer->bus.poll(out));}
+      continue;
+    }
+    if(!search.nextQuery(request,seq++))break;
+    const uint64_t start=test_clock_us;
+    struct Planned {Peer* peer;uint32_t due;uint8_t seq;};std::vector<Planned> plan;
+    for(auto& peer:peers) {
+      peer->stream.tx.clear();peer->stream.inject(request);Frame normalized;
+      if(peer->bus.poll(normalized)) {
+        const auto mixed=uint32_t(peer->uid)^uint32_t(peer->uid>>32)^uint32_t(normalized.payload[0])*0x85EBCA6BU;
+        plan.push_back({peer.get(),ofe_discovery::responseDelayMs(mixed,normalized),normalized.seq});
+      }
+    }
+    std::sort(plan.begin(),plan.end(),[](const auto& a,const auto& b){return a.due<b.due;});
+    bool collision=false;
+    for(size_t i=0;i<plan.size();++i) {
+      auto& item=plan[i];test_clock_us=start+uint64_t(item.due)*1000;
+      item.peer->bus.send(response(item.peer->uid,item.seq));
+      const auto reply=decode(item.peer->stream.tx);
+      const bool overlaps=(i&&item.due-plan[i-1].due<3)||
+        (i+1<plan.size()&&plan[i+1].due-item.due<3);
+      if(overlaps)collision=true;else assert(search.observe(reply));
+    }
+    if(collision)++collisions;
+    test_clock_us=start+uint64_t(UID_DISCOVERY_JOIN_WINDOW_MS)*1000;
+    search.completeWindow(collision);
+    test_clock_us+=50000; // ordinary bus work can run between windows
+  }
+  assert(search.count()==32&&!search.limited()&&collisions>0);
+  std::puts("PASS: 32 quiet peers discovered via actual short grants/Link/ACK/prefix search, including overlapping 3ms slots");
+}
 static uint32_t millis(){return uint32_t(test_clock_us/1000);}
 static uint32_t esp_random(){return 0x261274;}
 struct SerialStub {unsigned messages=0;void println(const char*){++messages;}} Serial;
@@ -194,6 +291,7 @@ struct Registry {
 };
 struct WifiStub {bool active(uint8_t addr){return addr==0x40;}} master_display_wifi;
 #define HOTPLUG_DISCOVERY_INTERVAL_MS 120000UL
+#define HOTPLUG_JOIN_INTERVAL_MS 5000UL
 #define HOTPLUG_DISCOVERY_WINDOW_MS 450UL
 class MasterScheduler {
 public:
@@ -201,6 +299,7 @@ public:
   Registry registry_;
   UidDiscoverySearch<32> uid_discovery_;
   uint32_t last_hotplug_discovery_ms_=0,hotplug_discovery_window_until_ms_=0;
+  uint32_t last_legacy_hotplug_scan_ms_=0;
   uint32_t uid_discovery_next_ms_=0,uid_discovery_errors_=0;
   uint8_t uid_discovery_known_index_=0,seq_=1;
   bool uid_discovery_running_=false,pending_hotplug_scan_=false;
@@ -208,7 +307,7 @@ public:
   static uint32_t discoveryErrorCount(const BusStats& s){return s.crc_errors+s.bad_length+s.bad_version+s.escape_errors+s.overflow_errors+s.short_frames;}
   void busDiagRecordTx(const Frame&){++transmits;}
   void startScanJob(bool address,bool prune,bool missing){assert(!address&&!prune&&missing);uid_discovery_.cancel();uid_discovery_running_=false;++scans;}
-  void reserveDiscoveryWindow();void pollHotplugDiscovery();
+  void reserveDiscoveryWindow();void reserveJoinWindow();void pollHotplugDiscovery();
 };
 #include "scheduler-methods.inc.h"
 static void coordinator() {
@@ -219,21 +318,25 @@ static void coordinator() {
   auto sent=decode(s.stream.tx);assert(sent.payload[1]==0&&get_u64_le(sent.payload+6)==s.registry_.at(0).uid);s.stream.tx.clear();
   s.pollHotplugDiscovery();assert(!s.stream.tx.size()); // WiFi peer is not on physical search.
   s.pollHotplugDiscovery();assert(s.uid_discovery_.waiting());
-  sent=decode(s.stream.tx);assert(sent.cmd==CMD_DISCOVER_UID&&sent.payload[1]==1);s.stream.tx.clear();
-  test_clock_us+=450000;s.pollHotplugDiscovery();assert(!s.uid_discovery_.waiting()&&s.stream.tx.empty());
+  sent=decode(s.stream.tx);assert(sent.cmd==CMD_DISCOVER_UID&&sent.payload[1]==1&&sent.payload[0]==2&&sent.len==17);s.stream.tx.clear();
+  test_clock_us+=64000;s.pollHotplugDiscovery();assert(!s.uid_discovery_.waiting()&&s.stream.tx.empty());
   test_clock_us+=49000;s.pollHotplugDiscovery();assert(s.stream.tx.empty());
-  test_clock_us+=1000;s.pollHotplugDiscovery();assert(s.uid_discovery_.waiting());s.stream.tx.clear();
-  test_clock_us+=450000;s.pollHotplugDiscovery();test_clock_us+=50000;s.pollHotplugDiscovery();
+  test_clock_us+=1000;s.pollHotplugDiscovery();
   assert(s.scans==1&&!s.uid_discovery_running_&&s.stream.tx.empty());
   test_clock_us+=1000000;s.pollHotplugDiscovery();assert(s.scans==1&&!s.uid_discovery_running_);
+  // Frequent idle join checks must not cause a 96-address legacy scan every time.
+  test_clock_us+=4000000;s.pollHotplugDiscovery();assert(s.uid_discovery_running_);
+  s.stream.tx.clear();s.pollHotplugDiscovery();s.pollHotplugDiscovery();
+  test_clock_us+=64000;s.pollHotplugDiscovery();test_clock_us+=50000;s.pollHotplugDiscovery();
+  assert(s.scans==1&&!s.uid_discovery_running_);
   // Session timing and inter-window spacing remain valid over millis wrap.
   test_clock_us=uint64_t(0xffffff00u)*1000;MasterScheduler wrap;
-  wrap.last_hotplug_discovery_ms_=millis()-120000;wrap.pollHotplugDiscovery();
+  wrap.last_hotplug_discovery_ms_=millis()-5000;wrap.pollHotplugDiscovery();
   assert(wrap.uid_discovery_.waiting()&&wrap.hotplug_discovery_window_until_ms_!=0);
-  test_clock_us+=450000;wrap.pollHotplugDiscovery();test_clock_us+=50000;wrap.pollHotplugDiscovery();
-  assert(wrap.uid_discovery_.waiting());
+  test_clock_us+=64000;wrap.pollHotplugDiscovery();test_clock_us+=50000;wrap.pollHotplugDiscovery();
+  assert(!wrap.uid_discovery_running_&&!wrap.uid_discovery_.waiting());
 }
 int main() {
-  transport();searchTests();testModuleReplies();collisionReplay();coordinator();
+  transport();grants();searchTests();testModuleReplies();collisionReplay();shortWindowPopulation();coordinator();
   std::puts("PASS: real physical UID protocol, CRC/wire translation, 64-bit prefixes, exact ACK suppression, sessions/expiry/wrap, legacy discovery, invalid inputs, route separation, bounded tree/noise and actual module reply builders");
 }

@@ -8,8 +8,9 @@ class UidDiscoverySearch {
 public:
   struct Item { uint64_t uid; uint32_t caps; uint8_t addr, type; };
   static constexpr uint16_t QUERY_LIMIT = 256;
-  void begin(uint32_t session) {
+  void begin(uint32_t session, bool short_windows = false) {
     session_ = session ? session : 1;
+    short_windows_ = short_windows;
     size_ = 1; stack_[0] = Prefix{};
     count_ = acked_ = 0; queries_ = 0;
     waiting_ = limited_ = evidence_ = false;
@@ -43,12 +44,13 @@ public:
     current_ = stack_[--size_]; ++queries_;
     waiting_ = true; evidence_ = false; seq_ = seq;
     req.dst = jbc_rs485::ADDR_BROADCAST; req.src = jbc_rs485::ADDR_MASTER;
-    req.seq = seq; req.cmd = jbc_rs485::CMD_DISCOVER_UID; req.len = 16;
-    req.payload[0] = 1; req.payload[1] = 1;
+    req.seq = seq; req.cmd = jbc_rs485::CMD_DISCOVER_UID; req.len = short_windows_ ? 17 : 16;
+    req.payload[0] = short_windows_ ? 2 : 1; req.payload[1] = 1;
     jbc_rs485::put_u32_le(req.payload + 2, session_);
     req.payload[6] = current_.bits;
     jbc_rs485::put_u64_le(req.payload + 7, current_.value);
     req.payload[15] = uint8_t(seq + current_.attempt);
+    if (short_windows_) req.payload[16] = jbc_rs485::UID_DISCOVERY_JOIN_WINDOW_MS;
     return true;
   }
   bool observe(const jbc_rs485::Frame& response) {
@@ -81,7 +83,7 @@ public:
       // ACKed UIDs now stay silent. Check this same group again for a reply
       // hidden by capture dominance, without splitting already quiet children.
       current_.attempt = 0; stack_[size_++] = current_;
-    } else if (current_.attempt == 0) {
+    } else if (!short_windows_ && current_.attempt == 0) {
       current_.attempt = 1; stack_[size_++] = current_;
     }
   }
@@ -94,4 +96,5 @@ private:
   uint16_t queries_ = 0;
   uint8_t size_ = 0, count_ = 0, acked_ = 0, seq_ = 0;
   bool waiting_ = false, limited_ = false, evidence_ = false;
+  bool short_windows_ = false;
 };

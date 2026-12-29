@@ -10,6 +10,7 @@ struct DisplayUniversalControlPending;
 #include <Arduino.h>
 #include "src/NodeDiagnostics.h"
 #include "src/NodeFaults.h"
+#include "src/NodeDiscoveryPolicy.h"
 static OfeNodeDiagnostics node_diagnostics;
 #include "src/OfeDisplayCapacity.h"
 #include "src/OfeDisplayAlarmPages.h"
@@ -276,7 +277,7 @@ static constexpr uint32_t DISPLAY_NATIVE_CAP = (1UL << 22);
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 64
+#define OFE_MODULE_FW_PATCH 66
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -470,12 +471,11 @@ static uint8_t fw_update_last_draw_percent = 255;
 static uint8_t fw_update_last_draw_target = 255;
 static uint32_t fw_update_last_draw_ms = 0;
 static std::atomic<uint32_t> last_master_ms{0};
-static uint8_t join_announce_left = 0;
-static uint32_t next_join_announce_ms = 0;
 static bool discover_response_pending = false;
 static uint8_t discover_response_dst = ADDR_MASTER;
 static uint8_t discover_response_seq = 0;
 static uint32_t discover_response_due_ms = 0;
+static uint32_t discover_response_started_ms = 0;
 static uint32_t loop_window_ms = 0;
 static uint32_t loop_max_us = 0;
 static uint8_t cpu_load_pct = 0;
@@ -9024,8 +9024,7 @@ static uint32_t discover_delay_ms(const Frame& req) {
   mix ^= mix >> ((round & 7) + 3);
   mix *= 0xC2B2AE35UL;
   mix ^= mix >> 16;
-  const uint8_t slot = (uint8_t)(mix & 0x3F);
-  return 5UL + (uint32_t)slot * 6UL;
+  return ofe_discovery::responseDelayMs(mix, req);
 }
 
 static void send_discover_response(uint8_t dst, uint8_t seq) {
@@ -9053,29 +9052,26 @@ static void schedule_discover_response(const Frame& req) {
   if (fw_update_active || status.update_active) return;
   discover_response_dst = req.src;
   discover_response_seq = req.seq;
-  discover_response_due_ms = millis() + discover_delay_ms(req);
+  discover_response_started_ms = millis();
+  discover_response_due_ms = discover_response_started_ms + discover_delay_ms(req);
   discover_response_pending = true;
 }
 
 static void poll_pending_discover_response() {
   if (!discover_response_pending) return;
-  if ((int32_t)(millis() - discover_response_due_ms) < 0) return;
+  const uint32_t now = millis();
+  if (fw_update_active || status.update_active || ofe_discovery::responseExpired(now, discover_response_started_ms)) {
+    discover_response_pending = false;
+    return;
+  }
+  if ((int32_t)(now - discover_response_due_ms) < 0) return;
   discover_response_pending = false;
   send_discover_response(discover_response_dst, discover_response_seq);
 }
 
-static void announce_join() {
-  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
-  if (fw_update_active || status.update_active) return;
-  if (!join_announce_left || (int32_t)(millis() - next_join_announce_ms) < 0) return;
-  send_discover_response(ADDR_MASTER, 0);
-  join_announce_left--;
-  next_join_announce_ms = millis() + 180UL;
-}
 
-static uint32_t join_delay_ms(uint8_t round) {
-  return 80UL + (uint32_t)((module_uid() >> (round * 5U)) & 0x1FU) * 12UL;
-}
+
+
 
 static void handle_set_address_uid(const Frame& req) {
   if (req.len < 9) {
@@ -10579,7 +10575,6 @@ static void rs485_task(void* pv) {
     const uint32_t now = millis();
     if (had_frames || (uint32_t)(now - last_periodic_ms) >= DISPLAY_RS485_PERIODIC_MS) {
       poll_pending_discover_response();
-      announce_join();
       last_periodic_ms = now;
     }
     vTaskDelay(pdMS_TO_TICKS(had_frames ? DISPLAY_RS485_ACTIVE_YIELD_MS : DISPLAY_RS485_IDLE_DELAY_MS));
@@ -11070,8 +11065,6 @@ void setup() {
   }
   apply_backlight();
   last_user_activity_ms = millis();
-  join_announce_left = 8;
-  next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
   display_wifi.begin(bus, module_uid(), module_addr, []() {
     display_events.clear();
     ui_defer_flags(UI_DEFER_MASTER_LINK | UI_DEFER_APP_VALUES);
@@ -11114,7 +11107,6 @@ void loop() {
   if (!rs485_task_started) {
     poll_rs485();
     poll_pending_discover_response();
-    announce_join();
     fw_update_check_timeout();
   }
   if (!display_gui.running()) process_display_ui_once();

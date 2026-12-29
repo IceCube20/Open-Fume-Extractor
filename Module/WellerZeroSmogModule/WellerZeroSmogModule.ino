@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "src/NodeDiagnostics.h"
 #include "src/NodeFaults.h"
+#include "src/NodeDiscoveryPolicy.h"
 static OfeNodeDiagnostics node_diagnostics;
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -66,7 +67,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 93
+#define OFE_MODULE_FW_PATCH 96
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -212,11 +213,8 @@ static void handle_discover(const Frame& req);
 #line 867 "C:\\Users\\User\\Documents\\Codex\\2026-06-13\\files-mentioned-by-the-user-jbc\\outputs\\OpenFumeExtractorMaster\\Module\\WellerZeroSmogModule\\WellerZeroSmogModule.ino"
 static void poll_pending_discover_response();
 #line 878 "C:\\Users\\User\\Documents\\Codex\\2026-06-13\\files-mentioned-by-the-user-jbc\\outputs\\OpenFumeExtractorMaster\\Module\\WellerZeroSmogModule\\WellerZeroSmogModule.ino"
-static uint32_t join_delay_ms(uint8_t round);
 #line 885 "C:\\Users\\User\\Documents\\Codex\\2026-06-13\\files-mentioned-by-the-user-jbc\\outputs\\OpenFumeExtractorMaster\\Module\\WellerZeroSmogModule\\WellerZeroSmogModule.ino"
-static void send_join_announce();
 #line 904 "C:\\Users\\User\\Documents\\Codex\\2026-06-13\\files-mentioned-by-the-user-jbc\\outputs\\OpenFumeExtractorMaster\\Module\\WellerZeroSmogModule\\WellerZeroSmogModule.ino"
-static void poll_join_announce();
 #line 911 "C:\\Users\\User\\Documents\\Codex\\2026-06-13\\files-mentioned-by-the-user-jbc\\outputs\\OpenFumeExtractorMaster\\Module\\WellerZeroSmogModule\\WellerZeroSmogModule.ino"
 static void handle_set_address_uid(const Frame& req);
 #line 925 "C:\\Users\\User\\Documents\\Codex\\2026-06-13\\files-mentioned-by-the-user-jbc\\outputs\\OpenFumeExtractorMaster\\Module\\WellerZeroSmogModule\\WellerZeroSmogModule.ino"
@@ -360,12 +358,11 @@ static WellerTxPacket weller_tx_queue[WELLER_TX_QUEUE_SIZE];
 static uint8_t weller_tx_head = 0;
 static uint8_t weller_tx_tail = 0;
 static uint8_t weller_tx_count = 0;
-static uint8_t join_announce_left = 0;
-static uint32_t next_join_announce_ms = 0;
 static bool discover_response_pending = false;
 static uint8_t discover_response_dst = ADDR_MASTER;
 static uint8_t discover_response_seq = 0;
 static uint32_t discover_response_due_ms = 0;
+static uint32_t discover_response_started_ms = 0;
 
 static uint64_t module_uid() {
   return 0x3000000000000000ULL | (esp_uid64() & 0x0FFFFFFFFFFFFFFFULL);
@@ -1176,8 +1173,7 @@ static uint32_t discover_delay_ms(const Frame& req) {
   mix ^= mix >> ((round & 7) + 3);
   mix *= 0xC2B2AE35UL;
   mix ^= mix >> 16;
-  const uint8_t slot = (uint8_t)(mix & 0x3F);
-  return 5UL + (uint32_t)slot * 6UL;
+  return ofe_discovery::responseDelayMs(mix, req);
 }
 
 static void send_discover_response(uint8_t dst, uint8_t seq) {
@@ -1204,54 +1200,28 @@ static void handle_discover(const Frame& req) {
   if (fw_update_active) return;
   discover_response_dst = req.src;
   discover_response_seq = req.seq;
-  discover_response_due_ms = millis() + discover_delay_ms(req);
+  discover_response_started_ms = millis();
+  discover_response_due_ms = discover_response_started_ms + discover_delay_ms(req);
   discover_response_pending = true;
 }
 
 static void poll_pending_discover_response() {
   if (!discover_response_pending) return;
-  if (fw_update_active) {
+  const uint32_t now = millis();
+  if (fw_update_active || ofe_discovery::responseExpired(now, discover_response_started_ms)) {
     discover_response_pending = false;
     return;
   }
-  if ((int32_t)(millis() - discover_response_due_ms) < 0) return;
+  if ((int32_t)(now - discover_response_due_ms) < 0) return;
   discover_response_pending = false;
   send_discover_response(discover_response_dst, discover_response_seq);
 }
 
-static uint32_t join_delay_ms(uint8_t round) {
-  const uint64_t uid = module_uid();
-  uint32_t mix = (uint32_t)uid ^ (uint32_t)(uid >> 32) ^ ((uint32_t)round * 0x9E3779B9UL);
-  mix ^= mix >> 16;
-  return 300UL + (mix % 900UL);
-}
 
-static void send_join_announce() {
-  Frame resp;
-  resp.dst = ADDR_MASTER;
-  resp.src = module_addr;
-  resp.seq = 0;
-  resp.cmd = CMD_DISCOVER_MODULES | 0x80;
-  size_t o = 0;
-  resp.payload[o++] = STATUS_OK;
-  resp.payload[o++] = MODULE_WELLER_ZERO_SMOG;
-  put_u64_le(resp.payload + o, module_uid()); o += 8;
-  resp.payload[o++] = module_addr;
-  resp.payload[o++] = FW_MAJOR;
-  resp.payload[o++] = FW_MINOR;
-  resp.payload[o++] = FW_PATCH;
-  put_u32_le(resp.payload + o, module_caps()); o += 4;
-  resp.len = (uint8_t)o;
-  bus.send(resp);
-}
 
-static void poll_join_announce() {
-  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
-  if (!join_announce_left) return;
-  if ((int32_t)(millis() - next_join_announce_ms) < 0) return;
-  send_join_announce();
-  --join_announce_left;
-}
+
+
+
 
 static void handle_set_address_uid(const Frame& req) {
   if (req.len < 9) return;
@@ -1439,7 +1409,6 @@ static void rs485_housekeeping() {
   OfeRs485Task::StateGuard guard(rs485_worker);
   node_cli_stats = bus.stats();
   poll_pending_discover_response();
-  poll_join_announce();
   fw_update_check_timeout();
 }
 
@@ -1473,8 +1442,6 @@ void setup() {
   if (module_addr < 0x10) Serial.print('0');
   Serial.println(module_addr, HEX);
 #endif
-  join_announce_left = 8;
-  next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
   // Failed task creation automatically falls back to the original Arduino loop.
   Serial.println("[CLI] ready. Type help.\nnode> ");

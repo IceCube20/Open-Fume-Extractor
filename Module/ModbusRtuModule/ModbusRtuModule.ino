@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "src/NodeDiagnostics.h"
 #include "src/NodeFaults.h"
+#include "src/NodeDiscoveryPolicy.h"
 static OfeNodeDiagnostics node_diagnostics;
 #include "src/LocalBusDiagnostics.h"
 #include "src/ProfileCommandTargets.h"
@@ -71,7 +72,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 76
+#define OFE_MODULE_FW_PATCH 78
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -210,8 +211,7 @@ static bool discover_response_pending = false;
 static uint8_t discover_response_dst = ADDR_MASTER;
 static uint8_t discover_response_seq = 0;
 static uint32_t discover_response_due_ms = 0;
-static uint8_t join_announce_left = 3;
-static uint32_t next_join_announce_ms = 0;
+static uint32_t discover_response_started_ms = 0;
 
 static char descriptor_text[16384];
 static bool descriptor_truncated = false;
@@ -1318,7 +1318,7 @@ static uint32_t discover_delay_ms(const Frame& req) {
   mix ^= mix >> ((round & 7) + 3);
   mix *= 0xC2B2AE35UL;
   mix ^= mix >> 16;
-  return 5UL + (uint32_t)(mix & 0x3F) * 6UL;
+  return ofe_discovery::responseDelayMs(mix, req);
 }
 
 static void send_discover_response(uint8_t dst, uint8_t seq) {
@@ -1344,40 +1344,28 @@ static void handle_discover(const Frame& req) {
   if (fw_update_active) return;
   discover_response_dst = req.src;
   discover_response_seq = req.seq;
-  discover_response_due_ms = millis() + discover_delay_ms(req);
+  discover_response_started_ms = millis();
+  discover_response_due_ms = discover_response_started_ms + discover_delay_ms(req);
   discover_response_pending = true;
 }
 
 static void poll_pending_discover_response() {
   if (!discover_response_pending) return;
-  if (fw_update_active) {
+  const uint32_t now = millis();
+  if (fw_update_active || ofe_discovery::responseExpired(now, discover_response_started_ms)) {
     discover_response_pending = false;
     return;
   }
-  if ((int32_t)(millis() - discover_response_due_ms) < 0) return;
+  if ((int32_t)(now - discover_response_due_ms) < 0) return;
   discover_response_pending = false;
   send_discover_response(discover_response_dst, discover_response_seq);
 }
 
-static uint32_t join_delay_ms(uint8_t round) {
-  const uint64_t uid = module_uid();
-  uint32_t mix = (uint32_t)uid ^ (uint32_t)(uid >> 32) ^ ((uint32_t)round * 0x9E3779B9UL);
-  mix ^= mix >> 16;
-  return 300UL + (mix % 900UL);
-}
 
-static void send_join_announce() {
-  send_discover_response(ADDR_MASTER, 0);
-}
 
-static void poll_join_announce() {
-  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
-  if (!join_announce_left) return;
-  if ((int32_t)(millis() - next_join_announce_ms) < 0) return;
-  send_join_announce();
-  --join_announce_left;
-  next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
-}
+
+
+
 
 static String config_value(const String& cfg, const char* key) {
   String prefix = String(key) + "=";
@@ -2808,7 +2796,6 @@ static void rs485_housekeeping() {
   OfeRs485Task::StateGuard guard(rs485_worker);
   node_cli_stats = bus.stats();
   poll_pending_discover_response();
-  poll_join_announce();
   fw_update_check_timeout();
 }
 
@@ -2834,7 +2821,6 @@ void setup() {
   LOCAL.setTxBufferSize(512);
   LOCAL.begin(local_baud, local_serial_config, LOCAL_RX_PIN, LOCAL_TX_PIN);
   local_tx.reset();
-  next_join_announce_ms = millis() + join_delay_ms(0);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
   // Failed task creation automatically falls back to the original Arduino loop.
   Serial.println("[CLI] ready. Type help.\nnode> ");

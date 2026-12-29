@@ -188,7 +188,7 @@ bool Parser::decodeBuffer(Frame& out) {
 
 void Link::send(const Frame& frame) {
   if (frame.len > MAX_PAYLOAD) { parser_.countOverflow(); return; }
-  if (uidDiscoveryResponse(frame)) { sendPhysical(frame); return; }
+  if (uidDiscoveryResponse(frame) || legacyDiscoveryResponse(frame)) { sendPhysical(frame); return; }
   if (send_route_ && send_route_(context_, frame)) { tx_network_ = true; return; }
   sendPhysical(frame);
 }
@@ -196,7 +196,7 @@ void Link::send(const Frame& frame) {
 bool Link::trySendNetwork(const Frame& frame) {
   tx_network_ = false;
   if (frame.len > MAX_PAYLOAD) { parser_.countOverflow(); return false; }
-  if (uidDiscoveryResponse(frame) || !send_route_) return false;
+  if (uidDiscoveryResponse(frame) || legacyDiscoveryResponse(frame) || !send_route_) return false;
   tx_network_ = send_route_(context_, frame);
   return tx_network_;
 }
@@ -207,8 +207,15 @@ void Link::sendPhysical(const Frame& frame) {
   if (uidDiscoveryResponse(frame)) {
     discovery_pending_ = false;
     if (discovery_seen_session_ == discovery_pending_session_ ||
-        uint32_t(discovery_now_ms() - discovery_pending_at_) > 420UL) return;
+        uint32_t(discovery_now_ms() - discovery_pending_at_) > discovery_reply_lifetime_ms_) return;
     command = CMD_DISCOVER_UID | 0x80;
+  } else if (legacyDiscoveryResponse(frame)) {
+    legacy_discovery_pending_ = false;
+    if (uint32_t(discovery_now_ms() - discovery_pending_at_) > discovery_reply_lifetime_ms_) return;
+  } else if (discovery_uid_ &&
+             (frame.cmd == (CMD_DISCOVER_MODULES | 0x80) || frame.cmd == (CMD_DISCOVER_UID | 0x80))) {
+    // A peripheral never owns an unsolicited physical discovery transmit slot.
+    return;
   }
   if (frame.len > MAX_PAYLOAD) {
     parser_.countOverflow();
@@ -272,13 +279,20 @@ bool Link::poll(Frame& out) {
       last_physical_frame_ = {out.dst, out.src, out.seq, out.cmd, out.len, filtered};
       if (filtered) continue;
       if (activity_cb_) activity_cb_();
-      if (discovery_uid_ && out.cmd == CMD_DISCOVER_UID && handleUidDiscovery(out)) continue;
-      else if (discovery_uid_ && out.cmd == CMD_DISCOVER_MODULES &&
-               last_physical_frame_.cmd == CMD_DISCOVER_MODULES) {
-        discovery_pending_ = false;
-        if (out.src == ADDR_MASTER && out.dst == ADDR_BROADCAST && out.len == 6 &&
-            out.payload[1] == UID_DISCOVERY_LEGACY_MARKER && discovery_seen_session_ &&
-            get_u32_le(out.payload + 2) == discovery_seen_session_) continue;
+      if (discovery_uid_) {
+        // Any subsequent MCU frame ends the previous response grant.
+        if (out.src == ADDR_MASTER) discovery_pending_ = legacy_discovery_pending_ = false;
+        if (out.cmd == CMD_DISCOVER_UID && handleUidDiscovery(out)) continue;
+        else if (last_physical_frame_.cmd == CMD_DISCOVER_MODULES && out.src == ADDR_MASTER &&
+                 out.dst == ADDR_BROADCAST) {
+          if (out.len == 6 && out.payload[1] == UID_DISCOVERY_LEGACY_MARKER &&
+              discovery_seen_session_ && get_u32_le(out.payload + 2) == discovery_seen_session_) continue;
+          if (!(out.len <= 1 || (out.len == 6 && out.payload[1] == UID_DISCOVERY_LEGACY_MARKER))) continue;
+          legacy_discovery_pending_ = true;
+          discovery_seq_ = out.seq;
+          discovery_pending_at_ = discovery_now_ms();
+          discovery_reply_lifetime_ms_ = UID_DISCOVERY_REPLY_LIFETIME_MS;
+        }
       }
       return true;
     }
@@ -288,18 +302,22 @@ bool Link::poll(Frame& out) {
 }
 
 bool Link::handleUidDiscovery(Frame& frame) {
-  // Version 1: ACK [v,0,session32,uid64], QUERY [v,1,session32,bits,prefix64,round].
+  // V1 ACK/QUERY remain compatible. V2 QUERY adds the fixed short join window.
   // Consume malformed/foreign discovery control, never pass it to local IO.
   if (frame.src != ADDR_MASTER || frame.dst != ADDR_BROADCAST ||
-      frame.len < 6 || frame.payload[0] != 1) return true;
+      frame.len < 6 || (frame.payload[0] != 1 && frame.payload[0] != 2)) return true;
   const uint32_t session = get_u32_le(frame.payload + 2);
   if (!session) return true;
   if (frame.payload[1] == 0) {
-    if (frame.len == 14 && get_u64_le(frame.payload + 6) == discovery_uid_)
+    if (frame.payload[0] == 1 && frame.len == 14 && get_u64_le(frame.payload + 6) == discovery_uid_)
       discovery_seen_session_ = session;
     return true;
   }
-  if (frame.payload[1] != 1 || frame.len != 16 || discovery_seen_session_ == session) return true;
+  const bool short_window = frame.payload[0] == 2 && frame.len == 17 &&
+      frame.payload[16] == UID_DISCOVERY_JOIN_WINDOW_MS;
+  if (frame.payload[1] != 1 ||
+      !((frame.payload[0] == 1 && frame.len == 16) || short_window) ||
+      discovery_seen_session_ == session) return true;
   const uint8_t bits = frame.payload[6];
   if (bits > 64) return true;
   const uint64_t prefix = get_u64_le(frame.payload + 7);
@@ -309,12 +327,15 @@ bool Link::handleUidDiscovery(Frame& frame) {
   discovery_seq_ = frame.seq;
   discovery_pending_ = true;
   discovery_pending_at_ = discovery_now_ms();
+  discovery_reply_lifetime_ms_ = short_window ?
+      UID_DISCOVERY_JOIN_WINDOW_MS - UID_DISCOVERY_REPLY_MARGIN_MS : UID_DISCOVERY_REPLY_LIFETIME_MS;
   // Reuse each module's existing deferred handler, OTA guard and reply builder.
   // Only the physical command byte is changed back to 0xA6 when it sends.
   const uint8_t round = frame.payload[15];
   frame.cmd = CMD_DISCOVER_MODULES;
-  frame.len = 1;
+  frame.len = short_window ? 2 : 1;
   frame.payload[0] = round;
+  if (short_window) frame.payload[1] = UID_DISCOVERY_JOIN_WINDOW_MS;
   return false;
 }
 

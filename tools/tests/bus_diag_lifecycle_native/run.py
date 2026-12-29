@@ -28,9 +28,13 @@ def main():
         header=(src/'MasterScheduler.h').read_text(encoding='utf-8-sig')
         diag=header[header.index('  struct BusModuleDiag {'):header.index('  struct TraceStats {')]
         (OUT/'diag-struct.inc.h').write_text(diag,encoding='utf-8')
-        (OUT/'diag-methods.inc.h').write_text('\n'.join(method(cpp,n,k) for n,k in
+        helper_start=cpp.index('static bool moduleTypeDefaultAddress(')
+        default_address=cpp[helper_start:cpp.index('\n}',helper_start)+2]
+        (OUT/'diag-methods.inc.h').write_text(default_address+'\n'+'\n'.join(method(cpp,n,k) for n,k in
             (('resetBusModuleDiag','bool'),('pruneScanModules','void'),('readInfo','bool'),
-             ('invalidateModuleAfterFirmwareUpdate','void'))),encoding='utf-8')
+             ('invalidateModuleAfterFirmwareUpdate','void'),('confirmFirmwareRecoveryStatus','void'),
+             ('readOutputStatus','bool'),('readIoStatus','bool'),('pollOfflineModules','void'),
+             ('noticeDiscoveryResponse','void'))),encoding='utf-8')
         defines=[] if name.endswith('_S3') else ['/DCONFIG_IDF_TARGET_ESP32P4=1']
         subprocess.run([str(vc/'bin/Hostx64/x64/cl.exe'),'/nologo','/EHsc','/std:c++17','/W4','/O2','/utf-8',*defines,
                         '/I'+str(ROOT/'tools/tests/mcu_capacity_native/stubs'),'/I'+str(src),'/I'+str(OUT),

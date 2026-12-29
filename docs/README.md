@@ -2,7 +2,7 @@
 
 **[Deutsch: vollständiges Handbuch](de/README.md) | [English: complete handbook](en/README.md)**
 
-Aktueller MCU-Stand / Current MCU baseline: **2.2.6RC**.
+Aktueller MCU-Stand / Current MCU baseline: **2.2.9RC**.
 Die zugehörigen Modul-, Display-, HA- und C6-Versionen stehen in der erzeugten [Firmwarematrix](de/versions.md) / [firmware matrix](en/versions.md).
 
 | Bereich / Topic | Deutsch | English |
@@ -32,7 +32,7 @@ Die zugehörigen Modul-, Display-, HA- und C6-Versionen stehen in der erzeugten 
 - [Interaktive OFE-Demo mit Web und Display / Interactive OFE demo with web and display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Umfang / Scope](../demo/README.md)
 - [Projektgalerie mit Fotos und Videos / Project gallery with photos and videos](PROJECT-GALLERY.md)
 - [Firmwaredateien und Prüfsummen / Firmware files and checksums](FIRMWARE.md)
-- [Release 2.2.6RC](RELEASE-2.2.6RC.md)
+- [Release 2.2.9RC](RELEASE-2.2.9RC.md)
 - [OFE Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/)
 - [OFE Crash Viewer: Anleitung / Guide](../tools/crash-report-viewer/README.md) · [English](../tools/crash-report-viewer/README.en.md) · [ZIP](../tools/OFE-Crash-Viewer.zip)
 

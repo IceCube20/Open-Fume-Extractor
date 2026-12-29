@@ -35,6 +35,7 @@ public:
   unsigned received = 0, async = 0, discovery = 0, services = 0;
   unsigned service_cost_ms = 0;
   void reserveDiscoveryWindow();
+  void reserveJoinWindow();
   void waitForDiscoveryWindow();
   void busDiagRecordRx(const Frame&) { ++received; ++frames_this_tick; }
   bool handleAsyncDisplayFrame(const Frame& frame, bool) {
@@ -96,5 +97,16 @@ int main() {
   assert(clock_ms >= 1450 && clock_ms < 1458);
   assert(expensive_service.services < 60 && expensive_service.services == delays);
   assert(expensive_service.hotplug_discovery_window_until_ms_ == 0);
+  for (uint32_t now : {1000U, 0xFFFFFF00U, 0xFFFFFFC0U}) {
+    resetClock(now);
+    MasterScheduler join;
+    join.link_.incoming = {{false}, {true}, {false}};
+    join.reserveJoinWindow();
+    assert(join.hotplug_discovery_window_until_ms_ != 0);
+    join.waitForDiscoveryWindow();
+    assert(clock_ms - now >= 64 && clock_ms - now <= 65);
+    assert(join.received == 3 && join.discovery == 2 && join.async == 1);
+    assert(join.hotplug_discovery_window_until_ms_ == 0);
+  }
   std::puts("PASS: production discovery wait loop, RX/async handling, bounded flood drain, cooperative service and millis wrap");
 }

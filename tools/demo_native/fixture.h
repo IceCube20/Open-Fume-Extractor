@@ -19,7 +19,7 @@
 #define FPSTR(x) x
 #define PROGMEM
 #define HEX 16
-#define MASTER_FW_VERSION "2.2.1RC"
+#define MASTER_FW_VERSION "2.2.9RC"
 #define MASTER_MCU_MODEL "MCU-P4"
 #define MASTER_DEFAULT_PASSWORD "not-a-real-credential"
 #define OFE_STR2(x) #x

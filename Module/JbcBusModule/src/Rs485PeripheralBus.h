@@ -26,6 +26,9 @@ static const uint8_t ESC_SOF = 0x5E;
 static const uint8_t ESC_ESC = 0x5D;
 
 static const uint8_t PROTOCOL_VERSION = 0x01;
+static constexpr uint8_t UID_DISCOVERY_JOIN_WINDOW_MS = 64;
+static constexpr uint8_t UID_DISCOVERY_REPLY_MARGIN_MS = 8;
+static constexpr uint16_t UID_DISCOVERY_REPLY_LIFETIME_MS = 420;
 static const uint8_t ADDR_BROADCAST = 0x00;
 static const uint8_t ADDR_MASTER = 0x01;
 static const uint8_t ADDR_FACTORY = 0x70;
@@ -387,11 +390,16 @@ private:
     return discovery_pending_ && frame.dst == ADDR_MASTER &&
       frame.seq == discovery_seq_ && frame.cmd == (CMD_DISCOVER_MODULES | 0x80);
   }
+  bool legacyDiscoveryResponse(const Frame& frame) const {
+    return legacy_discovery_pending_ && frame.dst == ADDR_MASTER &&
+      frame.seq == discovery_seq_ && frame.cmd == (CMD_DISCOVER_MODULES | 0x80);
+  }
   uint64_t discovery_uid_ = 0;
   uint32_t discovery_seen_session_ = 0, discovery_pending_session_ = 0;
   uint32_t discovery_pending_at_ = 0;
   uint8_t discovery_seq_ = 0;
-  bool discovery_pending_ = false;
+  bool discovery_pending_ = false, legacy_discovery_pending_ = false;
+  uint16_t discovery_reply_lifetime_ms_ = UID_DISCOVERY_REPLY_LIFETIME_MS;
 
   Stream& stream_;
   Parser parser_;

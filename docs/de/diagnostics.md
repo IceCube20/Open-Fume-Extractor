@@ -21,6 +21,9 @@ OFE- und lokale Geräteverbindung sind nicht gleich. Das Abschalten optionaler �
 Aktuellen Onlinezustand und aufeinanderfolgende Live-Misses zuerst prüfen. Historische Timeouts können aus absichtlichem Abziehen stammen. CRC/LEN/ESC-Parserfehler, Sequenzabweichungen, späte Antworten und lokale Gerätetimeouts unterscheiden.
 Explizites Entfernen per Scan setzt die Adressdiagnose dieses Moduls zurück; normale Offline-/Online-Wechsel behalten Historie. Globale physische Parserzähler bleiben vom Entfernen einzelner Module unberührt.
 OTA- und Neustart-Wartefehler werden getrennt von normalen Poll-Timeouts erfasst. Nach Update kann ein Wiederverbindungsfenster laufen. Roh-CRC/LEN/ESC-Fehler werden nicht deshalb verschwiegen.
+
+Vorbereitete Anpassung ab MCU 2.2.7RC: Nach Modul-OTA beenden erst Geräteinfo und anschließende gültige Statusantwort das Wiederanlauffenster, weiterhin begrenzt auf 15 Sekunden. [Ablauf und Testhinweise](../Firmware-OTA-Recovery-2.2.7RC.md).
+Ab 2.2.9RC: [Koordinierte Anmeldefenster](../Coordinated-Join-2.2.9RC.md) ersetzen spontane RS485-Startmeldungen. Während der Suchfenster können Anmeldungen untereinander kollidieren; die UID-Suche teilt diese Gruppen auf. Deshalb Parserfehler während Discovery von verlorenen normalen Antworten unterscheiden. Alte Teilnehmer müssen ebenfalls aktualisiert werden.
 ## Trace und Export
 Passenden OFE- oder lokalen Trace wählen und kurze aussagekräftige Aufnahme erstellen. CSV/JSON liefern dekodierte Felder sowie Rohdaten, soweit das Protokoll bekannt ist. Exportziel am Browser oder P4 USB/SD wählen.
 Vor Teilen IPs, Seriennummern, Zugangsdaten und identifizierende Gerätedaten prüfen. Ein MCU-Konfigurationsbackup ist kein geeigneter öffentlicher Diagnoseanhang.

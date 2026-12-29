@@ -19,10 +19,12 @@ def function(name, result="void"):
 
 
 constant = re.search(r"^#define HOTPLUG_DISCOVERY_WINDOW_MS .+$", header, re.M)[0]
+bus_header = (root / "OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/bus/Rs485PeripheralBus.h").read_text(encoding="utf-8-sig")
+join_constant = re.search(r"^static constexpr uint8_t UID_DISCOVERY_JOIN_WINDOW_MS = .+$", bus_header, re.M)[0]
 assert "link_.setPhysicalSendGuard(this" in function("begin")
 assert "waitForDiscoveryWindow();" in function("begin")
 Path(sys.argv[1]).write_text(
-    "\n\n".join((constant, function("reserveDiscoveryWindow"), function("waitForDiscoveryWindow"))),
+    "\n\n".join((constant, join_constant, function("reserveDiscoveryWindow"), function("reserveJoinWindow"), function("waitForDiscoveryWindow"))),
     encoding="utf-8",
 )
 Path(sys.argv[1]).with_name("generated_display_reply.inc.h").write_text(

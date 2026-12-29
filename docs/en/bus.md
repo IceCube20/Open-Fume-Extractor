@@ -9,6 +9,9 @@ GPIO TTL, RS485 A/B, true RS232 and USB are different electrical interfaces. Eac
 ## Identity and Discovery
 Distinguish UID/serial number, module type, address and capability. Assignment may change addresses; serial numbers provide identity. Resolve shared factory addresses through the supported assignment flow, not competing searches by independent MCUs.
 A directly addressed request establishes module connectivity. LED-sync broadcasts do not replace successful initial contact. Planned maintenance/reconnection is accounted separately from ordinary polling loss.
+### Prepared Join Windows From 2.2.9RC
+All updated modules/displays wait for an MCU invitation, including at cold boot. The MCU opens a short 64-ms admission window about every five seconds; multiple new peers may need further windows and UID-prefix splits. Normal control runs between windows. A node transmits at most one matching response per grant; expiry and the next MCU frame revoke stale discovery replies.
+Automatic detection and manual scanning remain available. Display WiFi session establishment is independent. Update the MCU first, then every module/display: old running node firmware can still send unsolicited announcements. Included in release 2.2.9RC and its associated node versions. [Versions, protocol and test procedure](../Coordinated-Join-2.2.9RC.md).
 ## Local Device Buses
 | Module | Local default connection |
 | --- | --- |

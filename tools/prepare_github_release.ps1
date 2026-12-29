@@ -285,6 +285,11 @@ foreach ($row in $rows) {
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add('# Firmware Files')
 $lines.Add('')
+$lines.Add('[Deutsches Handbuch und Firmwarematrix](de/versions.md) | [English handbook and firmware matrix](en/versions.md)')
+$lines.Add('')
+$lines.Add('Normale signierte `.bin` für OTA, `-merged.bin` für vollständige USB-Installation ab `0x0`.')
+$lines.Add('Beim MCU-S3 erfordert der Wechsel vom alten Partitionslayout eine einmalige USB-Neuinstallation mit vollständigem Löschen und vorheriger Sicherung.')
+$lines.Add('')
 $lines.Add('Install a complete merged image with the [GitHub Pages web flasher](https://icecube20.github.io/Open-Fume-Extractor/).')
 $lines.Add('')
 $lines.Add("Release tree generated: **$(Get-Date -Format 'yyyy-MM-dd')**")
@@ -327,4 +332,6 @@ $lines.Add('- MCU-P4 PRE-V3 and MCU-P4 WIFI6-PoE-ETH V3.1+ use different silicon
 $lines.Add('- The web updater rejects a file whose target or Ed25519 signature does not match the selected device.')
 
 [IO.File]::WriteAllLines((Join-Path $docsRoot 'FIRMWARE.md'), $lines, [Text.UTF8Encoding]::new($false))
+# Keep source sync from restoring an older download/checksum table.
+[IO.File]::WriteAllLines((Join-Path $root 'docs\FIRMWARE.md'), $lines, [Text.UTF8Encoding]::new($false))
 Write-Host "GitHub release tree prepared: $release" -ForegroundColor Green

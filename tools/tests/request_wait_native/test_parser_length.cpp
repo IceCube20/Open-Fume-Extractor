@@ -6,6 +6,12 @@
 
 using namespace jbc_rs485;
 
+#if OFE_HAS_ESP_TIMER
+// Parser tests have no advancing device clock; the host timer stub only links
+// the unchanged shared Link implementation used below.
+extern "C" int64_t esp_timer_get_time() { return 0; }
+#endif
+
 class MemoryStream : public Stream {
 public:
   std::vector<uint8_t> bytes;

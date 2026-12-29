@@ -37,4 +37,6 @@ Befehle laufen außerhalb des Bus-Tasks. Antworten bis knapp 8 KiB werden seiten
 Freigegebene Profile beibehalten: S3 RGB mit 80-MHz-PSRAM/Flash-SDK, 16-MHz-PCLK und gedrehter synchronisierter Darstellung; P4 RGB mit 24-MHz-PCLK, schnellem 0°-Pfad und FULL-Drehpfad bei 180°. Kein automatisches Boot-Resync als vermeintliche Reparatur einschalten.
 Gemessene Benchmarks sind keine garantierten Bildraten: etwa 18-20 FPS auf S3 RGB, etwa 50 FPS bei P4 0° und 28-30 FPS bei 180° im OFE-Test. Eine ruhende Oberfläche kann korrekt 0 FPS melden.
 `perf` fragt einmal ab; `perf auto on|off|status` steuert die standardmäßig ausgeschaltete automatische Ausgabe, nur bis zum Neustart. Auf RGB sind `busdiag` und `busdiag reset` für gezielte Messungen verfügbar. `rgbresync` und Render-/Taktversuche sind Diagnosewerkzeuge, keine normalen Bedien- oder Tuningempfehlungen.
+S3 RGB 1.4.97RC verkleinert die SRAM-Kachel bei Bedarf innerhalb der bestehenden Speicherreserven, statt den Hybridmodus allein wegen einer nicht verfügbaren Wunschgröße zu verwerfen. `render` zeigt Wunsch und tatsächliche Zeilenzahl getrennt; etwa 40 angefordert und 36 verwendet ist gültig. Echter Speichermangel führt weiterhin zum sicheren Rückfall. [Details](../S3-Hybrid-Tile-1.4.97RC.md).
+
 Weiter: [Build](building.md), [Diagnose](diagnostics.md), [Updates](updates.md).

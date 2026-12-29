@@ -14,6 +14,7 @@ struct DisplayUniversalControlPending;
 #include <Arduino.h>
 #include "src/NodeDiagnostics.h"
 #include "src/NodeFaults.h"
+#include "src/NodeDiscoveryPolicy.h"
 static OfeNodeDiagnostics node_diagnostics;
 #if !defined(CONFIG_SPIRAM_SPEED_80M) || CONFIG_SPIRAM_SPEED != 80 ||     !defined(CONFIG_ESPTOOLPY_FLASHFREQ_80M)
 #error "RGB renderer requires the normal 80 MHz PSRAM/Flash SDK"
@@ -380,7 +381,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 94
+#define OFE_MODULE_FW_PATCH 97
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -584,12 +585,11 @@ static uint8_t fw_update_last_draw_percent = 255;
 static uint8_t fw_update_last_draw_target = 255;
 static uint32_t fw_update_last_draw_ms = 0;
 static std::atomic<uint32_t> last_master_ms{0};
-static uint8_t join_announce_left = 0;
-static uint32_t next_join_announce_ms = 0;
 static bool discover_response_pending = false;
 static uint8_t discover_response_dst = ADDR_MASTER;
 static uint8_t discover_response_seq = 0;
 static uint32_t discover_response_due_ms = 0;
+static uint32_t discover_response_started_ms = 0;
 static uint32_t loop_window_ms = 0;
 static uint32_t loop_max_us = 0;
 static uint8_t cpu_load_pct = 0;
@@ -8645,15 +8645,14 @@ static void reserve_lvgl_draw_buffer_early(uint32_t screen_w) {
       Serial.printf("TILE: requested B%u allocated in SRAM (%u bytes)\n", (unsigned)tile_requested, (unsigned)bytes);
       return;
     }
-    Serial.printf("TILE: requested B%u unavailable%s\n", (unsigned)tile_requested,
-        render_hybrid() ? "; hybrid trial will fall back" : "; using original automatic allocation");
-    if (render_hybrid()) return;
+    Serial.printf("TILE: requested B%u unavailable; trying smaller SRAM tiles\n", (unsigned)tile_requested);
   }
   const uint16_t lines_try[] = {
     LVGL_DRAW_BUFFER_LINES_FAST, 44, 40, 36, 32, 28, 24, 20, 16, 12, 8
   };
 
   for (uint8_t i = 0; i < sizeof(lines_try) / sizeof(lines_try[0]); ++i) {
+    if (tile_requested && lines_try[i] >= tile_requested) continue;
     const uint32_t pixels_try = screen_w * lines_try[i];
     const uint32_t bytes_try = pixels_try * (uint32_t)sizeof(uint16_t);
     uint8_t* draw_try = ofe_display_memory::allocateDraw(bytes_try, display_wifi.drawBufferReserve());
@@ -8747,7 +8746,7 @@ static void lvgl_init_ui() {
     lvgl_draw_buf_psram = true;
   } else {
   if (render_hybrid() && tile_requested && !lvgl_draw_buf)
-    native_render_fail("requested SRAM tile unavailable");
+    native_render_fail("no SRAM tile within runtime reserve");
   const uint16_t draw_buf_lines_try[] = {
 #if DISPLAY_LVGL_FULL_REFRESH
     (uint16_t)screen_h
@@ -8767,6 +8766,7 @@ static void lvgl_init_ui() {
   // was not possible, fall back to allocating here.
   if (!lvgl_draw_buf) {
     for (uint8_t i = 0; i < sizeof(draw_buf_lines_try) / sizeof(draw_buf_lines_try[0]); ++i) {
+      if (tile_requested && draw_buf_lines_try[i] > tile_requested) continue;
       const uint32_t pixels_try = screen_w * draw_buf_lines_try[i];
       const uint32_t bytes_try = pixels_try * (uint32_t)sizeof(uint16_t);
 
@@ -10025,8 +10025,7 @@ static uint32_t discover_delay_ms(const Frame& req) {
   mix ^= mix >> ((round & 7) + 3);
   mix *= 0xC2B2AE35UL;
   mix ^= mix >> 16;
-  const uint8_t slot = (uint8_t)(mix & 0x3F);
-  return 5UL + (uint32_t)slot * 6UL;
+  return ofe_discovery::responseDelayMs(mix, req);
 }
 
 static void send_discover_response(uint8_t dst, uint8_t seq) {
@@ -10054,29 +10053,26 @@ static void schedule_discover_response(const Frame& req) {
   if (fw_update_active || status.update_active) return;
   discover_response_dst = req.src;
   discover_response_seq = req.seq;
-  discover_response_due_ms = millis() + discover_delay_ms(req);
+  discover_response_started_ms = millis();
+  discover_response_due_ms = discover_response_started_ms + discover_delay_ms(req);
   discover_response_pending = true;
 }
 
 static void poll_pending_discover_response() {
   if (!discover_response_pending) return;
-  if ((int32_t)(millis() - discover_response_due_ms) < 0) return;
+  const uint32_t now = millis();
+  if (fw_update_active || status.update_active || ofe_discovery::responseExpired(now, discover_response_started_ms)) {
+    discover_response_pending = false;
+    return;
+  }
+  if ((int32_t)(now - discover_response_due_ms) < 0) return;
   discover_response_pending = false;
   send_discover_response(discover_response_dst, discover_response_seq);
 }
 
-static void announce_join() {
-  if (bus.uidDiscoveryAcknowledged()) { join_announce_left = 0; return; }
-  if (fw_update_active || status.update_active) return;
-  if (!join_announce_left || (int32_t)(millis() - next_join_announce_ms) < 0) return;
-  send_discover_response(ADDR_MASTER, 0);
-  join_announce_left--;
-  next_join_announce_ms = millis() + 180UL;
-}
 
-static uint32_t join_delay_ms(uint8_t round) {
-  return 80UL + (uint32_t)((module_uid() >> (round * 5U)) & 0x1FU) * 12UL;
-}
+
+
 
 static void handle_set_address_uid(const Frame& req) {
   if (req.len < 9) {
@@ -11582,7 +11578,6 @@ static void rs485_task(void* pv) {
     const uint32_t now = millis();
     if (had_frames || (uint32_t)(now - last_periodic_ms) >= DISPLAY_RS485_PERIODIC_MS) {
       poll_pending_discover_response();
-      announce_join();
       last_periodic_ms = now;
     }
     vTaskDelay(pdMS_TO_TICKS(had_frames ? DISPLAY_RS485_ACTIVE_YIELD_MS : DISPLAY_RS485_IDLE_DELAY_MS));
@@ -11767,7 +11762,7 @@ static void serial_cli_print_render() {
       (unsigned)render_mode, ofe_s3_render::name(render_mode),
       (unsigned)render_rotation() * 90U, lvgl_ready ? "ready" : "not ready",
       render_native() ? "none (LCD PSRAM buffers)" : (render_hybrid() ? "HYBRID SRAM" : "PARTIAL"));
-  debug_printf("TILE requested=%u (0=auto), actual=%u lines, memory=%s\n",
+  debug_printf("TILE requested=%u (0=auto; SRAM target), actual=%u lines, memory=%s\n",
       (unsigned)tile_requested, (unsigned)(lvgl_buf_pixels / DISPLAY_RGB_WIDTH),
       render_native() ? "LCD buffers" : (!lvgl_draw_buf ? "not ready" : (lvgl_draw_buf_psram ? "PSRAM" : "SRAM")));
 }
@@ -12170,8 +12165,6 @@ void setup() {
   RS485.begin(RS485_BAUD, SERIAL_8N1, RS485_RX_PIN, RS485_TX_PIN);
   apply_backlight();
   last_user_activity_ms = millis();
-  join_announce_left = 8;
-  next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
   display_wifi.begin(bus, module_uid(), module_addr, []() {
     display_events.clear();
     ui_defer_flags(UI_DEFER_MASTER_LINK | UI_DEFER_APP_VALUES);
@@ -12201,7 +12194,6 @@ void loop() {
   if (!rs485_task_started) {
     poll_rs485();
     poll_pending_discover_response();
-    announce_join();
     fw_update_check_timeout();
   }
   if (!display_gui.running()) process_display_ui_once();

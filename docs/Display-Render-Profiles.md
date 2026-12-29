@@ -6,6 +6,10 @@
 
 # RGB display render profiles
 
+Prepared follow-up: [S3 adaptive SRAM tile selection in 1.4.97RC](S3-Hybrid-Tile-1.4.97RC.md).
+A requested B40 can use a smaller safe tile in HYBRID without reverting render 8.
+The historical promotion settings below are not a current firmware version table.
+
 The tested Render CLI implementations have been promoted into the normal sketch
 folders. Production defaults changed; new binaries must be compiled and tested.
 No installed SDK or watchdog configuration is changed by this promotion.

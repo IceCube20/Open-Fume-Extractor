@@ -11,13 +11,15 @@ uint32_t millis() { return clock_ms; }
 static constexpr int TRACE_TIMEOUT = 3;
 
 struct ModuleRecord {
-  bool online = true, firmware_recovery_pending = false;
+  bool online = true, firmware_recovery_pending = false, firmware_recovery_info_received = false;
   uint32_t firmware_recovery_started_ms = 0, last_seen_ms = 0;
   uint8_t type = 0, consecutive_timeouts = 0, last_timeout_cmd = 0;
   uint32_t caps = 0, miss_count = 0, last_timeout_ms = 0;
   uint16_t timeout_count = 0;
   uint8_t display_cache_pending_mask = 0;
   uint32_t display_cache_next_ms = 0, display_alarm_signature = 0, display_alarm_last_ms = 0;
+  uint32_t display_alarm_transfer_signature = 0;
+  uint8_t display_alarm_page_start = 0, display_async_alarm_next = 0;
   bool eco_mode = false, light_sleep = false;
   bool eco_state_known = false;
   uint32_t eco_since_ms = 0;
@@ -65,6 +67,7 @@ int main() {
   assert(s.requestDiagnosticsKind(0x40, CMD_FW_REBOOT) == Kind::Recovery);
   assert(s.requestDiagnosticsKind(0x20, CMD_GET_IO) == Kind::Normal);
   target.firmware_recovery_pending = true;
+  target.firmware_recovery_info_received = true;
   target.firmware_recovery_started_ms = 0xFFFFFF00U;
   clock_ms = target.firmware_recovery_started_ms + 14999U;
   assert(s.requestDiagnosticsKind(0x40, CMD_INFO) == Kind::Recovery);
@@ -73,7 +76,7 @@ int main() {
   assert(s.trace_stats_.recovery_timeouts == 1);
   clock_ms++;
   assert(s.requestDiagnosticsKind(0x40, CMD_INFO) == Kind::Normal);
-  assert(!target.firmware_recovery_pending);
+  assert(!target.firmware_recovery_pending&&!target.firmware_recovery_info_received);
   const uint32_t expired_clock = clock_ms;
   clock_ms = target.firmware_recovery_started_ms;
   assert(s.requestDiagnosticsKind(0x40, CMD_INFO) == Kind::Normal);
@@ -104,5 +107,22 @@ int main() {
   s.recordRequestTimeout(0x40,CMD_FW_REBOOT,32,500,false);
   assert(diag.update_timeouts==update_before+1&&diag.recovery_timeouts==recovery_before+1);
   assert(diag.timeouts==normal_before);
+  // Until both identity and a successful status exist, misses remain recovery
+  // diagnostics, without resetting or inflating normal historical counters.
+  clock_ms=20000;target.firmware_recovery_pending=true;
+  target.firmware_recovery_info_received=false;target.firmware_recovery_started_ms=clock_ms;
+  clock_ms+=1001;
+  s.confirmFirmwareRecoveryStatus(0x40);assert(target.firmware_recovery_pending);
+  const auto recovery_snapshot=diag.recovery_timeouts,normal_snapshot=diag.timeouts;
+  s.recordRequestTimeout(0x40,CMD_GET_STATUS,33,70,false);
+  assert(diag.recovery_timeouts==recovery_snapshot+1&&diag.timeouts==normal_snapshot);
+  target.firmware_recovery_info_received=true;
+  s.recordRequestTimeout(0x40,CMD_DISPLAY_STATUS,34,75,false);
+  assert(target.firmware_recovery_pending&&diag.recovery_timeouts==recovery_snapshot+2&&diag.timeouts==normal_snapshot);
+  s.confirmFirmwareRecoveryStatus(0x40);
+  assert(!target.firmware_recovery_pending&&!target.firmware_recovery_info_received);
+  assert(s.requestDiagnosticsKind(0x40,CMD_GET_STATUS)==Kind::Normal);
+  s.recordRequestTimeout(0x40,CMD_GET_STATUS,35,70,false);
+  assert(diag.timeouts==normal_snapshot+1);
   puts("PASS: production OTA/recovery accounting, unaffected peers, offline events, normal snapshots, bounded recovery and millis rollover");
 }

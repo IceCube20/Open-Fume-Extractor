@@ -21,6 +21,9 @@ OFE and local-device connections differ. Muting optional monitoring should not l
 Start with current online state and consecutive live misses. Historical timeouts can include intentional disconnections. Distinguish CRC/LEN/ESC parser errors, sequence mismatch, late replies and local-device timeouts.
 Explicit scan removal clears that module address's diagnostics; ordinary offline/online transitions retain history. Global physical parser counters do not reset when a single module is removed.
 OTA/restart-wait errors are counted separately from normal polling timeouts. An update may be followed by a reconnection window. Raw CRC/LEN/ESC errors are not hidden because maintenance is active.
+
+Prepared change for MCU 2.2.7RC: module OTA recovery requires INFO followed by a validated status reply before normal timeout accounting resumes, still limited to 15 seconds. [Behavior and test notes](../Firmware-OTA-Recovery-2.2.7RC.md).
+Starting with 2.2.9RC, [coordinated admission windows](../Coordinated-Join-2.2.9RC.md) replace unsolicited physical boot announcements. Admission replies can still collide with each other inside a search window; UID-prefix search splits those groups. Distinguish such discovery parser errors from lost ordinary replies. Old running nodes also need updating.
 ## Trace and Export
 Select the appropriate OFE or local trace and capture a short meaningful interval. CSV/JSON include decoded fields and raw data where the protocol is known. Export to browser or P4 USB/SD.
 Before sharing, review IPs, serial numbers, credentials and identifying device data. An MCU configuration backup is not an appropriate public diagnostic attachment.

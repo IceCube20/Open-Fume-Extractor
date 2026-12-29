@@ -37,4 +37,6 @@ Commands execute outside the bus task. Replies up to just under 8 KiB are paged;
 Retain released profiles: S3 RGB uses the 80-MHz PSRAM/flash SDK, 16-MHz PCLK and synchronized rotated rendering; P4 RGB uses 24-MHz PCLK, its fast 0° path and the FULL rotation path at 180°. Do not enable automatic boot-resync as a supposed repair.
 Measured OFE benchmarks are not FPS guarantees: about 18-20 FPS on S3 RGB, about 50 FPS at P4 0° and 28-30 FPS at 180°. A stationary UI can correctly report 0 FPS.
 `perf` prints once; `perf auto on|off|status` controls automatic output, off by default and RAM-only until reboot. RGB targets provide `busdiag` and `busdiag reset` for controlled measurements. `rgbresync` and render/clock experiments are diagnostic tools, not normal operation or tuning recommendations.
+S3 RGB 1.4.97RC can reduce SRAM tile height within the existing safety reserves instead of abandoning hybrid mode merely because the requested size is unavailable. `render` reports requested and actual lines separately; requesting 40 and using 36 is valid. Real memory exhaustion still triggers safe fallback. [Details](../S3-Hybrid-Tile-1.4.97RC.md).
+
 Continue with [building](building.md), [diagnostics](diagnostics.md) and [updates](updates.md).

@@ -1377,6 +1377,8 @@ void MasterScheduler::traceLog(uint8_t addr, TraceDirection direction, uint8_t c
 }
 void MasterScheduler::noticeDiscoveryResponse(const Frame& resp) {
   if (resp.cmd == (CMD_DISCOVER_UID | 0x80)) {
+    if (!hotplug_discovery_window_until_ms_ ||
+        int32_t(millis() - hotplug_discovery_window_until_ms_) >= 0) return;
     if (link_.lastRxWasNetwork() || !uid_discovery_.observe(resp)) return;
   } else if (resp.cmd != (CMD_DISCOVER_MODULES | 0x80)) return;
   if (resp.dst != ADDR_MASTER || resp.len < 15 || resp.payload[0] != STATUS_OK) return;
@@ -1394,7 +1396,8 @@ void MasterScheduler::noticeDiscoveryResponse(const Frame& resp) {
   // A factory-addressed, address-colliding, or type-default addressed module needs
   // the full discovery / auto-address path. A known offline module that announces
   // again only needs its own address refreshed.
-  bool full_scan_needed = (addr == ADDR_FACTORY) || (rec != nullptr && !known_same_module) || moduleTypeDefaultAddress(type, addr);
+  bool full_scan_needed = (addr == ADDR_FACTORY) || (rec != nullptr && !known_same_module) ||
+      (!known_same_module && moduleTypeDefaultAddress(type, addr));
   if (type == MODULE_DISPLAY && master_display_wifi.active(addr)) full_scan_needed = false;
   if (pending_hotplug_scan_ && pending_hotplug_addr_ != ADDR_INVALID && pending_hotplug_addr_ != addr) full_scan_needed = true;
   if (!pending_hotplug_scan_) {
@@ -1789,6 +1792,11 @@ void MasterScheduler::reserveDiscoveryWindow() {
   hotplug_discovery_window_until_ms_ = deadline ? deadline : 1;
 }
 
+void MasterScheduler::reserveJoinWindow() {
+  const uint32_t deadline = millis() + UID_DISCOVERY_JOIN_WINDOW_MS;
+  hotplug_discovery_window_until_ms_ = deadline ? deadline : 1;
+}
+
 void MasterScheduler::waitForDiscoveryWindow() {
   // Physical send callers already own bus_mutex_. Do not acquire it again.
   while (hotplug_discovery_window_until_ms_ != 0 &&
@@ -1920,6 +1928,7 @@ MasterScheduler::RequestDiagnosticsKind MasterScheduler::requestDiagnosticsKind(
     if ((uint32_t)(millis() - rec->firmware_recovery_started_ms) < 15000UL)
       return RequestDiagnosticsKind::Recovery;
     rec->firmware_recovery_pending = false;
+    rec->firmware_recovery_info_received = false;
   }
   return RequestDiagnosticsKind::Normal;
 }
@@ -2577,11 +2586,9 @@ bool MasterScheduler::readInfo(uint8_t addr) {
   rec->uid = response_uid;
   rec->online = true;
   rec->seen_in_scan = true;
-  // An INFO from the old image can arrive before a deferred restart executes.
-  // Keep the bounded recovery classification through its initial settling time.
-  if (!rec->firmware_recovery_pending ||
-      uint32_t(millis() - rec->firmware_recovery_started_ms) >= 1000UL)
-    rec->firmware_recovery_pending = false;
+  // INFO establishes identity, not readiness for regular status polling.
+  if (rec->firmware_recovery_pending)
+    rec->firmware_recovery_info_received = true;
   rec->came_online = !was_online;
   // Reconnect does not prove a reboot: a still-powered module can retain Eco
   // from another MCU. Both awake and Eco need a fresh acknowledgement.
@@ -2767,6 +2774,9 @@ void MasterScheduler::pollScanJob() {
 }
 
 void MasterScheduler::scanAddress(uint8_t addr) {
+  const ModuleRecord* restarting = registry_.find(addr);
+  if (restarting && restarting->firmware_recovery_pending &&
+      uint32_t(millis() - restarting->firmware_recovery_started_ms) < 1000UL) return;
   if (readInfo(addr)) {
     readCaps(addr);
     ModuleRecord* rec = registry_.find(addr);
@@ -2918,13 +2928,13 @@ bool MasterScheduler::setInputRule(uint8_t index, const InputActionRule& rule) {
 void MasterScheduler::pollHotplugDiscovery() {
   const uint32_t now = millis();
   if (!uid_discovery_running_ &&
-      (uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_DISCOVERY_INTERVAL_MS) return;
+      (uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_JOIN_INTERVAL_MS) return;
   SchedulerBusLock bus_lock(bus_mutex_, 0);
   if (!bus_lock.locked) return;
   if (!uid_discovery_running_) {
-    if ((uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_DISCOVERY_INTERVAL_MS) return;
+    if ((uint32_t)(now - last_hotplug_discovery_ms_) < HOTPLUG_JOIN_INTERVAL_MS) return;
     last_hotplug_discovery_ms_ = now;
-    uid_discovery_.begin(esp_random());
+    uid_discovery_.begin(esp_random(), true);
     uid_discovery_running_ = true;
     uid_discovery_known_index_ = 0;
     uid_discovery_next_ms_ = now;
@@ -2956,7 +2966,7 @@ void MasterScheduler::pollHotplugDiscovery() {
   if (!query_seq) query_seq = seq_++;
   if (uid_discovery_.nextQuery(req, query_seq)) {
     uid_discovery_errors_ = discoveryErrorCount(link_.stats());
-    link_.send(req); busDiagRecordTx(req); reserveDiscoveryWindow();
+    link_.send(req); busDiagRecordTx(req); reserveJoinWindow();
     return;
   }
   if (uid_discovery_.limited()) Serial.println("DISC UID search budget reached; retry on next cycle");
@@ -2964,7 +2974,11 @@ void MasterScheduler::pollHotplugDiscovery() {
   last_hotplug_discovery_ms_ = now;
   // Old firmware ignores the new broadcast command. Addressed INFO probes keep
   // it discoverable without reintroducing a periodic all-module reply collision.
-  if (!pending_hotplug_scan_) startScanJob(false, false, true);
+  if (!pending_hotplug_scan_ &&
+      uint32_t(now - last_legacy_hotplug_scan_ms_) >= HOTPLUG_DISCOVERY_INTERVAL_MS) {
+    last_legacy_hotplug_scan_ms_ = now;
+    startScanJob(false, false, true);
+  }
 }
 
 void MasterScheduler::pollOfflineModules() {
@@ -2975,21 +2989,29 @@ void MasterScheduler::pollOfflineModules() {
   const uint8_t count = registry_.count();
   if (!count) return;
 
-  for (uint8_t tries = 0; tries < count; ++tries) {
-    if (next_offline_probe_index_ >= count) next_offline_probe_index_ = 0;
-    const uint8_t index = next_offline_probe_index_++;
-    ModuleRecord& rec = registry_.at(index);
-    if (rec.online || rec.addr < 0x10 || rec.addr > 0x6F) continue;
+  // An OTA owner knows the restarting address: adopt it directly instead of
+  // relying on unsolicited JOINs or waiting behind unrelated offline nodes.
+  // Retain the single-probe budget and normal polling of all other modules.
+  for (uint8_t pass = 0; pass < 2; ++pass) {
+    for (uint8_t tries = 0; tries < count; ++tries) {
+      if (next_offline_probe_index_ >= count) next_offline_probe_index_ = 0;
+      const uint8_t index = next_offline_probe_index_++;
+      ModuleRecord& rec = registry_.at(index);
+      if (rec.online || rec.addr < 0x10 || rec.addr > 0x6F) continue;
+      if (pass == 0 && !rec.firmware_recovery_pending) continue;
+      // END can be acknowledged by the old image before its deferred restart.
+      if (rec.firmware_recovery_pending &&
+          uint32_t(now - rec.firmware_recovery_started_ms) < 1000UL) continue;
 
-
-    scanAddress(rec.addr);
-    ModuleRecord* updated = registry_.find(rec.addr);
-    if (updated && updated->online) {
-      selectRoles();
-      updateJbcAggregate();
-      updateInputRouting();
+      scanAddress(rec.addr);
+      ModuleRecord* updated = registry_.find(rec.addr);
+      if (updated && updated->online) {
+        selectRoles();
+        updateJbcAggregate();
+        updateInputRouting();
+      }
+      return;
     }
-    return;
   }
 }
 
@@ -3298,6 +3320,7 @@ bool MasterScheduler::readJbcState(uint8_t addr) {
     rememberJbcSettings(*rec, state);
   }
   extractor_.updateJbcState(addr, state);
+  confirmFirmwareRecoveryStatus(addr);
   updateJbcAggregate();
   return true;
 }
@@ -3380,6 +3403,7 @@ bool MasterScheduler::readJbcUsbState(uint8_t addr) {
   // 0.1.12+ suffix. Older JBC USB modules end directly after the four ports.
   rec->jbc_usb_station_error = (o + 2 <= resp.len) ? get_u16_le(resp.payload + o) : 0xFFFF;
   rec->jbc_usb_state_last_ms = millis();
+  confirmFirmwareRecoveryStatus(addr);
   return true;
 }
 
@@ -4864,6 +4888,7 @@ bool MasterScheduler::readOutputStatus(uint8_t addr) {
   Frame resp;
   if (!request(addr, CMD_GET_STATUS, nullptr, 0, resp, MODULE_STATUS_TIMEOUT_MS)) return false;
   if (resp.cmd != (CMD_GET_STATUS | 0x80) || resp.len < 8 || resp.payload[0] != STATUS_OK) return false;
+  confirmFirmwareRecoveryStatus(addr);
 
   OutputModuleState state;
   state.enabled = resp.payload[1] != 0;
@@ -4959,6 +4984,7 @@ bool MasterScheduler::readIoStatus(uint8_t addr, bool include_aliases) {
   // aliases. Avoid walking/applying every routing rule on unchanged live IO
   // polls. Scan/online/config paths still call updateInputRouting explicitly.
   if (rec->io_input_mask != old_input_mask) updateInputRouting();
+  confirmFirmwareRecoveryStatus(addr);
   return true;
 }
 
@@ -5871,6 +5897,7 @@ void MasterScheduler::invalidateModuleAfterFirmwareUpdate(uint8_t addr) {
   ModuleRecord* rec = registry_.find(addr);
   if (rec) {
     rec->firmware_recovery_pending = true;
+    rec->firmware_recovery_info_received = false;
     rec->firmware_recovery_started_ms = millis();
     rec->online = false;
     rec->came_online = false;
@@ -5886,6 +5913,8 @@ void MasterScheduler::invalidateModuleAfterFirmwareUpdate(uint8_t addr) {
     rec->last_seen_ms = 0;
   }
   last_offline_reprobe_ms_ = 0;
+  // Directed OTA adoption gets the next turns before another admission round.
+  last_hotplug_discovery_ms_ = millis();
   selectRoles();
   updateJbcAggregate();
   updateInputRouting();
@@ -5893,6 +5922,15 @@ void MasterScheduler::invalidateModuleAfterFirmwareUpdate(uint8_t addr) {
   last_system_jbc_error_ = 0xFFFF;
   last_system_jbc_filter_life_ = 0xFFFF;
   last_system_jbc_filter_sat_ = 0xFFFF;
+}
+
+void MasterScheduler::confirmFirmwareRecoveryStatus(uint8_t addr) {
+  ModuleRecord* rec = registry_.find(addr);
+  if (!rec || !rec->firmware_recovery_pending || !rec->firmware_recovery_info_received) return;
+  // The old image can still answer before its deferred restart takes effect.
+  if (uint32_t(millis() - rec->firmware_recovery_started_ms) < 1000UL) return;
+  rec->firmware_recovery_pending = false;
+  rec->firmware_recovery_info_received = false;
 }
 
 bool MasterScheduler::moduleFwBegin(uint8_t addr, uint32_t size) {
@@ -5909,6 +5947,10 @@ bool MasterScheduler::moduleFwBegin(uint8_t addr, uint32_t size) {
       return false;
     }
     master_display_wifi.beginFirmware(addr);
+    // Keep an already reserved RX window, but do not resume its stale search
+    // or interpret flash-transfer parser errors as discovery collisions.
+    uid_discovery_.cancel();
+    uid_discovery_running_ = false;
     // A pre-update WLAN transaction must not expire while its peer writes flash.
     if (ModuleRecord* rec = registry_.find(addr)) {
       if (rec->display_async_pending) {
@@ -5926,6 +5968,7 @@ bool MasterScheduler::moduleFwBegin(uint8_t addr, uint32_t size) {
       rec->display_async_started_ms = 0;
       rec->display_async_timeout_ms = 0;
       rec->firmware_recovery_pending = false;
+      rec->firmware_recovery_info_received = false;
     }
     module_fw_active_ = true;
     module_fw_target_ = addr;
@@ -6109,6 +6152,8 @@ bool MasterScheduler::moduleReboot(uint8_t addr) {
 }
 
 void MasterScheduler::processDisplayStatusResponse(ModuleRecord& display, const Frame& resp) {
+  if (resp.cmd != (CMD_DISPLAY_STATUS | 0x80) || resp.len < 1 || resp.payload[0] != STATUS_OK) return;
+  confirmFirmwareRecoveryStatus(display.addr);
   uint8_t response_view_arg = display.display_view_arg;
   bool display_requested_universal_page = false;
   uint8_t requested_universal_addr = 0;
@@ -6788,6 +6833,7 @@ bool MasterScheduler::sendDisplayStatus(uint8_t addr) {
   if (!request(addr, CMD_DISPLAY_STATUS, payload, payload_len, resp, 100)) return false;
   const bool ok = resp.cmd == (CMD_DISPLAY_STATUS | 0x80) && resp.len >= 1 && resp.payload[0] == STATUS_OK;
   if (!ok) return false;
+  confirmFirmwareRecoveryStatus(addr);
   if (display) {
     display->online = true;
     display->consecutive_timeouts = 0;

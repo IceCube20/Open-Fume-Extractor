@@ -287,6 +287,7 @@ struct ModuleRecord {
   uint32_t caps = 0;
   uint32_t last_seen_ms = 0;
   bool firmware_recovery_pending = false;
+  bool firmware_recovery_info_received = false;
   uint32_t firmware_recovery_started_ms = 0;
   uint16_t timeout_count = 0;
   uint8_t consecutive_timeouts = 0;

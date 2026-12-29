@@ -6,7 +6,7 @@ Modular fume-extraction control with MCU-S3 or MCU-P4, an OFE RS485 bus, device 
 
 **[Deutsches Handbuch](docs/de/README.md) | [English Handbook](docs/en/README.md)**
 
-MCU **2.2.6RC** · [Firmwarematrix / Firmware matrix](docs/en/versions.md) · [Downloads und Prüfsummen / Downloads and checksums](docs/FIRMWARE.md)
+MCU **2.2.9RC** · [Firmwarematrix / Firmware matrix](docs/en/versions.md) · [Downloads und Prüfsummen / Downloads and checksums](docs/FIRMWARE.md)
 
 ## Projekt / Project
 
@@ -56,7 +56,7 @@ Normale signierte `.bin` für OTA, `-merged.bin` für vollständige USB-Installa
 Die native [Home-Assistant-Integration](https://github.com/IceCube20/Open-Fume-Extractor-Home-Assistant) wird in HACS als benutzerdefiniertes Repository (Integration) hinzugefügt, nicht über die Standardliste.
 The native integration is installed as a HACS custom repository (Integration), not a default catalogue entry. MQTT is optional.
 
-[OFE Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/) · [Portable ZIP](tools/OFE-Sound-Editor.zip) · [Release 2.2.6RC](docs/RELEASE-2.2.6RC.md) · [Historische Referenzen / Historical references](docs/REFERENCE-INDEX.md)
+[OFE Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/) · [Portable ZIP](tools/OFE-Sound-Editor.zip) · [Release 2.2.9RC](docs/RELEASE-2.2.9RC.md) · [Historische Referenzen / Historical references](docs/REFERENCE-INDEX.md)
 
 ## Quellcode / Source
 

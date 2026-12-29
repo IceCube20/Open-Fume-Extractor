@@ -73,6 +73,10 @@
 #define HOTPLUG_DISCOVERY_INTERVAL_MS 120000UL
 #endif
 
+#ifndef HOTPLUG_JOIN_INTERVAL_MS
+#define HOTPLUG_JOIN_INTERVAL_MS 5000UL
+#endif
+
 #ifndef HOTPLUG_DISCOVERY_WINDOW_MS
 #define HOTPLUG_DISCOVERY_WINDOW_MS 450UL
 #endif
@@ -494,6 +498,7 @@ private:
   void serviceWhileWaiting();
   void waitForDiscoveryWindow();
   void reserveDiscoveryWindow();
+  void reserveJoinWindow();
   void serviceDelay(uint32_t delay_ms);
   void traceLog(uint8_t addr, TraceDirection direction, uint8_t cmd, uint8_t status, const uint8_t* data, uint8_t len, uint16_t latency_ms, const char* text = nullptr, uint8_t frame_seq = 0xFF);
   bool traceMatches(uint8_t addr) const;
@@ -613,6 +618,7 @@ private:
   bool sendOutputPower(uint8_t addr, uint16_t power);
   bool firmwareTargetIsDisplay(uint8_t addr) const;
   void invalidateModuleAfterFirmwareUpdate(uint8_t addr);
+  void confirmFirmwareRecoveryStatus(uint8_t addr);
   void scanAddress(uint8_t addr);
   void selectRoles();
   void scheduleControlSettingsPersist();
@@ -662,6 +668,7 @@ private:
   }
   uint32_t hotplug_discovery_window_until_ms_ = 0;
   uint32_t last_offline_reprobe_ms_ = 0;
+  uint32_t last_legacy_hotplug_scan_ms_ = 0;
   uint32_t pending_hotplug_scan_ms_ = 0;
   uint32_t last_disconnected_jbc_probe_ms_ = 0;
   uint16_t last_jbc_state_event_seq_ = 0;

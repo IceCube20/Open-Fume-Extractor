@@ -20,6 +20,8 @@ def function(source,name):
 
 def main():
     OUT.mkdir(parents=True,exist_ok=True)
+    policy=(ROOT/'Module/JbcBusModule/src/NodeDiscoveryPolicy.h').read_text(encoding='utf-8-sig')
+    (OUT/'node-policy.inc.h').write_text(policy.replace('#include "Rs485PeripheralBus.h"',''),encoding='utf-8')
     fixtures=[];calls=[]
     for index,name in enumerate(MODULES):
         source=(ROOT/'Module'/name/(name+'.ino')).read_text(encoding='utf-8-sig')
@@ -57,7 +59,7 @@ static void test(){
         src=ROOT/'OpenFumeExtractorMaster'/name/'src';exe=OUT/(name+'.exe')
         scheduler=(src/'MasterScheduler.cpp').read_text(encoding='utf-8-sig')
         methods=[]
-        for method in ('pollHotplugDiscovery','reserveDiscoveryWindow'):
+        for method in ('pollHotplugDiscovery','reserveDiscoveryWindow','reserveJoinWindow'):
             start=scheduler.index('void MasterScheduler::'+method+'(')
             end=scheduler.index('{',start)+1;depth=1
             while depth:
@@ -66,7 +68,8 @@ static void test(){
         (OUT/'scheduler-methods.inc.h').write_text('\n'.join(methods),encoding='utf-8')
         subprocess.run([str(vc/'bin/Hostx64/x64/cl.exe'),'/nologo','/EHsc','/std:c++17','/W4','/wd4505','/O2','/utf-8',
                         '/I'+str(HERE),'/I'+str(ROOT/'tools/tests/display_hybrid_native/stubs'),
-                        '/I'+str(src),'/I'+str(src/'bus'),'/I'+str(OUT),str(HERE/'test.cpp'),
+                        '/I'+str(src),'/I'+str(src/'bus'),
+                        '/I'+str(OUT),str(HERE/'test.cpp'),
                         str(src/'bus/Rs485PeripheralBus.cpp'),'/Fo'+str(OUT)+'/', '/Fe'+str(exe)],env=env,check=True)
         subprocess.run([str(exe)],check=True)
 

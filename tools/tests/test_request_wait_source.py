@@ -59,8 +59,8 @@ class RequestWaitIntegrationTests(unittest.TestCase):
             "void MasterScheduler::pollOfflineModules()", 1)[0]
         manual = scheduler.split("uint8_t MasterScheduler::autoAddressModules(", 1)[1].split(
             "// Wireless displays are not participants", 1)[0]
-        for method in (hotplug, manual):
-            self.assertLess(method.index("link_.send(req);"), method.index("reserveDiscoveryWindow();"))
+        self.assertLess(hotplug.index("link_.send(req);"), hotplug.index("reserveJoinWindow();"))
+        self.assertLess(manual.index("link_.send(req);"), manual.index("reserveDiscoveryWindow();"))
         self.assertIn("millis() - hotplug_discovery_window_until_ms_", manual)
         self.assertNotIn("420UL", manual)
 

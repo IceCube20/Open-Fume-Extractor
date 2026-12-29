@@ -54,6 +54,7 @@ static struct { ModuleRecord* find(uint8_t addr) { return io_record && io_record
 static uint32_t full_io_poll_total_ = 0, compact_io_poll_total_ = 0;
 static unsigned routing_updates = 0;
 static void updateInputRouting(){++routing_updates;}
+static void confirmFirmwareRecoveryStatus(uint8_t){}
 static Frame io_reply;
 static bool io_reply_ok = true;
 static constexpr uint32_t MODULE_IO_TIMEOUT_MS = 70;
