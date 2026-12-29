@@ -18,6 +18,9 @@ static lv_obj_t *work_image = nullptr, *stand_image = nullptr, *work_count = nul
 inline void rotate(void* image, int32_t angle) { lv_image_set_rotation(static_cast<lv_obj_t*>(image), angle); }
 inline unsigned fan_period(unsigned percent) { return 6000U - (percent > 100U ? 100U : percent) * 45U; }
 inline void prepare_fan(lv_obj_t* image) {
+  // LVGL keeps a separate animation timer at 33 ms unless explicitly tuned.
+  // Sample rotation every 16 ms; panel refresh/render settings stay untouched.
+  if (lv_timer_t* timer = lv_anim_get_timer()) lv_timer_set_period(timer, 16);
   lv_image_set_src(image, &fan_icon);
   lv_obj_set_size(image, 21, 21); lv_obj_set_style_pad_all(image, 0, 0);
   // Odd-sized raster: the SVG hub and LVGL's integer pivot coincide exactly.

@@ -37,5 +37,7 @@ Vor Teilen IPs, Seriennummern, Zugangsdaten und identifizierende Gerätedaten pr
 | HTTPS-Ausfall | passender Build, `http://`/`https://`, Zertifikat, serieller Startlog |
 `errno 12 / ENOMEM` beim Senden ist eine fehlgeschlagene Speicherbereitstellung im Sendepfad, nicht automatisch ein dauerhaft voller allgemeiner Heap.
 ## Geeigneter Fehlerbericht
+Für `resetinfo`, `faults`, `crash` und den Core-Dump-Download über die MCU-CLI siehe [Reset- und Absturzdiagnose](node-crash-diagnostics.md). Das gilt für die MCU selbst sowie alle aktualisierten Module und Displays.
+
 Zielboard/Revision, Firmware, Laufzeit/Resetgrund, aktive Verbindung, reproduzierbare Schritte und zeitgleiche Logs von MCU und betroffenem Modul angeben. Stack-/Watchdogursachen ohne Paniclog oder Coredump nicht als bewiesen darstellen.
 Keine absichtlichen Kurzschlüsse, Baudraten- oder Taktstressversuche an unbekannter Hardware als normalen Diagnoseablauf durchführen.

@@ -2,7 +2,7 @@
 
 **[Deutsch: vollständiges Handbuch](de/README.md) | [English: complete handbook](en/README.md)**
 
-Aktueller MCU-Stand / Current MCU baseline: **2.2.1RC**.
+Aktueller MCU-Stand / Current MCU baseline: **2.2.6RC**.
 Die zugehörigen Modul-, Display-, HA- und C6-Versionen stehen in der erzeugten [Firmwarematrix](de/versions.md) / [firmware matrix](en/versions.md).
 
 | Bereich / Topic | Deutsch | English |
@@ -21,6 +21,7 @@ Die zugehörigen Modul-, Display-, HA- und C6-Versionen stehen in der erzeugten 
 | Firmware- und C6-Updates / Firmware and C6 Updates | [Lesen](de/updates.md) | [Read](en/updates.md) |
 | Firmware selbst kompilieren / Building Firmware | [Lesen](de/building.md) | [Read](en/building.md) |
 | Alarme und Fehlersuche / Alarms and Troubleshooting | [Lesen](de/diagnostics.md) | [Read](en/diagnostics.md) |
+| CLI, Reset und Core Dumps / CLI, Resets and Core Dumps | [Lesen](de/node-crash-diagnostics.md) | [Read](en/node-crash-diagnostics.md) |
 | Sicherheit, HTTPS und TLS / Security, HTTPS and TLS | [Lesen](de/security.md) | [Read](en/security.md) |
 | OFE-Bus und lokale Schnittstellen / OFE Bus and Local Interfaces | [Lesen](de/bus.md) | [Read](en/bus.md) |
 | Entwickler- und Quellcodereferenz / Developer and Source Reference | [Lesen](de/reference.md) | [Read](en/reference.md) |
@@ -31,8 +32,9 @@ Die zugehörigen Modul-, Display-, HA- und C6-Versionen stehen in der erzeugten 
 - [Interaktive OFE-Demo mit Web und Display / Interactive OFE demo with web and display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Umfang / Scope](../demo/README.md)
 - [Projektgalerie mit Fotos und Videos / Project gallery with photos and videos](PROJECT-GALLERY.md)
 - [Firmwaredateien und Prüfsummen / Firmware files and checksums](FIRMWARE.md)
-- [Release 2.2.1RC](RELEASE-2.2.1RC.md)
+- [Release 2.2.6RC](RELEASE-2.2.6RC.md)
 - [OFE Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/)
+- [OFE Crash Viewer: Anleitung / Guide](../tools/crash-report-viewer/README.md) · [English](../tools/crash-report-viewer/README.en.md) · [ZIP](../tools/OFE-Crash-Viewer.zip)
 
 ## Referenzen / References
 

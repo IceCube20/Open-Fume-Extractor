@@ -22,6 +22,7 @@ uint32_t millis() { return clock_ms; }
 #include "bus/Rs485PeripheralBus.h"
 #include "OfeStatusLed.h"
 #include "OfeConnectionMonitor.h"
+#include "NodeCliProtocol.h"
 using namespace jbc_rs485;
 namespace jbc_rs485 {
 uint32_t get_u32_le(const uint8_t* p) {return uint32_t(p[0])|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24;}
@@ -71,6 +72,9 @@ static int status_exchange,detail_exchange;
 static Bus bus;
 static Wifi display_wifi;
 static Worker rs485_worker;
+static void display_node_cli_handle(const Frame&) {}
+static void node_cli_handle(const Frame&) {}
+static void fan_cli_handle(const Frame&) {}
 static uint8_t status_led_sync_brightness(uint8_t n) {return n;}
 '''
         fixture += function(source, 'handle_led_sync') + '\n' + prologue
@@ -84,6 +88,8 @@ template<class Receive> void check(Receive receive,std::atomic<uint32_t>& last,O
   receive(sync);assert(last==0&&led.brightness()==20);
   Frame discover=sync;discover.cmd=CMD_DISCOVER_MODULES;
   receive(discover);assert(last==0);
+  Frame cli=sync;cli.dst=0x30;cli.cmd=ofe_node_cli::Command;
+  receive(cli);assert(last==0); // Diagnostic commands must not establish a control link.
   Frame locate=sync;locate.cmd=CMD_LOCATE_SYNC;locate.len=ofe_locate::SYNC_BYTES;
   uint8_t locate_map[ofe_locate::SYNC_BYTES];
   ofe_locate::initialize(locate_map);ofe_locate::set(locate_map,0x30);
@@ -96,6 +102,7 @@ template<class Receive> void check(Receive receive,std::atomic<uint32_t>& last,O
   led.setBusOnline(true);assert(led.moduleEvent()==OFE_LED_EVENT_LOCATE);
   clock_ms=500;receive(sync);assert(last==500);
   clock_ms=600;receive(locate);assert(last==500);
+  receive(cli);assert(last==500); // Nor extend an established output failsafe.
   clock_ms=700;sync.src=0x20;sync.payload[5]=40;receive(sync);
   assert(last==500&&led.brightness()==20); // Foreign sync cannot change brightness.
   sync.src=ADDR_MASTER;sync.len=5;receive(sync);assert(last==500);

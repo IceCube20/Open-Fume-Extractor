@@ -1,0 +1,31 @@
+{
+  "version": "2.8.3-Preview",
+  "target": "classic ESP32",
+  "fqbn": "esp32:esp32:esp32",
+  "arduino_esp32": "3.3.12",
+  "flash_bytes": 4194304,
+  "partition_scheme": "default: two 0x140000-byte OTA app slots and 0x160000 bytes LittleFS",
+  "sketch_program_bytes": 1225888,
+  "maximum_program_bytes": 1310720,
+  "static_ram_bytes": 59488,
+  "flashed": false,
+  "hardware_tested": false,
+  "files": {
+    "partitions.csv": {
+      "bytes": 305,
+      "sha256": "2683fd26b661bc909dcb8a9f05723d36c4000f9396995941a278fda409b753f7"
+    },
+    "RS485-Lab-2.8.3-Preview-ESP32.bin": {
+      "bytes": 1226032,
+      "sha256": "621598bc1b076cee4730060aa0b76ff62860db3aec6623b33abf45b03bd6067d",
+      "usage": "normal application for tester OTA with matching app identity and partition size"
+    },
+    "RS485-Lab-2.8.3-Preview-ESP32-merged.bin": {
+      "bytes": 4194304,
+      "sha256": "26dbf80105860140fd6dd8b68a61cf23113a18a1f89a595b01c10fe4e24db19d",
+      "usage": "full USB install at 0x0; overwrites settings, reference and filesystem data; back up first"
+    }
+  },
+  "reference_profile": 3,
+  "wizard_schema": 7
+}

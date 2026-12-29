@@ -13,6 +13,9 @@ struct JbcFrame;
 struct JbcModelInfo;
 
 #include <Arduino.h>
+#include "src/NodeDiagnostics.h"
+#include "src/NodeFaults.h"
+static OfeNodeDiagnostics node_diagnostics;
 #include <ctype.h>
 #include <Preferences.h>
 #include <Update.h>
@@ -68,7 +71,7 @@ static const uint16_t HW_VERSION = 0x0100;
 #endif
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 93
+#define OFE_MODULE_FW_PATCH 95
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -9467,7 +9470,11 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
 
+#include "src/NodeCliAdapter.inc.h"
+
 static void handle_rs485(const Frame& req) {
+  // Diagnostic requests never refresh link presence or output failsafes.
+  if (req.cmd == ofe_node_cli::Command) { node_cli_handle(req); return; }
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
     if (req.src == ADDR_MASTER)
@@ -9534,12 +9541,14 @@ static void poll_rs485() {
 // discovery/announce and firmware watchdog path independent of local IO.
 static void rs485_housekeeping() {
   OfeRs485Task::StateGuard guard(rs485_worker);
+  node_cli_stats = bus.stats();
   poll_pending_discover_response();
   poll_join_announce();
   fw_update_check_timeout();
 }
 
 void setup() {
+  node_diagnostics.begin(OFE_MODULE_FW_VERSION, module_uid());
   bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
@@ -9567,6 +9576,7 @@ void setup() {
   next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
   // Failed task creation automatically falls back to the original Arduino loop.
+  Serial.println("[CLI] ready. Type help.\nnode> ");
   rs485_worker.start(poll_rs485, rs485_housekeeping);
 }
 
@@ -9603,5 +9613,6 @@ void loop() {
     OfeRs485Task::StateGuard guard(rs485_worker);
     record_loop_time((uint32_t)(micros() - loop_start_us));
   }
+  node_cli_tick();
   delay(1);
 }

@@ -13,6 +13,7 @@ static void master_setup() {
   Serial.begin(115200);
   delay(500);
   const esp_reset_reason_t reset_reason = esp_reset_reason();
+  node_diagnostics.begin(MASTER_FW_VERSION, esp_uid64());
   Serial.printf("[BOOT] reset=%s (%u)\n", ofe_reset::name(reset_reason), unsigned(reset_reason));
   Serial.printf("[LED] %s: %s\n", MASTER_MCU_MODEL, led_task_started ? "20 ms task / whole-frame RMT" : "loop fallback or LEDs disabled");
 #if defined(CONFIG_IDF_TARGET_ESP32P4)

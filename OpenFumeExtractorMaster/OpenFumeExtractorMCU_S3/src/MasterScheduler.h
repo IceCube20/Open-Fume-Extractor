@@ -1,4 +1,5 @@
 #pragma once
+#include "NodeCliProtocol.h"
 #include "Rs485LengthCapture.h"
 
 #include <Arduino.h>
@@ -408,6 +409,7 @@ public:
   bool moduleFwEnd(uint8_t addr);
   bool moduleFwAbort(uint8_t addr);
   bool moduleReboot(uint8_t addr);
+  bool nodeCliPage(uint8_t addr, uint32_t id, uint16_t offset, const char* command, ofe_node_cli::Page& page);
   const char* lastModuleFwError() const { return last_fw_error_; }
   uint8_t lastModuleFwChunkAttempts() const { return last_fw_chunk_attempts_; }
   uint32_t moduleFwChunkRetryCount() const { return fw_chunk_retry_count_; }
@@ -476,6 +478,7 @@ public:
   bool traceEventAt(uint16_t index, TraceEvent& out) const;
 
 private:
+  uint32_t node_cli_last_request_ms_ = 0;
   enum class RequestDiagnosticsKind : uint8_t { Normal, Update, Recovery };
   RequestDiagnosticsKind requestDiagnosticsKind(uint8_t dst, uint8_t cmd);
   bool recordMaintenanceTimeout(uint8_t dst, uint8_t cmd, uint8_t seq,

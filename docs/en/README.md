@@ -4,7 +4,7 @@
 
 [Interactive browser demo: MCU web UI and display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Scope and limitations](../../demo/README.md)
 
-This handbook covers MCU **2.2.1RC** and the associated module/display versions in the [firmware matrix](versions.md). The native Home Assistant integration follows its own version cycle. Features depend on the exact board, module and profile.
+This handbook covers MCU **2.2.6RC** and the associated module/display versions in the [firmware matrix](versions.md). The native Home Assistant integration follows its own version cycle. Features depend on the exact board, module and profile.
 
 ## Start Here
 
@@ -31,12 +31,17 @@ This handbook covers MCU **2.2.1RC** and the associated module/display versions 
 - [Firmware and C6 Updates](updates.md)
 - [Building Firmware](building.md)
 - [Alarms and Troubleshooting](diagnostics.md)
+- [CLI, Reset and Crash Diagnostics](node-crash-diagnostics.md)
 - [Security, HTTPS and TLS](security.md)
 - [OFE Bus and Local Interfaces](bus.md)
 - [Developer and Source Reference](reference.md)
 - [Current Firmware Matrix](versions.md)
 
 ## Versions and Downloads
+
+Diagnostics: [Node CLI and dedicated MCU CLI tab](../Node-CLI.md).
+Available locally and through the MCU for all seven bus modules and four displays.
+The current firmware includes `resetinfo`, `faults` and `crash download`. The [OFE Crash Viewer](../../tools/crash-report-viewer/README.en.md) analyzes downloaded core dumps locally using the matching ELF.
 
 The [firmware matrix](versions.md) is generated from source version macros and the published catalogue. [Firmware files and checksums](../FIRMWARE.md) provides downloads. Use signed normal `.bin` for OTA and `-merged.bin` for full USB installation at `0x0`. Match target board and silicon revision.
 

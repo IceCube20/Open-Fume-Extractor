@@ -8,20 +8,20 @@ Quellversionen werden mit dem veröffentlichten Firmwarekatalog abgeglichen. Die
 
 | Ziel / Quelle | Version | Chip | Flash-Profil | Signaturziel |
 | --- | --- | --- | --- | --- |
-| [MCU-S3](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterBuildConfig.h) | 2.2.1RC | ESP32-S3 | 16 MB | MASTER |
-| [MCU-P4 (Waveshare PRE-V3)](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4/src/MasterBuildConfig.h) | 2.2.1RC | ESP32-P4 | 16 MB | MASTER |
-| [MCU-P4 (Waveshare WIFI6-PoE-ETH V3.1+)](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4_POE/src/MasterBuildConfig.h) | 2.2.1RC | ESP32-P4 | 32 MB | MASTER |
-| [JBC FAE Bus](../../Module/JbcBusModule/JbcBusModule.ino) | 1.1.77RC | ESP32 | 4 MB | JBC_BUS |
-| [JBC USB](../../Module/JbcUsbModule/JbcUsbModule.ino) | 1.1.93RC | ESP32-S3 | 16 MB | JBC_USB |
-| [Fan/IO](../../Module/FanIoModule/FanIoModule.ino) | 1.1.87RC | ESP32 | 4 MB | FAN_IO |
-| [Fan/IO Pro](../../Module/FanIoProModule/FanIoProModule.ino) | 1.1.83RC | ESP32 | 4 MB | FAN_IO_PRO |
-| [Weller Zero Smog](../../Module/WellerZeroSmogModule/WellerZeroSmogModule.ino) | 1.1.91RC | ESP32 | 4 MB | WELLER_ZERO_SMOG |
-| [Display 320x480](../../Module/DisplayModule_320x480/DisplayModule_320x480.ino) | 1.4.61RC | ESP32-S3 | 16 MB | DISPLAY_320X480 |
-| [Display 800x480](../../Module/DisplayModule_800x480/DisplayModule_800x480.ino) | 1.4.91RC | ESP32-S3 | 16 MB | DISPLAY_800X480 |
-| [Display P4 800x480 (PRE-V3)](../../Module/DisplayModule_P4_800x480/DisplayModule_P4_800x480.ino) | 1.0.51RC | ESP32-P4 | 16 MB | DISPLAY_P4_800X480 |
-| [Display ST7796 320x480](../../Module/DisplayModule_ST7796_320x480/DisplayModule_ST7796_320x480.ino) | 1.0.71RC | ESP32-S3 | 16 MB | DISPLAY_ST7796_320X480 |
-| [Universal RS232](../../Module/UniversalRs232Module/UniversalRs232Module.ino) | 1.0.87beta | ESP32 | 4 MB | UNIVERSAL_RS232 |
-| [Modbus RTU](../../Module/ModbusRtuModule/ModbusRtuModule.ino) | 1.0.74beta | ESP32 | 4 MB | MODBUS_RTU |
+| [MCU-S3](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_S3/src/MasterBuildConfig.h) | 2.2.6RC | ESP32-S3 | 16 MB | MASTER |
+| [MCU-P4 (Waveshare PRE-V3)](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4/src/MasterBuildConfig.h) | 2.2.6RC | ESP32-P4 | 16 MB | MASTER |
+| [MCU-P4 (Waveshare WIFI6-PoE-ETH V3.1+)](../../OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4_POE/src/MasterBuildConfig.h) | 2.2.6RC | ESP32-P4 | 32 MB | MASTER |
+| [JBC FAE Bus](../../Module/JbcBusModule/JbcBusModule.ino) | 1.1.79RC | ESP32 | 4 MB | JBC_BUS |
+| [JBC USB](../../Module/JbcUsbModule/JbcUsbModule.ino) | 1.1.95RC | ESP32-S3 | 16 MB | JBC_USB |
+| [Fan/IO](../../Module/FanIoModule/FanIoModule.ino) | 1.1.90RC | ESP32 | 4 MB | FAN_IO |
+| [Fan/IO Pro](../../Module/FanIoProModule/FanIoProModule.ino) | 1.1.85RC | ESP32 | 4 MB | FAN_IO_PRO |
+| [Weller Zero Smog](../../Module/WellerZeroSmogModule/WellerZeroSmogModule.ino) | 1.1.93RC | ESP32 | 4 MB | WELLER_ZERO_SMOG |
+| [Display 320x480](../../Module/DisplayModule_320x480/DisplayModule_320x480.ino) | 1.4.64RC | ESP32-S3 | 16 MB | DISPLAY_320X480 |
+| [Display 800x480](../../Module/DisplayModule_800x480/DisplayModule_800x480.ino) | 1.4.94RC | ESP32-S3 | 16 MB | DISPLAY_800X480 |
+| [Display P4 800x480 (PRE-V3)](../../Module/DisplayModule_P4_800x480/DisplayModule_P4_800x480.ino) | 1.0.55RC | ESP32-P4 | 16 MB | DISPLAY_P4_800X480 |
+| [Display ST7796 320x480](../../Module/DisplayModule_ST7796_320x480/DisplayModule_ST7796_320x480.ino) | 1.0.74RC | ESP32-S3 | 16 MB | DISPLAY_ST7796_320X480 |
+| [Universal RS232](../../Module/UniversalRs232Module/UniversalRs232Module.ino) | 1.0.89beta | ESP32 | 4 MB | UNIVERSAL_RS232 |
+| [Modbus RTU](../../Module/ModbusRtuModule/ModbusRtuModule.ino) | 1.0.76beta | ESP32 | 4 MB | MODBUS_RTU |
 
 ## Home Assistant
 

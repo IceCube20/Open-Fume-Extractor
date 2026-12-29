@@ -6,7 +6,7 @@ Modular fume-extraction control with MCU-S3 or MCU-P4, an OFE RS485 bus, device 
 
 **[Deutsches Handbuch](docs/de/README.md) | [English Handbook](docs/en/README.md)**
 
-MCU **2.2.1RC** · [Firmwarematrix / Firmware matrix](docs/en/versions.md) · [Downloads und Prüfsummen / Downloads and checksums](docs/FIRMWARE.md)
+MCU **2.2.6RC** · [Firmwarematrix / Firmware matrix](docs/en/versions.md) · [Downloads und Prüfsummen / Downloads and checksums](docs/FIRMWARE.md)
 
 ## Projekt / Project
 
@@ -50,11 +50,13 @@ Normale signierte `.bin` für OTA, `-merged.bin` für vollständige USB-Installa
 - [Sicherheit, HTTPS/TLS](docs/de/security.md) / [Security, HTTPS/TLS](docs/en/security.md).
 - [Firmware- und C6-Updates](docs/de/updates.md) / [Firmware and C6 updates](docs/en/updates.md).
 - [Bauen und Entwickeln](docs/de/building.md) / [Build and development](docs/en/building.md).
+- [CLI, Reset- und Absturzdiagnose](docs/de/node-crash-diagnostics.md) / [CLI, reset and crash diagnostics](docs/en/node-crash-diagnostics.md).
+- [OFE Crash Viewer](tools/crash-report-viewer/README.md) / [English guide](tools/crash-report-viewer/README.en.md) · [Windows tool ZIP](tools/OFE-Crash-Viewer.zip).
 
 Die native [Home-Assistant-Integration](https://github.com/IceCube20/Open-Fume-Extractor-Home-Assistant) wird in HACS als benutzerdefiniertes Repository (Integration) hinzugefügt, nicht über die Standardliste.
 The native integration is installed as a HACS custom repository (Integration), not a default catalogue entry. MQTT is optional.
 
-[OFE Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/) · [Portable ZIP](tools/OFE-Sound-Editor.zip) · [Release 2.2.1RC](docs/RELEASE-2.2.1RC.md) · [Historische Referenzen / Historical references](docs/REFERENCE-INDEX.md)
+[OFE Sound Editor](https://icecube20.github.io/Open-Fume-Extractor/tools/sound-editor/) · [Portable ZIP](tools/OFE-Sound-Editor.zip) · [Release 2.2.6RC](docs/RELEASE-2.2.6RC.md) · [Historische Referenzen / Historical references](docs/REFERENCE-INDEX.md)
 
 ## Quellcode / Source
 
@@ -63,6 +65,7 @@ The native integration is installed as a HACS custom repository (Integration), n
 - [MCU-P4 PoE V3.1+](OpenFumeExtractorMaster/OpenFumeExtractorMCU_P4_POE/)
 - [Module und Displays / Modules and displays](Module/)
 - [Profile](profiles/) · [Werkzeuge / Tools](tools/)
+- [RS485 Lab / Transceiver-Tester](tools/rs485-tester/) (eigenstaendiges ESP32-Messwerkzeug / standalone ESP32 bench tool)
 - [Entwicklerreferenz](docs/de/reference.md) / [Developer reference](docs/en/reference.md)
 
 Technische Dateinamen und das Signaturziel `MASTER` bleiben für Kompatibilität erhalten. Benutzerseitige Gerätenamen sind MCU-S3/MCU-P4.

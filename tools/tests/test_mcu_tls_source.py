@@ -70,7 +70,7 @@ class TlsSourceTests(unittest.TestCase):
         self.assertIn('if (!mqtt_configure_client())', mqtt)
         self.assertIn('mqtt_tls_client.setCACert(client_ca.c_str())', mqtt)
         self.assertIn('mqtt_copy_ca(client_ca)', mqtt)
-        cli = (SRC/'MasterCli.inc.h').read_text()
+        cli = (SRC/'MasterCliQueries.inc.h').read_text()
         self.assertNotIn('F("insecure")', cli)
         self.assertIn('blocked: CA required', cli)
         config = (SRC/'WebConfig.inc.h').read_text()

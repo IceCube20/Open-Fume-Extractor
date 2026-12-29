@@ -1,4 +1,7 @@
 #include <Arduino.h>
+#include "src/NodeDiagnostics.h"
+#include "src/NodeFaults.h"
+static OfeNodeDiagnostics node_diagnostics;
 #include "src/LocalBusDiagnostics.h"
 #include "src/ProfileCommandTargets.h"
 #include <freertos/FreeRTOS.h>
@@ -68,7 +71,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 0
-#define OFE_MODULE_FW_PATCH 87
+#define OFE_MODULE_FW_PATCH 89
 #define OFE_MODULE_FW_SUFFIX "beta"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -3098,7 +3101,11 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
+#include "src/NodeCliAdapter.inc.h"
+
 static void handle_frame(const Frame& req) {
+  // Diagnostic requests never refresh link presence or output failsafes.
+  if (req.cmd == ofe_node_cli::Command) { node_cli_handle(req); return; }
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST && req.dst != ADDR_FACTORY) return;
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
     if (req.src == ADDR_MASTER)
@@ -3237,19 +3244,19 @@ static void poll_rs485() {
 // discovery/announce and firmware watchdog path independent of local IO.
 static void rs485_housekeeping() {
   OfeRs485Task::StateGuard guard(rs485_worker);
+  node_cli_stats = bus.stats();
   poll_pending_discover_response();
   poll_join_announce();
   fw_update_check_timeout();
 }
 
 void setup() {
+  node_diagnostics.begin(OFE_MODULE_FW_VERSION, module_uid());
   bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
   bus.setActivityCallback([]() { ofe_status_leds.pulseBusActivity(); });
-#if DEBUG_SERIAL_ENABLE
-  Serial.begin(115200);
-#endif
+  Serial.begin(115200); // CLI stays available when unsolicited debug logging is off.
   prefs.begin("ofe-uart", false);
   module_addr = prefs.getUChar("addr", DEFAULT_MODULE_ADDR);
   if (!valid_module_addr(module_addr)) module_addr = DEFAULT_MODULE_ADDR;
@@ -3268,6 +3275,7 @@ void setup() {
   next_join_announce_ms = millis() + join_delay_ms(0);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
   // Failed task creation automatically falls back to the original Arduino loop.
+  Serial.println("[CLI] ready. Type help.\nnode> ");
   rs485_worker.start(poll_rs485, rs485_housekeeping);
 }
 
@@ -3301,5 +3309,6 @@ void loop() {
     }
     record_loop_time((uint32_t)(micros() - loop_start));
   }
+  node_cli_tick();
   delay(1);
 }

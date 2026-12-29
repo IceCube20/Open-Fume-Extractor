@@ -4,7 +4,7 @@
 
 [Interaktive Browser-Demo: MCU-Weboberfläche und Display](https://icecube20.github.io/Open-Fume-Extractor/demo/) · [Umfang und Grenzen](../../demo/README.md)
 
-Dieses Handbuch beschreibt MCU **2.2.1RC** und die zugehörigen Modul-/Displayversionen in der [Firmwarematrix](versions.md). Die native Home-Assistant-Integration hat einen eigenen Versionszyklus. Funktionen hängen vom konkreten Board, Modul und Profil ab.
+Dieses Handbuch beschreibt MCU **2.2.6RC** und die zugehörigen Modul-/Displayversionen in der [Firmwarematrix](versions.md). Die native Home-Assistant-Integration hat einen eigenen Versionszyklus. Funktionen hängen vom konkreten Board, Modul und Profil ab.
 
 ## Einstieg
 
@@ -31,12 +31,17 @@ Dieses Handbuch beschreibt MCU **2.2.1RC** und die zugehörigen Modul-/Displayve
 - [Firmware- und C6-Updates](updates.md)
 - [Firmware selbst kompilieren](building.md)
 - [Alarme und Fehlersuche](diagnostics.md)
+- [CLI, Reset- und Absturzdiagnose](node-crash-diagnostics.md)
 - [Sicherheit, HTTPS und TLS](security.md)
 - [OFE-Bus und lokale Schnittstellen](bus.md)
 - [Entwickler- und Quellcodereferenz](reference.md)
 - [Aktuelle Firmwarematrix](versions.md)
 
 ## Versionen und Downloads
+
+Diagnose: [Node-CLI und eigener MCU-CLI-Reiter](../Node-CLI.md).
+Für alle sieben Busmodule und vier Displays verfügbar, lokal und über die MCU.
+`resetinfo`, `faults` und `crash download` sind im aktuellen Firmwarestand enthalten. Der [OFE Crash Viewer](../../tools/crash-report-viewer/README.md) wertet heruntergeladene Core Dumps mit der passenden ELF lokal am PC aus.
 
 Die [Firmwarematrix](versions.md) wird aus Versionsmakros und dem veröffentlichten Katalog erzeugt. [Firmwaredateien und Prüfsummen](../FIRMWARE.md) enthalten die Downloads. Normale signierte `.bin` für OTA; `-merged.bin` für vollständige USB-Installation ab `0x0`. Zielboard und Siliziumrevision müssen passen.
 

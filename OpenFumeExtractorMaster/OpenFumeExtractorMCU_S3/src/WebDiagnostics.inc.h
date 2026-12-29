@@ -63,6 +63,7 @@ static String trace_cmd_name(uint8_t cmd) {
     case CMD_DISPLAY_CONFIG: name = F("DISPLAY_CONFIG"); break;
     case CMD_TRACE_CONTROL: name = F("TRACE_CONTROL"); break;
     case CMD_TRACE_READ: name = F("TRACE_READ"); break;
+    case ofe_node_cli::Command: name = F("NODE_CLI"); break;
     case CMD_DESCRIPTOR_GET: name = F("DESCRIPTOR_GET"); break;
     case CMD_ENTITY_GET: name = F("ENTITY_GET"); break;
     case CMD_ENTITY_SET: name = F("ENTITY_SET"); break;

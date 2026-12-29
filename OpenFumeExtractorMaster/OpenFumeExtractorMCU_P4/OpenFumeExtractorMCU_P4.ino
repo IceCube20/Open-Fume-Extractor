@@ -1,4 +1,7 @@
 #include <Arduino.h>
+#include "src/NodeDiagnostics.h"
+#include "src/NodeFaults.h"
+static OfeNodeDiagnostics node_diagnostics;
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -64,6 +67,7 @@ static OfeDisplayBle master_display_ble;
 
 #include "src/MasterReadSnapshot.h"
 #include "src/WebStatus.inc.h"
+#include "src/MasterCliQueries.inc.h"
 
 #include "src/MasterCommandQueue.inc.h"
 
@@ -75,6 +79,7 @@ static OfeDisplayBle master_display_ble;
 #include "src/MasterMqtt.inc.h"
 
 #include "src/WebShell.inc.h"
+#include "src/WebNodeCli.inc.h"
 
 #include "src/WebDiagnostics.inc.h"
 

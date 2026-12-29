@@ -1,4 +1,7 @@
 #include <Arduino.h>
+#include "src/NodeDiagnostics.h"
+#include "src/NodeFaults.h"
+static OfeNodeDiagnostics node_diagnostics;
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <Preferences.h>
@@ -131,7 +134,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 1
-#define OFE_MODULE_FW_PATCH 87
+#define OFE_MODULE_FW_PATCH 90
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -1586,8 +1589,12 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
+#include "src/FanIoCli.inc.h"
+
 static void handle_frame(const Frame& req) {
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
+  // Diagnostics must not refresh actuator failsafes or MCU-presence state.
+  if (req.cmd == ofe_node_cli::Command) { fan_cli_handle(req); return; }
   if (req.dst == ADDR_BROADCAST && req.cmd == CMD_LOCATE_SYNC) {
     if (req.src == ADDR_MASTER)
       ofe_status_leds.syncLocate(req.payload, req.len, module_addr, millis());
@@ -1798,12 +1805,14 @@ static void poll_rs485() {
 // discovery/announce and firmware watchdog path independent of local IO.
 static void rs485_housekeeping() {
   OfeRs485Task::StateGuard guard(rs485_worker);
+  fan_cli_bus_stats = bus.stats();
   poll_pending_discover_response();
   poll_join_announce();
   fw_update_check_timeout();
 }
 
 void setup() {
+  node_diagnostics.begin(OFE_MODULE_FW_VERSION, module_uid());
   bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
@@ -1852,6 +1861,7 @@ void setup() {
   Serial.print("addr=0x");
   if (module_addr < 0x10) Serial.print('0');
   Serial.println(module_addr, HEX);
+  Serial.println("[CLI] ready. Type help.\nfanio> ");
   join_announce_left = 8;
   next_join_announce_ms = millis() + join_delay_ms(join_announce_left);
   // All buses, handlers, NVS and initial state are ready before the worker starts.
@@ -1887,4 +1897,5 @@ void loop() {
     record_loop_time((uint32_t)(micros() - loop_start_us));
   }
   delay(1);
+  fan_cli_tick();
 }

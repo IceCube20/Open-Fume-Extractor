@@ -1,4 +1,5 @@
 #pragma once
+#include "MasterNodeCli.inc.h"
 
 // Synchronous command bridge from Web/MQTT tasks to the Arduino master loop.
 // The request object lives on the caller's stack; the caller sleeps until the
@@ -46,6 +47,7 @@ enum MasterCommandType : uint8_t {
   MASTER_CMD_TRACE_CLEAR,
   MASTER_CMD_SET_CONNECTION_WARNINGS,
   MASTER_CMD_SET_MODULE_LOCATE,
+  MASTER_CMD_NODE_CLI_PAGE,
 };
 
 struct MasterCommandRequest {
@@ -87,6 +89,7 @@ struct MasterCommandRequest {
   size_t out_len = 0;
   uint32_t* out_crc = nullptr;
   bool* out_truncated = nullptr;
+  ofe_node_cli::Page* cli_page = nullptr;
 };
 
 static QueueHandle_t master_command_queue_normal = nullptr;
@@ -113,6 +116,13 @@ static bool master_command_is_critical(const MasterCommandRequest& r) {
 static void master_command_execute(MasterCommandRequest& r) {
   r.result = false;
   switch (r.type) {
+    case MASTER_CMD_NODE_CLI_PAGE:
+      if (r.cli_page) {
+        if (master_update_active || hosted_c6_busy()) r.cli_page->error = ofe_node_cli::Busy;
+        else if (!r.addr) r.result = mcu_node_cli_page(r.dw1,r.w1,r.s1,*r.cli_page);
+        else r.result = scheduler.nodeCliPage(r.addr, r.dw1, r.w1, r.s1, *r.cli_page);
+      }
+      break;
     case MASTER_CMD_SCAN_REQUEST:
       scheduler.requestScanKnownModules(r.flag1, r.flag2);
       r.dw1 = scheduler.scanJobId();
@@ -395,6 +405,13 @@ static void master_command_queue_process() {
 
 static bool master_read_is_main() {
   return !master_command_queue_normal || xTaskGetCurrentTaskHandle() == master_command_loop_task;
+}
+
+static bool master_cmd_node_cli(uint8_t addr, uint32_t id, uint16_t offset, const char* command, ofe_node_cli::Page& page) {
+  page = {}; page.error = ofe_node_cli::Busy;
+  MasterCommandRequest r;
+  r.type = MASTER_CMD_NODE_CLI_PAGE; r.addr = addr; r.dw1 = id; r.w1 = offset; r.s1 = command; r.cli_page = &page;
+  return master_command_submit(r);
 }
 
 static bool master_cmd_request_scan(bool with_auto_address, bool prune_missing, uint32_t* scan_id = nullptr) {

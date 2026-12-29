@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "GitHub-Release"
 HA = ROOT.parent / "Open-Fume-Extractor-Home-Assistant"
 SKIP = {"build", "build-checks", "__pycache__", "node_modules", ".git", ".venv", ".arduino-high-perf", "artifacts", "refactor-backups"}
-EXTENSIONS = {".ino", ".h", ".hpp", ".c", ".cpp", ".inc", ".py", ".ps1", ".sh", ".bat",
+EXTENSIONS = {".ino", ".h", ".hpp", ".c", ".cpp", ".inc", ".py", ".ps1", ".sh", ".bat", ".cmd",
               ".js", ".cjs", ".mjs", ".html", ".css", ".json", ".csv", ".md", ".txt", ".yml", ".yaml",
               ".png", ".jpg", ".jpeg", ".svg", ".ttf", ".woff2", ".ofeprofile", ".toml", ".ini", ".wasm"}
 DROP_TESTS = {"test_led_styles_match_master_web_event_mapping", "test_master_device_constants_match_actual_mqtt_firmware_metadata"}
@@ -23,7 +23,7 @@ def allowed(path):
     name = path.name.lower()
     return not path.is_symlink() and not any(part in SKIP for part in path.parts) and not (
         ("privateconfig" in name and not name.endswith(".example.h")) or "masterboardlocalconfig" in name or path.suffix.lower() in {".pem", ".key"}) and (
-        path.suffix.lower() in EXTENSIONS or path.name.startswith('LICENSE.') or path.name in {"LICENSE", "NOTICE", "COPYING", "build_opt.h"})
+        path.suffix.lower() in EXTENSIONS or path.name.startswith('LICENSE.') or path.name in {"LICENSE", "NOTICE", "COPYING", "build_opt.h", ".gitignore"})
 
 
 def files(directory):
@@ -116,10 +116,12 @@ def main():
                 if relative not in desired:
                     archive(path)
 
-    sound_zip = ROOT / 'tools/OFE-Sound-Editor.zip'
-    if not sound_zip.is_file():
-        raise SystemExit('Missing portable sound editor: ' + str(sound_zip))
-    write(PUBLIC / 'tools' / sound_zip.name, sound_zip.read_bytes())
+    write(PUBLIC / "README.md", (ROOT / "README.md").read_bytes())
+    for name in ("OFE-Sound-Editor.zip", "OFE-Crash-Viewer.zip"):
+        package_zip = ROOT / "tools" / name
+        if not package_zip.is_file():
+            raise SystemExit("Missing portable tool package: " + str(package_zip))
+        write(PUBLIC / "tools" / name, package_zip.read_bytes())
 
     component = ha_source / "custom_components/open_fume_extractor"
     version = json.loads((component / "manifest.json").read_text())["version"]

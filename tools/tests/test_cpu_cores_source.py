@@ -22,7 +22,7 @@ class CpuCoresSource(unittest.TestCase):
         self.assertIn('cpu_core_load_valid = false;', sampler)
         self.assertIn('if (cpu_core_load_valid)', source)
         self.assertIn('F("null")', source)
-        self.assertIn('cpu_core_load_valid', (ROOT / 'MasterCli.inc.h').read_text(encoding='utf-8'))
+        self.assertIn('cpu_core_load_valid', (ROOT / 'MasterCliQueries.inc.h').read_text(encoding='utf-8'))
 
     def test_actual_shared_js_formats_zero_full_partial_and_unavailable(self):
         node = shutil.which('node')

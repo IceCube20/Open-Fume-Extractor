@@ -12,6 +12,9 @@ struct DisplayUniversalControlPending;
 #define OFE_RGB_SCHEDULED_SYNC 1
 #define OFE_RGB_PIPELINED_SYNC 1
 #include <Arduino.h>
+#include "src/NodeDiagnostics.h"
+#include "src/NodeFaults.h"
+static OfeNodeDiagnostics node_diagnostics;
 #if !defined(CONFIG_SPIRAM_SPEED_80M) || CONFIG_SPIRAM_SPEED != 80 ||     !defined(CONFIG_ESPTOOLPY_FLASHFREQ_80M)
 #error "RGB renderer requires the normal 80 MHz PSRAM/Flash SDK"
 #endif
@@ -26,6 +29,9 @@ struct DisplayUniversalControlPending;
 #include <freertos/task.h>
 #include "src/OfeDisplayGuiTask.h"
 #include "src/OfeDisplayPerfLog.h"
+#include "src/OfeNodeCliTelemetry.h"
+#include "src/OfeDisplayCliCapture.h"
+static OfeDisplayCliCapture display_cli_capture;
 static OfeDisplayPerfLog display_perf_log;
 #include "src/OfeDisplayOrientation.h"
 static OfeDisplayOrientation display_orientation;
@@ -374,7 +380,7 @@ static const uint16_t HW_VERSION = 0x0100;
 
 #define OFE_MODULE_FW_MAJOR 1
 #define OFE_MODULE_FW_MINOR 4
-#define OFE_MODULE_FW_PATCH 91
+#define OFE_MODULE_FW_PATCH 94
 #define OFE_MODULE_FW_SUFFIX "RC"
 #define OFE_MODULE_FW_VERSION OFE_STR(OFE_MODULE_FW_MAJOR) "." OFE_STR(OFE_MODULE_FW_MINOR) "." OFE_STR(OFE_MODULE_FW_PATCH) OFE_MODULE_FW_SUFFIX
 
@@ -1847,6 +1853,7 @@ static void serial_console_begin() {
 
 static void debug_print(const char* text) {
   if (!text) return;
+  if (display_cli_capture.write(text)) return;
 #if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
   Serial.print(text);
   Serial0.print(text);
@@ -1860,6 +1867,7 @@ static void debug_print(const char* text) {
 
 static void debug_println(const char* text) {
   if (!text) text = "";
+  if (display_cli_capture.write(text, true)) return;
 #if defined(ARDUINO_USB_CDC_ON_BOOT) && ARDUINO_USB_CDC_ON_BOOT
   Serial.println(text);
   Serial0.println(text);
@@ -11433,6 +11441,10 @@ static void handle_led_sync(const Frame& req) {
   if (req.len >= 4) ofe_status_leds.syncClock(get_u32_le(req.payload));
   if (req.len >= 6) ofe_status_leds.setBrightness(req.payload[4] ? status_led_sync_brightness(req.payload[5]) : 0);
 }
+#define OFE_NODE_CLI_NAME "Display 800x480"
+#define OFE_NODE_CLI_LOCAL_BUSDIAG 1
+#include "src/OfeDisplayNodeCli.inc.h"
+
 static void handle_frame(const Frame& req) {
   displayTransportDiagnostics().noteCommand(req.cmd, req.seq, req.src, req.dst, bus.lastRxWasNetwork(), millis());
   uint32_t mutex_wait_us = 0;
@@ -11442,6 +11454,7 @@ static void handle_frame(const Frame& req) {
     req.cmd == CMD_DISPLAY_STATUS || req.cmd == CMD_DISPLAY_UPDATE ||
     req.cmd == CMD_DISPLAY_MODULE_DETAIL || req.cmd == CMD_DISPLAY_DETAIL_PAGE, &mutex_wait_us);
   displayTransportDiagnostics().record(OfeDisplayTransportDiagnostics::DetailMutex, mutex_wait_us, millis());
+  if (req.cmd == ofe_node_cli::Command) { display_node_cli_handle(req); return; }
   if (display_wifi.handleConfig(req)) return;
   bus_update_monitor_foreign_frame(req);
   if (req.dst != module_addr && req.dst != ADDR_BROADCAST) return;
@@ -11534,6 +11547,7 @@ static void handle_frame(const Frame& req) {
 }
 
 static bool poll_rs485() {
+  display_node_cli_publish_stats();
   const auto wifi_state = display_wifi.diagnosticState();
   displayTransportDiagnostics().pollBus(micros(), millis(), wifi_state);
   bool processed = false;
@@ -11609,6 +11623,7 @@ static void record_loop_time(uint32_t busy_us) {
     // Cheap CPU measurement: only read the two IDLE task runtime counters.
     // No global uxTaskGetSystemState() snapshot and no task-array writes.
     sample_cpu_load();
+    node_cli_telemetry.store((uint32_t(cpu_load_pct) << 16) | loop_max_ms, std::memory_order_relaxed);
     loop_window_ms = now;
     loop_max_us = 0;
   }
@@ -11627,24 +11642,48 @@ static void serial_cli_prompt() {
 }
 
 static void serial_cli_print_help() {
-  debug_println("");
-  debug_println("Open Fume Extractor Display 800x480 CLI");
-  debug_println("  help     - commands");
-  debug_println("  status   - firmware/link/performance summary");
-  debug_println("  heap     - internal RAM and PSRAM");
-  debug_println("  tasks    - FreeRTOS stack reserves");
-  debug_println("  perf auto [on|off|status] - periodic performance log (RAM only; default off)");
-  debug_println("  busdiag [reset] - mutex waits and receive polling gaps (RAM only)");
-  debug_println("  perf     - current LVGL/RGB counters");
-  debug_println("  perf detail|sync|frames - last completed benchmark (RAM only)");
-  debug_println("  render [0|1|2|3|4|5|6|7|8|reset] - select renderer, reboot");
-  debug_println("  tile [10|16|20|24|32|40|reset] - select SRAM tile for PARTIAL, reboot");
+  debug_print(ofe_node_cli_help::Header);
+  debug_printf(ofe_node_cli_help::Target, OFE_NODE_CLI_NAME);
+  debug_printf(ofe_node_cli_help::Entry, "help", "Show this help");
+  debug_printf(ofe_node_cli_help::Entry, "info", "Firmware and identity");
+  debug_printf(ofe_node_cli_help::Entry, "resetinfo", "Last reset and retained boot count");
+  debug_printf(ofe_node_cli_help::Entry, "crash", "Stored core dump; web: crash download");
+  debug_printf(ofe_node_cli_help::Entry, "faults", "Display link and cached MCU alarms");
+  debug_printf(ofe_node_cli_help::Entry, "status", "firmware/link/performance summary");
+  debug_printf(ofe_node_cli_help::Entry, "heap", "internal RAM and PSRAM");
+  debug_printf(ofe_node_cli_help::Entry, "tasks", "FreeRTOS stack reserves");
+  debug_printf(ofe_node_cli_help::Entry, "perf auto [state]", "state: on|off|status; periodic performance log (RAM only; default off)");
+  debug_printf(ofe_node_cli_help::Entry, "busdiag [reset]", "mutex waits and receive polling gaps (RAM only)");
+  debug_printf(ofe_node_cli_help::Entry, "perf", "current LVGL/RGB counters");
+  debug_printf(ofe_node_cli_help::Entry, "perf detail|sync|frames", "last completed benchmark (RAM only)");
+  debug_printf(ofe_node_cli_help::Entry, "render [mode|reset]", "mode: 0..8; select renderer, reboot");
+  debug_printf(ofe_node_cli_help::Entry, "tile [lines|reset]", "lines: 10|16|20|24|32|40; select SRAM tile for PARTIAL, reboot");
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-  debug_println("  wifidiag - actual driver power-save state (read only)");
-  debug_println("  rgbprobe - query nonpersistent RGB/WiFi OTA probe");
-  debug_println("  rgbprobe 15/14/13/normal - MHz during local OTA only (12 MHz and below removed)");
+  debug_printf(ofe_node_cli_help::Entry, "wifidiag", "actual driver power-save state (read only)");
+  debug_printf(ofe_node_cli_help::Entry, "rgbprobe", "query nonpersistent RGB/WiFi OTA probe");
+  debug_printf(ofe_node_cli_help::Entry, "rgbprobe <MHz|normal>", "MHz: 15|14|13; MHz during local OTA only (12 MHz and below removed)");
 #endif
-  debug_println("  reboot   - restart this display");
+  debug_printf(ofe_node_cli_help::Entry, "reboot", "Show restart confirmation hint");
+  debug_printf(ofe_node_cli_help::Entry, "reboot confirm", "Restart when no update is active");
+}
+
+static void serial_cli_print_faults() {
+  const bool online=master_link_online();
+  debug_printf("Local MCU link: %s; LVGL=%s; update=%u\n",online?"online":"offline",lvgl_ready?"ready":"not-ready",unsigned(fw_update_active.load()));
+  if (!online) debug_println("MCU disconnected; cached MCU alarms may be stale.");
+  if (!status.master_alarm_valid) {debug_println("MCU alarm data unavailable");return;}
+  const auto& pages=status.master_alarm_pages;
+  const unsigned available=pages.active?pages.available:status.master_alarm_item_count;
+  debug_printf("MCU-reported alarms: %u; cached details: %u\n",unsigned(status.master_alarm_count),available);
+  for(unsigned i=0;i<available;++i) {
+    const uint8_t addr=pages.active?pages.items[i].addr:status.master_alarm_addr[i];
+    const uint8_t type=pages.active?pages.items[i].type:status.master_alarm_type[i];
+    const uint8_t code=pages.active?pages.items[i].code:status.master_alarm_code[i];
+    const uint16_t value=pages.active?pages.items[i].value:status.master_alarm_value[i];
+    const bool critical=pages.active?(pages.items[i].flags&1U):((status.master_alarm_critical_mask>>i)&1U);
+    debug_printf("%u: 0x%02X %s code=%u value=0x%04X %s\n",i+1,unsigned(addr),critical?"error":"warning",unsigned(code),unsigned(value),master_alarm_detail_text(code,value,type).c_str());
+  }
+  if(available<status.master_alarm_count)debug_println("Remaining alarm details have not arrived yet.");
 }
 
 static void serial_cli_print_heap() {
@@ -11773,6 +11812,7 @@ static void serial_cli_render(const char* arg) {
     return;
   }
   debug_printf("RENDER saved=%u (%s); restarting\n", (unsigned)requested, ofe_s3_render::name(requested));
+  if (display_node_cli_defer_restart()) return;
   delay(100);
   ESP.restart();
 }
@@ -11797,6 +11837,7 @@ static void serial_cli_tile(const char* arg) {
     delay(60); apply_backlight(); return;
   }
   debug_printf("TILE saved=%u (0=auto); restarting; applies to PARTIAL modes\n", (unsigned)requested);
+  if (display_node_cli_defer_restart()) return;
   delay(100); ESP.restart();
 }
 
@@ -11814,17 +11855,20 @@ static void serial_cli_execute(char* command) {
   }
   if (!*command) return;
   if (serial_cli_perf_auto(command)) return;
+  if (display_node_cli_diagnostics(command)) return;
+  if (display_node_cli_local(command)) return;
 
   const bool render_command = !strcmp(command, "render") || !strncmp(command, "render ", 7) || !strncmp(command, "render\t", 7);
   const bool tile_command = !strcmp(command, "tile") || !strncmp(command, "tile ", 5) || !strncmp(command, "tile\t", 5);
   const bool bench_command = !strcmp(command, "perf detail") || !strcmp(command, "perf sync") || !strcmp(command, "perf frames");
   const bool ui_diagnostic = render_command || tile_command || bench_command || !strcmp(command, "status") || !strcmp(command, "heap") ||
     !strcmp(command, "perf") || !strcmp(command, "qspibench") || !strcmp(command, "qspi");
-  OfeDisplayGuiTask::DiagnosticLock ui_lock(display_gui, ui_diagnostic);
+  OfeDisplayGuiTask::DiagnosticLock ui_lock(display_gui, ui_diagnostic || !strcmp(command, "faults"));
   if (!ui_lock) { debug_println("GUI busy; retry diagnostic command"); return; }
 
   if (!strcmp(command, "help") || !strcmp(command, "?")) serial_cli_print_help();
   else if (!strcmp(command, "status")) serial_cli_print_status();
+  else if (!strcmp(command, "faults")) serial_cli_print_faults();
   else if (!strcmp(command, "heap")) serial_cli_print_heap();
   else if (!strcmp(command, "tasks") || !strcmp(command, "stack")) serial_cli_print_tasks();
   else if (!strcmp(command, "busdiag")) serial_cli_print_bus_diagnostics();
@@ -11852,11 +11896,7 @@ static void serial_cli_execute(char* command) {
     serial_cli_print_wifi_driver();
   }
 #endif
-  else if (!strcmp(command, "reboot") || !strcmp(command, "restart")) {
-    debug_println("Restarting display...");
-    delay(40);
-    ESP.restart();
-  } else {
+  else {
     debug_printf("Unknown command: %s\n", command);
     debug_println("Type 'help' for commands.");
   }
@@ -11977,6 +12017,7 @@ static void process_display_ui_once() {
 }
 
 void setup() {
+  node_diagnostics.begin(OFE_MODULE_FW_VERSION, module_uid());
   bus.enableUidDiscovery(module_uid());
   ofe_keep_module_fw_signature();
   ofe_status_leds.begin();
@@ -12013,6 +12054,7 @@ void setup() {
   display_wifi.prepareRadio();
 
   display_caches_ready = init_psram_caches();
+  display_node_cli_begin();
   if (!display_caches_ready) {
     if (render_guarded()) native_render_fail("display cache allocation failed");
     debug_println("BOOT ERROR: required display cache allocation failed; UI/bus disabled");
@@ -12164,6 +12206,7 @@ void loop() {
   }
   if (!display_gui.running()) process_display_ui_once();
   record_loop_time((uint32_t)(micros() - loop_start_us));
+  display_node_cli_tick();
   serial_cli_tick();
   // Prevent the Arduino loop task from busy-spinning on one CPU core.
   // Placed after runtime measurement so loop_max_ms reports only real work.

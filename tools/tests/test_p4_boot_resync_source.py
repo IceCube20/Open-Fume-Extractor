@@ -1,5 +1,6 @@
 """Isolate the P4 boot-resync comparison from rendering and live orientation."""
 from pathlib import Path
+import re
 import unittest
 
 from tools.tests.display_ui_invariants import function
@@ -23,7 +24,9 @@ class P4BootResyncTests(unittest.TestCase):
         self.assertNotIn('esp_lcd_rgb_panel_restart(', setup)
         self.assertLess(boot.index('render_sync_drain()'), boot.index('render_store(render_mode)'))
         self.assertLess(boot.index('render_store(render_mode)'), boot.index('native_boot_confirmed = true'))
-        self.assertIn('#define OFE_MODULE_FW_PATCH 48', source)
+        patch = re.search(r'^#define OFE_MODULE_FW_PATCH (\d+)$', source, re.M)
+        self.assertIsNotNone(patch)
+        self.assertGreaterEqual(int(patch.group(1)), 48)
 
     def test_fast_profile_and_manual_comparison_are_retained(self):
         source = (P4/(P4.name+".ino")).read_text(encoding="utf-8-sig")

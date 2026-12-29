@@ -199,6 +199,9 @@ static void web_begin() {
   web.on("/developer/mode", HTTP_POST, [](){ if (web_require_auth()) web_handle_developer_mode(); });
   web.on("/scan", HTTP_POST, [](){ if (web_require_auth()) web_handle_scan(); });
   web.on("/diagnostics", HTTP_GET, [](){ if (web_require_auth()) web_handle_diagnostics(); });
+  web.on("/cli", HTTP_GET, [](){ if (web_require_auth()) web_handle_node_cli(); });
+  web.on("/cli/nodes", HTTP_GET, [](){ if (web_require_auth()) web_handle_node_cli_nodes(); });
+  web.on("/cli/page", HTTP_POST, [](){ if (web_require_auth()) web_handle_node_cli_page(); });
   web.on("/diagnostics/state", HTTP_GET, [](){ if (web_require_auth()) web_handle_diagnostics_state(); });
   web.on("/diagnostics/events", HTTP_GET, [](){ if (web_require_auth()) web_handle_diagnostics_events(); });
   web.on("/diagnostics/control", HTTP_POST, [](){ if (web_require_auth()) web_handle_diagnostics_control(); });

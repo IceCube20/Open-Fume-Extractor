@@ -1,0 +1,6 @@
+#pragma once
+using esp_err_t=int;
+constexpr esp_err_t ESP_OK=0,ESP_ERR_NOT_FOUND=0x105,ESP_ERR_INVALID_CRC=0x109,ESP_FAIL=-1;
+enum esp_reset_reason_t {ESP_RST_UNKNOWN,ESP_RST_POWERON,ESP_RST_EXT,ESP_RST_SW,ESP_RST_PANIC,
+  ESP_RST_INT_WDT,ESP_RST_TASK_WDT,ESP_RST_WDT,ESP_RST_DEEPSLEEP,ESP_RST_BROWNOUT,ESP_RST_SDIO};
+esp_reset_reason_t esp_reset_reason();

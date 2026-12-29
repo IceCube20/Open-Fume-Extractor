@@ -34,7 +34,7 @@ TARGETS = [
 TOPICS = {
     "README", "versions", "installation", "hardware", "mcu", "modules", "displays",
     "automation", "fan-io", "profiles", "home-assistant", "storage", "audio",
-    "updates", "building", "diagnostics", "security", "bus", "reference",
+    "updates", "building", "diagnostics", "node-crash-diagnostics", "security", "bus", "reference",
 }
 
 

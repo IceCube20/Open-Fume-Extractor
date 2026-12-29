@@ -40,7 +40,9 @@ class DisplayPerfLogTests(unittest.TestCase):
             cli = function(text, 'serial_cli_execute')
             self.assertLess(cli.index("*p = (char)(*p - 'A' + 'a')"), cli.index('serial_cli_perf_auto(command)'))
             self.assertLess(cli.index('serial_cli_perf_auto(command)'), cli.index('OfeDisplayGuiTask::DiagnosticLock'))
-            self.assertIn('perf auto [on|off|status]', function(text, 'serial_cli_print_help'))
+            help_text=function(text,'serial_cli_print_help')
+            self.assertIn('perf auto [state]',help_text)
+            self.assertIn('state: on|off|status',help_text)
             self.assertIn('!strcmp(command, "perf")', cli)
 
 

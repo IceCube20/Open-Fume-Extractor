@@ -6,6 +6,9 @@
 
 # Display transport diagnostics
 
+For the newer P4 interrupt-watchdog observer, see
+[P4 timer / interrupt diagnostics](P4-Display-Timer-Diagnostics.md).
+
 Available on the S3 RGB 800x480 (1.4.80RC) and P4 RGB 800x480 (1.0.37RC).
 These are local serial CLI counters, not an extension of the MCU WLAN timing protocol.
 

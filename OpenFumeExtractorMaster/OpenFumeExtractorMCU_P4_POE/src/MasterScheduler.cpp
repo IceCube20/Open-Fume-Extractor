@@ -1,4 +1,5 @@
 #include "MasterScheduler.h"
+#include "NodeCliSupport.h"
 #include "ModuleLabelPolicy.h"
 #include "MasterDisplayWifi.h"
 #include "MasterSettingsStore.h"
@@ -722,6 +723,7 @@ static const char* traceCommandName(uint8_t cmd) {
     case CMD_DISPLAY_CONFIG: return "DISPLAY_CONFIG";
     case CMD_TRACE_CONTROL: return "TRACE_CONTROL";
     case CMD_TRACE_READ: return "TRACE_READ";
+    case ofe_node_cli::Command: return "NODE_CLI";
     case CMD_DESCRIPTOR_GET: return "DESCRIPTOR_GET";
     case CMD_ENTITY_GET: return "ENTITY_GET";
     case CMD_ENTITY_SET: return "ENTITY_SET";
@@ -6070,6 +6072,34 @@ bool MasterScheduler::moduleFwAbort(uint8_t addr) {
   module_fw_target_ = ADDR_INVALID;
   notifyDisplayUpdate(false, addr, 0);
   return acknowledged;
+}
+
+bool MasterScheduler::nodeCliPage(uint8_t addr, uint32_t id, uint16_t offset, const char* command, ofe_node_cli::Page& page) {
+  page = {};
+  const ModuleRecord* node = registry_.find(addr);
+  if (!node || !node->online) { page.error = ofe_node_cli::Offline; return false; }
+  if (!ofe_node_cli::supported(node->type,node->fw_major,node->fw_minor,node->fw_patch,node->caps)) { page.error = ofe_node_cli::Unsupported; return false; }
+  if (firmwareUpdateActive() || scanJobActive()) { page.error = ofe_node_cli::Busy; return false; }
+  char normalized[ofe_node_cli::MaxCommand + 1] = {};
+  if (!id || offset >= ofe_node_cli::outputCapacity(node->type) || (offset == 0 && !ofe_node_cli::normalize(command, normalized)) ||
+      (offset != 0 && command && command[0])) return false;
+  const uint32_t now = millis();
+  if (node_cli_last_request_ms_ && uint32_t(now-node_cli_last_request_ms_) < 25U) { page.error = ofe_node_cli::Busy; return false; }
+  node_cli_last_request_ms_ = now ? now : 1;
+  uint8_t payload[7 + ofe_node_cli::MaxCommand] = {ofe_node_cli::Version};
+  ofe_node_cli::put32(payload + 1, id); ofe_node_cli::put16(payload + 5, offset);
+  const size_t length = offset == 0 ? strlen(normalized) : 0;
+  memcpy(payload + 7, normalized, length);
+  Frame response;
+  // Exactly one bounded transaction per queue item; regular control runs
+  // between pages, and older/unsupported nodes are never probed repeatedly.
+  const uint32_t timeout_ms = node->type == MODULE_DISPLAY ? 120U : 40U;
+  if (!request(addr, ofe_node_cli::Command, payload, uint8_t(7 + length), response, timeout_ms)) {
+    page.error = ofe_node_cli::Timeout; return false;
+  }
+  if (!ofe_node_cli::decode(response.payload, response.len, id, offset, page,
+      ofe_node_cli::outputCapacity(node->type), node->type != MODULE_DISPLAY)) { page.error = ofe_node_cli::Invalid; return false; }
+  return page.error == ofe_node_cli::Ok;
 }
 
 bool MasterScheduler::moduleReboot(uint8_t addr) {

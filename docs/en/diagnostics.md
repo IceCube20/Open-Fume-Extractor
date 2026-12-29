@@ -37,5 +37,7 @@ Before sharing, review IPs, serial numbers, credentials and identifying device d
 | HTTPS failure | correct build, URL scheme, certificate, serial startup log |
 Send-side `errno 12 / ENOMEM` means allocation failed on that send path, not necessarily a permanently exhausted general heap.
 ## Useful Bug Report
+For `resetinfo`, `faults`, `crash` and core-dump downloads through MCU CLI, see [reset and crash diagnostics](node-crash-diagnostics.md). This covers the MCU itself and all updated modules/displays.
+
 Provide board/revision, firmware, uptime/reset reason, active transport, reproducible steps and synchronized MCU/module logs. Do not call a stack/watchdog cause proven without panic output or a coredump.
 Do not make intentional shorts, baud stress or clock stress on unknown hardware part of ordinary troubleshooting.

@@ -13,7 +13,9 @@ class ModuleLocateSource(unittest.TestCase):
         for ino in modules:
             source = ino.read_text(encoding='utf-8-sig')
             self.assertIn('CAP_MODULE_LOCATE |', source, ino.stem)
-            self.assertIn('req.src == ADDR_MASTER && ofe_status_leds.syncLocate', source, ino.stem)
+            locate=source.split('req.cmd == CMD_LOCATE_SYNC',1)[1].split('return;',1)[0]
+            self.assertIn('req.src == ADDR_MASTER',locate,ino.stem)
+            self.assertIn('ofe_status_leds.syncLocate',locate,ino.stem)
             self.assertLess(source.index('req.cmd == CMD_LOCATE_SYNC'), source.index('req.cmd == CMD_LED_SYNC'))
             for name in ('OfeModuleLocate.h',):
                 self.assertEqual((ino.parent / 'src' / name).read_bytes(), (SRC / name).read_bytes())
