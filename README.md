@@ -8,6 +8,8 @@ Modular fume-extraction control with MCU-S3 or MCU-P4, an OFE RS485 bus, device 
 
 MCU **2.2.9RC** · [Firmwarematrix / Firmware matrix](docs/en/versions.md) · [Downloads und Prüfsummen / Downloads and checksums](docs/FIRMWARE.md)
 
+**OFE Companion für Android / for Android** · [APK herunterladen / Download APK](https://github.com/IceCube20/Open-Fume-Extractor/releases/download/companion-0.2.13-test/OFE-Companion-0.2.13-test.apk) · [Kurzanleitung / Quick start](https://github.com/IceCube20/Open-Fume-Extractor/releases/tag/companion-0.2.13-test)
+
 ## Projekt / Project
 
 **[Interaktive OFE-Demo öffnen / Open the interactive OFE demo](https://icecube20.github.io/Open-Fume-Extractor/demo/)**
